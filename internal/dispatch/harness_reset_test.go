@@ -936,7 +936,6 @@ func TestPromptTakenWithTheOldErrorAboveItRaisesNothing(t *testing.T) {
 func TestSessionNotPromptedAtTheReset(t *testing.T) {
 	t.Parallel()
 	for name, at := range map[string]func(r *retryRunner){
-		"text in its input":    func(r *retryRunner) { r.mu.Lock(); r.input = "wait, I am looking"; r.mu.Unlock() },
 		"the limit has left":   func(r *retryRunner) { r.show("idle", kimiIdle) },
 		"another error stands": func(r *retryRunner) { r.show("idle", " Error: [auth.login_required] Please log in.\n"+kimiIdle) },
 	} {

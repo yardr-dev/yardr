@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode"
 )
@@ -42,3 +43,13 @@ var upgradeSettings = []Setting{
 			return nil
 		}},
 }
+
+const PreNudgeGateSetting = "pre_nudge_gate"
+
+var preNudgeGate = Setting{Key: PreNudgeGateSetting, Help: "absolute path to an executable command run synchronously before an automatic crew nudge; receives session JSON on stdin and answers {\"action\":\"allow\"} or {\"action\":\"hold\",\"reason\":\"...\"} on stdout. Unset by default (zero external exec); fails open on error, timeout or invalid JSON",
+	Check: func(v string) error {
+		if strings.ContainsAny(v, "\n\r") || !filepath.IsAbs(v) {
+			return fmt.Errorf("%s %q: want a single-line absolute path", PreNudgeGateSetting, v)
+		}
+		return nil
+	}}

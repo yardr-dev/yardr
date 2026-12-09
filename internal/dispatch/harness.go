@@ -456,8 +456,6 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 	next := now.Add(harnessRetryWait)
 	h := withHandle(s.Handle, harnessRetryAt, next.UTC().Format(time.RFC3339Nano))
 	if waits {
-		// One the agent did not start on was typed all the same: ownInput
-		// finds it in the input on a later pass.
 		if _, err := typeText(ctx, r.(Nudger), s.Handle, prompt); err != nil {
 			d.Log.Warn("give a session at capacity its first prompt again", "session", s.ID, "err", err)
 			return true // try again next pass
@@ -485,16 +483,9 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 }
 
 // harnessPrompt is the prompt a try gives s's agent, "" when yardr may not
-// prompt it: the first prompt, of a session that has done nothing with it
-// yet (worked, as a stall asks) and whose input is empty. Whether it did
-// anything is asked before each try, so a session a person got going and
-// that stopped again mid-work is not sent back to its brief.
+// prompt it: the first prompt of a session that has done nothing with it yet.
 func (d *Dispatcher) harnessPrompt(ctx context.Context, r Runner, s *store.Session) string {
-	prompt := d.firstPromptAgain(ctx, r, s)
-	if prompt == "" || !inputEmpty(ctx, r, s.Handle) {
-		return ""
-	}
-	return prompt
+	return d.firstPromptAgain(ctx, r, s)
 }
 
 // firstPromptAgain is s's first prompt when it is the right thing to give
@@ -520,18 +511,6 @@ func (d *Dispatcher) firstPromptAgain(ctx context.Context, r Runner, s *store.Se
 func mayType(r Runner, handle map[string]any) bool {
 	_, nudges := r.(Nudger)
 	return nudges && handle[store.PendingPrompt] == nil
-}
-
-// inputEmpty reports whether nothing is typed in the input of handle's
-// agent. Text there is someone's (see inputHeld): nothing is typed after
-// it, and the session is theirs. A runner that cannot look says nothing.
-func inputEmpty(ctx context.Context, r Runner, handle map[string]any) bool {
-	if ir, ok := r.(InputReader); ok {
-		if text, known, err := ir.InputText(ctx, handle); err == nil && known && strings.TrimSpace(text) != "" {
-			return false
-		}
-	}
-	return true
 }
 
 // harnessOver ends the spell a session_harness_error was raised in, or a

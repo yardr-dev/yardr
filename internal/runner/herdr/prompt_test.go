@@ -1206,9 +1206,6 @@ func TestClaudeAutoModeSetupOffer(t *testing.T) {
 	if dialog, line := inputDialog(offer, "claude"); dialog != "auto_mode_setup" || line != "Teach auto mode about your environment?" {
 		t.Fatalf("inputDialog = %q, %q; want the offer and its first line", dialog, line)
 	}
-	if text, known := inputText(offer, "claude"); !known || !strings.HasPrefix(text, "1. Yes") {
-		t.Fatalf("inputText = %q, known %v; want the selected answer read as text that holds a nudge back", text, known)
-	}
 	// Only where the input is: an agent that writes of the offer, above an
 	// input of its own, is at no dialog.
 	quoted := " ⏺ The harness asked me:\n Teach auto mode about your environment?\n" +
@@ -1273,10 +1270,6 @@ func TestHarnessDialogsKeepThePromptBehindThem(t *testing.T) {
 			taken, typed, _ := promptPlace(tc.menu, tc.prompt, tc.kind)
 			if taken || typed {
 				t.Fatalf("promptPlace = taken %v, typed %v; the prompt is behind the menu and shows nowhere", taken, typed)
-			}
-			text, known := inputText(tc.menu, tc.kind)
-			if !known || !strings.HasPrefix(text, tc.selected) {
-				t.Fatalf("inputText = %q, known %v; want selected option %q read as text", text, known, tc.selected)
 			}
 			if dialog, line := inputDialog(tc.menu, tc.kind); dialog != tc.dialog || line != tc.line {
 				t.Fatalf("inputDialog = %q, %q; want %q, %q", dialog, line, tc.dialog, tc.line)

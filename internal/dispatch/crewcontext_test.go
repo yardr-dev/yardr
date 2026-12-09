@@ -237,15 +237,15 @@ func TestContextReadWhenWorkingAskedWhenIdleAndTyped(t *testing.T) {
 		t.Fatalf("working above threshold: %+v; calls %d, nudges %v, starts %d, stops %d", r.CrewSession, f.ctxCalls, f.nudges, f.n, f.stops)
 	}
 	f.set(agent, "idle")
-	f.input = "half a thought" // the nudge is held, and nothing recorded as asked
-	must(t, d.Reconcile(ctx))  // idle reads even inside the working cadence
+	f.dialog, f.line = "cache_menu", cacheMenuLine // the nudge is held, and nothing recorded as asked
+	must(t, d.Reconcile(ctx))                      // idle reads even inside the working cadence
 	if f.ctxCalls != 3 {
 		t.Fatalf("idle reads = %d, want one more than the working reads", f.ctxCalls)
 	}
 	if r, _ := s.GetCrew(ctx, "yardmaster"); r.ContextAskedAt != nil || r.ContextPct != 95 || len(f.nudges) != 0 {
 		t.Fatalf("held nudge: %+v; nudges %v", r.CrewSession, f.nudges)
 	}
-	f.input = ""
+	f.dialog, f.line = "", ""
 	must(t, d.Reconcile(ctx))
 	if r, _ := s.GetCrew(ctx, "yardmaster"); len(f.nudges) != 1 || r.ContextAskedAt == nil || f.ctxCalls != 4 {
 		t.Fatalf("nudges %v, asked at %v, calls %d", f.nudges, r.ContextAskedAt, f.ctxCalls)

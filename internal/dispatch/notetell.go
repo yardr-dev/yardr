@@ -132,21 +132,10 @@ func noteAuthor(author string) string {
 }
 
 // nudgeSession sends text to the agent of the bead session s as its next
-// prompt, as nudge does for a crew member's. Where the pane shows the
-// prompt of its harness it is typed: nothing is typed after text in the
-// input, at a dialog, or at the harness's login screen, and what was typed
-// but not seen to start is Enter'd by ownInput. Where it shows none it is
-// submitted through herdr, which submits it itself, with no input to look
-// at first. delivery says which way it went. told is false when neither
-// did: the note stays untold, due on a later pass, and what holds the
-// input back is told of on the bead (nudge_held), as a first prompt held
-// back is. An error says neither way will take it: herdr is not down and
-// the agent is not at a dialog. A runner that cannot nudge has nothing to
-// wait for.
-//
-// d.status carries the session's runner status, so unlike a crew member's
-// it cannot also mark a held nudge: that mark is under "noteheld:"+id,
-// dropped with the session (see forget).
+// prompt: typed where the pane shows its harness's prompt (held at a dialog
+// or login screen), or submitted directly through herdr otherwise.
+// d.status carries the session's runner status, so a held nudge is marked
+// under "noteheld:"+id and dropped with the session (see forget).
 func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Session, text string) (told bool, delivery string, err error) {
 	n, ok := r.(Nudger)
 	if !ok {
@@ -177,13 +166,7 @@ func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Sessio
 		return false, "", err
 	}
 	delete(d.status, "noteheld:"+key)
-	now := d.now()
-	d.nudged[key] = ownNudge{text: text, at: now}
 	if stalled {
-		// As a crew member's (see nudge): the settle is taken as over,
-		// and ownInput looks now.
-		d.unsent[key] = &unsent{text: squash(text), since: now.Add(-d.PromptSettle)}
-		d.ownInput(ctx, r, key, s.Bead, who, s.Handle, "idle")
 		if _, why := d.dialogAt(ctx, r, key, s.Handle); why.tells() {
 			d.nudgeHeld(ctx, s.Bead, who, s.Handle, "the nudge yardr typed", why)
 		}
@@ -210,7 +193,6 @@ func (d *Dispatcher) nudgeDirect(ctx context.Context, r Runner, s *store.Session
 			}
 			return false, "", err
 		}
-		d.nudged[s.ID] = ownNudge{text: text, at: d.now()}
 		_ = stalled
 		return true, DeliveryAgentPrompt, nil
 	}
@@ -224,7 +206,6 @@ func (d *Dispatcher) nudgeDirect(ctx context.Context, r Runner, s *store.Session
 		return false, "", err
 	}
 	delete(d.status, "noteheld:"+s.ID)
-	d.nudged[s.ID] = ownNudge{text: text, at: d.now()}
 	return true, DeliveryAgentPrompt, nil
 }
 
