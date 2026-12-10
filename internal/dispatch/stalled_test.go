@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -31,67 +32,165 @@ func stalledSetup(t *testing.T) (s store.API, f *crewRunner, d *dispatch.Dispatc
 	}
 }
 
-// A nudge whose runner waited for the agent to start on it and saw nothing
-// (herdr's agent_prompt_stalled, yardr-s1em) is looked for at once: in the
-// input, it is yardr's own text whose Enter was not taken, and gets a
-// second Enter on the pass that typed it, with session_prompt_typed saying
-// so, not one PromptSettle and a pass later. It is typed once all the same.
-func TestStalledNudgeLeftInTheInputGetsEnterOnTheSamePass(t *testing.T) {
+// A stalled nudge is not a delivered one: herdr did not see the agent take
+// it, so the mail stays unnotified and due, and no Enter follows inside the
+// stall window. Past it the pane is looked at, and the text is never typed
+// a second time: one the agent took unseen is let be.
+func TestStalledNudgeTakenUnseenIsNotTypedAgain(t *testing.T) {
+	t.Parallel()
+	s, f, _, r, later := stalledSetup(t)
+	ctx := context.Background()
+	f.stalls, f.took = true, true
+	before, _ := s.GetCrew(ctx, "yardmaster")
+	later(0)
+	if got, _ := s.GetCrew(ctx, "yardmaster"); got.Notified != before.Notified || len(f.nudges) != 1 {
+		t.Fatalf("after the stall: notified %d (was %d), nudges %q; want unchanged and one", got.Notified, before.Notified, f.nudges)
+	}
+	later(time.Second)
+	if len(f.nudges) != 1 {
+		t.Fatalf("a pass inside the stall window typed again: nudges %q", f.nudges)
+	}
+	later(time.Minute)
+	later(time.Minute)
+	if n, _ := kindCount(t, s, r.Journal, "session_prompt_typed"); len(f.nudges) != 1 || f.submits != 0 || n != 0 {
+		t.Fatalf("nudges %q, Enter %d times, session_prompt_typed %d times; want the one nudge, no Enter", f.nudges, f.submits, n)
+	}
+	if got, _ := s.GetCrew(ctx, "yardmaster"); got.Notified == before.Notified {
+		t.Fatalf("the nudge the agent took was not counted as typed: notified %d", got.Notified)
+	}
+	if len(f.typedAsked) != 1 || f.typedAsked[0] == "" || !strings.HasSuffix(f.nudges[0], f.typedAsked[0]) {
+		t.Fatalf("the pane was asked about %q, want the nudge text %q", f.typedAsked, f.nudges)
+	}
+}
+
+// A pane that cannot be read (herdr's input beyond its scan) does not hold
+// the stall for good: it is let be, and the mail is told again on the
+// renudgeAfter interval, not at once.
+func TestStalledNudgeOnAnUnreadablePaneIsLetBe(t *testing.T) {
+	t.Parallel()
+	s, f, _, _, later := stalledSetup(t)
+	f.stalls, f.typedErr = true, errors.New("beyond the read")
+	later(0)
+	later(time.Minute)
+	later(time.Minute)
+	if got, _ := s.GetCrew(context.Background(), "yardmaster"); len(f.nudges) != 1 || f.submits != 0 || got.Notified == 0 {
+		t.Fatalf("nudges %q, Enter %d times, notified %d; want one nudge, no Enter, notified", f.nudges, f.submits, got.Notified)
+	}
+	later(5 * time.Minute)
+	if len(f.nudges) != 2 {
+		t.Fatalf("unread mail was not told again after renudgeAfter: nudges %q", f.nudges)
+	}
+}
+
+// An agent that took a stalled nudge and worked has no stall left: mail that
+// comes after is nudged at once, not swallowed as the old nudge's.
+func TestStalledNudgeClearsWhenTheAgentWorks(t *testing.T) {
+	t.Parallel()
+	s, f, _, r, later := stalledSetup(t)
+	ctx := context.Background()
+	agent := agentOf(t, s)
+	f.stalls, f.took = true, true
+	later(0)
+	f.set(agent, "working")
+	later(time.Second)
+	f.set(agent, "idle")
+	must(t, s.Mail(ctx, "yardmaster", "second", "chris"))
+	later(time.Second)
+	if len(f.nudges) != 2 || !strings.Contains(f.nudges[1], "2 new") {
+		t.Fatalf("new mail after the agent worked: nudges %q, want a second one about it", f.nudges)
+	}
+	_ = r
+}
+
+// A stall of one nudge is not the next nudge's delivery: newer mail after the
+// window is typed, not counted delivered by the settling of the old text.
+func TestStalledNudgeIsNotTheNewerMailsDelivery(t *testing.T) {
+	t.Parallel()
+	s, f, _, _, later := stalledSetup(t)
+	ctx := context.Background()
+	f.stalls, f.took = true, true
+	later(0)
+	must(t, s.Mail(ctx, "yardmaster", "second", "chris"))
+	f.stalls = false
+	later(time.Minute)
+	later(time.Second)
+	if len(f.nudges) != 2 || !strings.Contains(f.nudges[1], "2 new") {
+		t.Fatalf("nudges %q, want the newer mail typed after the old stall settled", f.nudges)
+	}
+	if got, _ := s.GetCrew(ctx, "yardmaster"); got.Notified == 0 {
+		t.Fatalf("notified %d", got.Notified)
+	}
+}
+
+// A stalled nudge still sitting in the input is submitted with Enter once
+// its window has passed, not typed again.
+func TestStalledNudgeStillInTheInputIsSubmittedNotRetyped(t *testing.T) {
+	t.Parallel()
+	_, f, _, _, later := stalledSetup(t)
+	f.stalls = true
+	later(0)
+	if len(f.nudges) != 1 || f.submits != 0 {
+		t.Fatalf("after the stall: nudges %q, Enter %d times", f.nudges, f.submits)
+	}
+	f.mu.Lock()
+	f.typed = true // the pane shows the nudge in the input
+	f.mu.Unlock()
+	later(time.Second)
+	if f.submits != 0 {
+		t.Fatalf("a pass inside the stall window submitted: Enter %d times", f.submits)
+	}
+	later(time.Minute)
+	if len(f.nudges) != 1 || f.submits != 1 {
+		t.Fatalf("past the window: nudges %q, Enter %d times; want no retype and one Enter", f.nudges, f.submits)
+	}
+}
+
+func TestStalledNudgeWaitsForDialogToClear(t *testing.T) {
 	t.Parallel()
 	s, f, _, r, later := stalledSetup(t)
 	f.stalls = true
 	later(0)
-	n, ev := kindCount(t, s, r.Journal, "session_prompt_typed")
-	if len(f.nudges) != 1 || f.submits != 1 || n != 1 || f.input != "" {
-		t.Fatalf("on the pass that typed it: nudges %q, Enter %d times, session_prompt_typed %d times, input %q",
-			f.nudges, f.submits, n, f.input)
-	}
-	if d := ev.Data; d["crew"] != "yardmaster" || d["text"] != "a nudge" || d["submit"] != float64(1) {
-		t.Fatalf("session_prompt_typed = %+v", d)
-	}
-	for range 3 {
-		later(time.Minute)
-	}
-	if len(f.nudges) != 1 || f.submits != 1 {
-		t.Fatalf("after it was sent: nudges %q, Enter %d times", f.nudges, f.submits)
-	}
-}
-
-// Stalled does not say the text was not taken: an agent that took it and
-// was not seen working has an empty input, and no key follows.
-func TestStalledNudgeTheAgentTookGetsNoEnter(t *testing.T) {
-	t.Parallel()
-	s, f, _, r, later := stalledSetup(t)
-	f.stalls, f.took = true, true
-	later(0)
+	f.typed, f.dialog, f.line = true, "confirm", "Continue?"
 	later(time.Minute)
-	if n, _ := kindCount(t, s, r.Journal, "session_prompt_typed"); len(f.nudges) != 1 || f.submits != 0 || n != 0 {
-		t.Fatalf("nudges %q, Enter %d times, session_prompt_typed %d times", f.nudges, f.submits, n)
+	if n, _ := kindCount(t, s, r.Journal, "nudge_held"); len(f.nudges) != 1 || f.submits != 0 || n != 1 {
+		t.Fatalf("at a dialog: nudges %q, Enter %d times, nudge_held %d times; want one nudge, no Enter, one hold", f.nudges, f.submits, n)
+	}
+	f.dialog, f.line = "", ""
+	later(time.Second)
+	if len(f.nudges) != 1 || f.submits != 1 {
+		t.Fatalf("after the dialog: nudges %q, Enter %d times; want one nudge and one Enter", f.nudges, f.submits)
 	}
 }
 
-// The Enter of the pass that typed it is the first of the PromptTries the
-// safety net sends, PromptSettle apart, before it reports the agent.
-func TestStalledNudgeWhoseEnterNeverTakesIsGivenUp(t *testing.T) {
+func TestStalledNudgeFencesEnterWhenPaneChanges(t *testing.T) {
 	t.Parallel()
-	s, f, _, r, later := stalledSetup(t)
-	f.stalls, f.deaf = true, true
-	later(0)
-	if f.submits != 1 {
-		t.Fatalf("Enter sent %d times on the pass that typed the nudge", f.submits)
-	}
-	later(time.Second)
-	if f.submits != 1 {
-		t.Fatalf("Enter sent again %d times before PromptSettle had passed", f.submits-1)
-	}
-	for range 2 * dispatch.PromptTries {
-		later(4 * time.Second)
-	}
-	typed, _ := kindCount(t, s, r.Journal, "session_prompt_typed")
-	gaveUp, _ := kindCount(t, s, r.Journal, "session_prompt_gave_up")
-	if f.submits != dispatch.PromptTries || typed != dispatch.PromptTries || gaveUp != 1 || len(f.nudges) != 1 {
-		t.Fatalf("Enter sent %d times, session_prompt_typed %d, session_prompt_gave_up %d, nudges %q",
-			f.submits, typed, gaveUp, f.nudges)
+	move := func(f *crewRunner) { f.paneCheckErr = errors.New("the agent moved to another pane") }
+	for _, tc := range []struct {
+		name   string
+		atSend bool
+		change func(*crewRunner)
+	}{
+		{name: "pane moves during stall", change: move},
+		{name: "pane moves at send", atSend: true, change: move},
+		{name: "dialog appears at send", atSend: true, change: func(f *crewRunner) { f.dialog = "confirm" }},
+		{name: "login appears at send", atSend: true, change: func(f *crewRunner) { f.login = "Select login method:" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, f, _, _, later := stalledSetup(t)
+			f.stalls = true
+			later(0)
+			f.typed = true
+			if tc.atSend {
+				f.beforeSubmit = func() { tc.change(f) }
+			} else {
+				tc.change(f)
+			}
+			later(time.Minute)
+			if len(f.nudges) != 1 || f.submits != 0 {
+				t.Fatalf("after the change: nudges %q, Enter %d times; want one nudge and no Enter", f.nudges, f.submits)
+			}
+		})
 	}
 }
 
@@ -173,4 +272,30 @@ func TestStalledDeliveryOfAPendingPromptIsSubmittedOnTheSamePass(t *testing.T) {
 		t.Fatalf("after its Enter: session_prompted %d times (%+v), handle %v, nudges %q, Enter %d times",
 			prompted, ev.Data, r2.Handle, f.nudges, f.submits)
 	}
+}
+
+// A stalled context-handoff nudge (not an inbox one) is held for stallRetry
+// as well, and never typed again: the pane is settled when the window ends.
+func TestStalledContextNudgeWaitsOutStallRetry(t *testing.T) {
+	t.Parallel()
+	s, f, d := crewSetup(t, store.CrewMember{})
+	ctx := context.Background()
+	now := time.Now()
+	dispatch.SetClock(d, func() time.Time { return now })
+	f.ctxOK, f.ctxUsed, f.stalls, f.took = true, 120000, true, true
+	must(t, d.Reconcile(ctx)) // start
+	must(t, d.Reconcile(ctx)) // idle at 60%: asked, stalls
+	for range 3 {
+		now = now.Add(time.Second)
+		must(t, d.Reconcile(ctx))
+	}
+	if len(f.nudges) != 1 {
+		t.Fatalf("passes inside the stall window typed again: nudges %q", f.nudges)
+	}
+	now = now.Add(time.Minute)
+	must(t, d.Reconcile(ctx))
+	if len(f.nudges) != 1 {
+		t.Fatalf("after the window: nudges %q, want the text not typed again", f.nudges)
+	}
+	_ = s
 }

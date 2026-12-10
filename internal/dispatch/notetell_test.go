@@ -85,12 +85,6 @@ func (f *noteRunner) screen(up, known bool) {
 	f.up, f.known = up, known
 }
 
-func (f *noteRunner) InputText(_ context.Context, _ map[string]any) (string, bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.input, f.inputKnown, nil
-}
-
 func (f *noteRunner) setInput(text string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

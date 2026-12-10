@@ -53,13 +53,16 @@ type crewRunner struct {
 	shown           bool                // the pane shows the first prompt
 	drop            int                 // deliveries of the first prompt the agent still drops
 	blind           bool                // the pane cannot be read
+	promptBlind     bool                // prompt-arrival pane reads fail while safety checks pass
 	typed           bool                // the first prompt is in the agent's input, not submitted
+	typedAsked      []string            // the prompts PromptTyped was asked about
 	typedErr        error               // the agent's input cannot be looked in for the prompt
 	stick           int                 // deliveries of the first prompt the agent still leaves in its input
 	deaf            bool                // Enter does not submit what is in the input
 	submits         int                 // times Enter was sent
+	paneCheckErr    error               // the live pane no longer matches the handle
+	beforeSubmit    func()              // runs before the send fence checks Enter
 	input           string              // what is in the agent's input, not sent
-	noInput         bool                // the harness's input cannot be told
 	open            []string            // agents whose workspace is open, in the order they started
 	busy            map[string]bool     // agents in whose workspace another agent runs now
 	closeErr        error               // a workspace cannot be closed
@@ -127,7 +130,7 @@ func (f *crewRunner) InputLogin(context.Context, map[string]any) (string, error)
 func (f *crewRunner) HarnessScreen(context.Context, map[string]any) (bool, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.blind {
+	if f.blind || f.promptBlind {
 		return false, false
 	}
 	return !f.noScreen, true
@@ -179,22 +182,24 @@ func (f *crewRunner) workspaces() string {
 	return strings.Join(f.open, " ")
 }
 
-func (f *crewRunner) InputText(context.Context, map[string]any) (string, bool, error) {
+func (f *crewRunner) PromptTyped(_ context.Context, _ map[string]any, text string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.blind {
-		return "", false, errors.New("pane cannot be read")
-	}
-	return f.input, !f.noInput, nil
-}
-
-func (f *crewRunner) PromptTyped(context.Context, map[string]any, string) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	f.typedAsked = append(f.typedAsked, text)
 	return f.typed, f.typedErr
 }
 
-func (f *crewRunner) SubmitPrompt(context.Context, map[string]any) error {
+func (f *crewRunner) CheckNudgePane(context.Context, map[string]any) error {
+	return f.paneCheckErr
+}
+
+func (f *crewRunner) SubmitPrompt(ctx context.Context, _ map[string]any) error {
+	if f.beforeSubmit != nil {
+		f.beforeSubmit()
+	}
+	if err := dispatch.CheckSendFence(ctx); err != nil {
+		return err
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.submits++
@@ -207,7 +212,7 @@ func (f *crewRunner) SubmitPrompt(context.Context, map[string]any) error {
 func (f *crewRunner) PromptShown(context.Context, map[string]any, string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.blind {
+	if f.blind || f.promptBlind {
 		return false, errors.New("pane cannot be read")
 	}
 	return f.shown, nil
@@ -1387,7 +1392,6 @@ type nudgeRunner struct {
 	deaf    bool // Enter does not submit what is in the input
 	submits int  // times Enter was sent
 
-	input  string // what is in the agent's input, not sent
 	dialog string // the dialog its harness has drawn in place of its input, by its word
 
 	unconfirmed bool     // Start sent the prompt itself and took it as arrived without seeing it taken
@@ -1408,10 +1412,6 @@ type tailCountingNudgeRunner struct {
 func (r *tailCountingNudgeRunner) Tail(context.Context, map[string]any, int) (string, error) {
 	r.tailCalls++
 	return "", nil
-}
-
-func (n *nudgeRunner) InputText(context.Context, map[string]any) (string, bool, error) {
-	return n.input, true, nil
 }
 
 func (n *nudgeRunner) InputDialog(context.Context, map[string]any) (string, string, error) {
@@ -2150,7 +2150,7 @@ func TestPendingPromptWithAnUnreadablePaneIsSentOnce(t *testing.T) {
 	t.Parallel()
 	s, f, d := crewSetup(t, store.CrewMember{})
 	ctx := context.Background()
-	f.sent, f.blind, f.drop = true, true, 1000
+	f.sent, f.promptBlind, f.drop = true, true, 1000
 	for range 4 {
 		must(t, d.Reconcile(ctx))
 	}

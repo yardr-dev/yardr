@@ -179,10 +179,16 @@ const (
 func (h *Herdr) prompt(ctx context.Context, name, pane, text string) (took string, err error) {
 	raw, err := h.run(ctx, "agent", "prompt", name, text, "--wait", "--until", "working", "--until", "blocked",
 		"--timeout", strconv.FormatInt(promptBound.Milliseconds(), 10))
+	if errors.Is(err, dispatch.ErrSendFenced) {
+		return "", err
+	}
 	var herr *herdrError
 	if errors.As(err, &herr) && herr.Code == "agent_blocked" {
 		// Refused before anything was typed: the snapshot stands.
 		return tookRefused, nil
+	}
+	if errors.As(err, &herr) && herr.Code == "agent_not_found" {
+		return "", err
 	}
 	// Typed, or an error that does not say it was not: the pass's snapshot
 	// of the pane no longer stands, and a later check reads the pane again.
@@ -263,7 +269,7 @@ const PromptLoginNotTyped = "login screen, not typed"
 // prompt that shows in no other way is left to the dispatcher (see
 // promptPlace).
 func (h *Herdr) arrived(ctx context.Context, handle map[string]any, prompt string) (saw string) {
-	pane, _ := handle["pane"].(string)
+	pane := h.livePane(ctx, handle)
 	if pane == "" {
 		return sawNoPane
 	}
@@ -344,7 +350,7 @@ func (h *Herdr) lookFor(ctx context.Context, pane string, handle map[string]any,
 	if lines := strings.Split(text, "\n"); !taken && !typed && len(lines) >= promptScan {
 		// Only of a pane that shows the harness's input: one without it is
 		// of a harness still coming up, which is told as that.
-		rows, _ := rowsOf(kind, lines, nil)
+		rows := rowsOf(kind, lines)
 		if input, _ := inputLine(rows, kind); input >= 0 {
 			return false, false, false, errBeyond
 		}
@@ -364,12 +370,3 @@ const harnessKind = store.HandleKind
 // crew member's prompt is made of what the handle does not hold, so the
 // dispatcher, which looks for it in the agent's input later, reads it here.
 const firstPrompt = "first_prompt"
-
-// InputMarked reports whether the agent of handle is of a kind whose input
-// mark yardr knows (dispatch.InputMarker): only in the pane of such a one
-// is the last line that begins with a mark known to be its input.
-func (h *Herdr) InputMarked(handle map[string]any) bool {
-	kind, _ := handle[harnessKind].(string)
-	_, ok := marksOf(kind)
-	return ok
-}
