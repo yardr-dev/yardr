@@ -1015,10 +1015,10 @@ func printInboxEvent(w io.Writer, e store.Event, member, home string, delivered 
 		if store.FromOutside(e) && store.SpeaksAs(e) == "" {
 			from += " (" + store.OutsideMail + ")"
 		}
-		// The sender and the text are writers' words, shown without the
-		// mark, and the files stand under them on a marked line of their
-		// own, so no mail's words forge its files line.
-		fmt.Fprintf(w, "%6d %s  mail from %s: %s\n", e.Seq, e.At.Local().Format("01-02 15:04"), store.Letters(from),
+		// Mail words cannot forge the files mark.
+		from = store.Letters(from)
+		from = answeredMailMark(from, e)
+		fmt.Fprintf(w, "%6d %s  mail from %s: %s\n", e.Seq, e.At.Local().Format("01-02 15:04"), from,
 			store.Letters(show(e.Data["text"])))
 		if line := store.NoteFilesLine(home, store.EventFiles(e)); line != "" {
 			fmt.Fprintf(w, "    %s\n", line)

@@ -1935,6 +1935,10 @@ func TestReadMyMailWithMailReadsTheExchange(t *testing.T) {
 	if messages[1]["answered"] != first || messages[2]["answered"] != second {
 		t.Fatalf("the structured links = %+v", res.Structured)
 	}
+	if messages[1]["answered_preview"] != "when is the freeze over?" ||
+		messages[2]["answered_preview"] != "Friday." {
+		t.Fatalf("the structured answered previews = %+v", res.Structured)
+	}
 	// The named letter alone is marked: the older unread stays unread.
 	if n, err := s.UnreadCount(y.ctx); err != nil || n != 1 {
 		t.Fatalf("unread after the one-letter read = %d, %v", n, err)

@@ -941,7 +941,7 @@ func (s *Store) Mail(ctx context.Context, to, text, actor string, files ...BlobF
 		if err != nil {
 			return err
 		}
-		return s.sendMail(ctx, w, to, text, resolved, sess, refs, 0)
+		return s.sendMail(ctx, w, to, text, resolved, sess, refs, 0, "")
 	})
 }
 
@@ -999,8 +999,7 @@ func (s *Store) React(ctx context.Context, seq uint64, emoji, actor string) erro
 	})
 }
 
-// reactionPreview is the target's first words for the crew inbox line: its
-// whitespace folded, at most 80 characters.
+// reactionPreview folds the target's first words to at most 80 characters.
 func reactionPreview(text string) string {
 	s := strings.Join(strings.Fields(text), " ")
 	if r := []rune(s); len(r) > 80 {

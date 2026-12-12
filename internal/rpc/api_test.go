@@ -1179,7 +1179,8 @@ var apiCalls = []apiCall{
 		},
 		requests: []string{`{"user":"jo","seq":%d,"actor":"jo"}`},
 		fields: append(exchangeLetter("letters[]."),
-			field{"letters[].answered", "number?", "the number of the letter this answers; absent on one that answers none"},
+			field{"letters[].answered", "number?", "the seq of the mail this answers; absent on mail that starts a conversation"},
+			field{"letters[].answered_preview", "string?", "the answered mail's first-line preview, at most 60 runes plus `…` when cut; absent on old replies and replies written without one"},
 			field{"truncated", "bool", "`true` when an ancestor was pruned from the log, so earlier mail of the thread is no longer in the yard"},
 		),
 		after: "Over the network `user` and `actor` are the device's user: left out they are filled in, and one naming anyone else is refused with no call made; on the socket `actor` is the caller's word, as for [`UserInbox`](#userinbox). A letter from a name a linked yard trusts as the user, or one written through a device, carries `as` and `via`, and `on` where its client said what its window showed, as a letter of [`Conversation`](#conversation) does.",
@@ -2108,6 +2109,8 @@ var apiEvents = []apiEvent{
 			{"data.files[].bytes", "number", "how many bytes it is"},
 			{"data.via", "string?", "the [device](#over-the-network) the sender wrote through; absent on mail written on the yard's own machine. Every event a device's call writes as its user carries it, a `noted` and a `mail_read` too"},
 			{"data.on", "string?", "the sender's client's word on what its window showed when the mail was written, as [`Mail`](#mail) folds it; absent when it said nothing. Shown as stored, never checked"},
+			{"data.answered", "number?", "the seq of the mail this answers; absent on mail that starts a conversation"},
+			{"data.answered_preview", "string?", "the answered mail's first-line preview, at most 60 runes plus `…` when cut; absent on old replies and replies written without one"},
 		},
 	},
 	{

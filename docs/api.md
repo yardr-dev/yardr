@@ -335,6 +335,8 @@ Mail was sent within the yard, or came from a linked yard for one of this yard. 
 | `data.files[].bytes` | number | how many bytes it is |
 | `data.via` | string, may be absent | the [device](#over-the-network) the sender wrote through; absent on mail written on the yard's own machine. Every event a device's call writes as its user carries it, a `noted` and a `mail_read` too |
 | `data.on` | string, may be absent | the sender's client's word on what its window showed when the mail was written, as [`Mail`](#mail) folds it; absent when it said nothing. Shown as stored, never checked |
+| `data.answered` | number, may be absent | the seq of the mail this answers; absent on mail that starts a conversation |
+| `data.answered_preview` | string, may be absent | the answered mail's first-line preview, at most 60 runes plus `…` when cut; absent on old replies and replies written without one |
 
 ### Mail to a linked yard: `mail` with `to_peer`
 
@@ -7463,7 +7465,8 @@ POST /call/MailExchange
         "to": "yardmaster",
         "text": "Land it.",
         "read": false,
-        "answered": 14
+        "answered": 14,
+        "answered_preview": "The shed is painted. Shall I land it?"
       }
     ],
     "truncated": false
@@ -7487,7 +7490,8 @@ POST /call/MailExchange
 | `letters[].files[].type` | string | what the bytes say: `image/png` or `image/jpeg` for an image, `text/html; charset=utf-8` for a page |
 | `letters[].files[].name` | string, may be absent | the file's base name as the sender gave it; absent on a paste and on a letter from before names |
 | `letters[].files[].bytes` | number | how many bytes it is |
-| `letters[].answered` | number, may be absent | the number of the letter this answers; absent on one that answers none |
+| `letters[].answered` | number, may be absent | the seq of the mail this answers; absent on mail that starts a conversation |
+| `letters[].answered_preview` | string, may be absent | the answered mail's first-line preview, at most 60 runes plus `…` when cut; absent on old replies and replies written without one |
 | `truncated` | bool | `true` when an ancestor was pruned from the log, so earlier mail of the thread is no longer in the yard |
 
 Over the network `user` and `actor` are the device's user: left out they are filled in, and one naming anyone else is refused with no call made; on the socket `actor` is the caller's word, as for [`UserInbox`](#userinbox). A letter from a name a linked yard trusts as the user, or one written through a device, carries `as` and `via`, and `on` where its client said what its window showed, as a letter of [`Conversation`](#conversation) does.

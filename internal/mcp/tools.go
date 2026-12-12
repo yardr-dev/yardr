@@ -924,6 +924,9 @@ func renderLetter(b *strings.Builder, l store.Letter, now time.Time, marked bool
 	if l.Answered != 0 {
 		message["answered"] = l.Answered
 	}
+	if l.AnsweredPreview != "" {
+		message["answered_preview"] = l.AnsweredPreview
+	}
 	if marked {
 		message["read"] = l.Read
 	}
