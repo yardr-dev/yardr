@@ -555,6 +555,23 @@ func TestYardrMentionPatternCompiledOncePerCrew(t *testing.T) {
 	}
 }
 
+// A quota_wait subscription matches quota and machine_held causes, while a
+// machine cause is left for provider subscription noise.
+func TestYardrQuotaWaitCauseFilter(t *testing.T) {
+	t.Parallel()
+	s, ctx, b := yardrDepot(t, "clerk")
+	causes := store.JoinWhere([]string{"quota", "machine_held"})
+	subscribe(t, s, "clerk", yardrSub(store.ScopeAll, "kind=quota_wait", "cause="+causes))
+	for _, cause := range []string{"quota", "machine", "machine_held"} {
+		if err := s.LogDispatch(ctx, b.ID, "quota_wait", "yard", map[string]any{
+			"stage": "new", "route": "r1", "cause": cause,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantHeard(t, s, b.ID, "clerk", "quota_wait:all", "quota_wait:all")
+}
+
 // A key of a filter may hold several values, any of which matches; the
 // keys stay ANDed. The values are kept sorted, each once, so the same ones
 // in another order are the same subscription (yardr-03fj).

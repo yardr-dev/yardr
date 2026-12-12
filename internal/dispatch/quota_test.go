@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -543,6 +544,9 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 	}
 	data := evs[0].Data
 	reason, _ := data["reason"].(string)
+	if data["cause"] != "quota" {
+		t.Fatalf("quota_wait cause = %v, want quota", data["cause"])
+	}
 	if data["route"] != r.ID || data["stage"] != "new" ||
 		reason != "a passed over (Kimi's Weekly window is 85% used, the route asks under 80; Kimi's 5h window is 60% used, the route asks under 50)" {
 		t.Fatalf("quota_wait = %v", data)
@@ -817,8 +821,8 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 		if n := len(eventKinds(t, s, b.ID, "group_wait")); n != 1 {
 			t.Fatalf("group_wait events = %d, want 1 over ten alternating passes", n)
 		}
-		if n := len(eventKinds(t, s, b.ID, "quota_wait")); n != 1 {
-			t.Fatalf("quota_wait events = %d, want 1 over ten alternating passes", n)
+		if n := len(eventKinds(t, s, b.ID, "quota_wait")); n != 2 {
+			t.Fatalf("quota_wait events = %d, want 2: machine_held once after a sustained machine stay", n)
 		}
 
 		// The bead starts once a has room and the load is under; the
@@ -841,8 +845,8 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 		if n := len(eventKinds(t, s, b.ID, "group_wait")); n != 2 {
 			t.Fatalf("group_wait events = %d, want 2: one more after the release", n)
 		}
-		if n := len(eventKinds(t, s, b.ID, "quota_wait")); n != 2 {
-			t.Fatalf("quota_wait events = %d, want 2: one more after the release", n)
+		if n := len(eventKinds(t, s, b.ID, "quota_wait")); n != 3 {
+			t.Fatalf("quota_wait events = %d, want 3: the old machine wait and held wait, plus one initial wait after the release", n)
 		}
 
 		// A stage change re-keys the waits: moved to a stage with the
@@ -857,8 +861,8 @@ func TestBeadWaitsWhileNoGroupsConditionHolds(t *testing.T) {
 		if n := len(eventKinds(t, s, b.ID, "group_wait")); n != 3 {
 			t.Fatalf("group_wait events = %d, want 3: one more after the stage change", n)
 		}
-		if n := len(eventKinds(t, s, b.ID, "quota_wait")); n != 3 {
-			t.Fatalf("quota_wait events = %d, want 3: one more after the stage change", n)
+		if n := len(eventKinds(t, s, b.ID, "quota_wait")); n != 4 {
+			t.Fatalf("quota_wait events = %d, want 4: one initial, one held, one after release, and one after the stage change", n)
 		}
 	})
 }
@@ -1742,6 +1746,91 @@ func TestRouteWithASourceConditionHoldsAndReleasesDispatch(t *testing.T) {
 			t.Fatalf("claimed by %q with %v, want a: the machine reports no window", group, data)
 		}
 	})
+}
+
+// aged is a store whose events up to *upTo read as an hour older than they
+// are, for an earlier stay's wait: the log stamps what a test writes with the
+// real clock.
+type aged struct {
+	store.API
+	upTo *uint64
+}
+
+func (a aged) Events(ctx context.Context, bead string, limit int) ([]store.Event, error) {
+	evs, err := a.API.Events(ctx, bead, limit)
+	for i := range evs {
+		if evs[i].Seq <= *a.upTo {
+			evs[i].At = evs[i].At.Add(-time.Hour)
+		}
+	}
+	return evs, err
+}
+
+// A wait for the machine alone is told again once it has lasted 15 minutes,
+// and no more; a provider's limit that comes to hold the bead is told all the
+// same, since a subscriber may leave the machine's waits out.
+func TestMachineQuotaWait(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, _, d, _, r, now := quotaYard(t, "a@machine.load<80,Weekly<80", "wait")
+	var upTo uint64
+	d.Store = aged{s, &upTo}
+	say, _ := machineStandIn(t, s)
+	b := newBead(t, s, "x")
+	pass := func(after time.Duration, load, week float64) []string {
+		t.Helper()
+		*now = now.Add(after)
+		say(loadReport(load))
+		dispatch.PrimeSourceLimits(d, ctx, "machine")
+		rememberGroupLimits(t, s, d, "a", *now, &limits.Report{Provider: "Kimi",
+			Windows: []limits.Window{{Label: "Weekly", UsedPercent: &week}}})
+		must(t, d.Reconcile(ctx))
+		var causes []string
+		for _, e := range eventKinds(t, s, b.ID, "quota_wait") {
+			if e.Data["route"] != r.ID {
+				t.Fatalf("quota_wait of route %v, want %s", e.Data["route"], r.ID)
+			}
+			causes = append(causes, e.Data["cause"].(string))
+		}
+		return causes
+	}
+	want := func(got []string, causes ...string) {
+		t.Helper()
+		if !slices.Equal(got, causes) {
+			t.Fatalf("quota_wait causes = %v, want %v", got, causes)
+		}
+	}
+	// The clock runs by the events' real stamps.
+	*now = time.Now().Add(time.Second)
+
+	want(pass(0, 93, 10), "machine")
+	want(pass(14*time.Minute, 93, 10), "machine")
+	d = restarted(t, d, now)
+	want(pass(time.Minute, 93, 10), "machine", "machine_held")
+	d = restarted(t, d, now)
+	want(pass(time.Hour, 93, 10), "machine", "machine_held")
+	want(pass(time.Minute, 93, 90), "machine", "machine_held", "quota")
+	want(pass(time.Hour, 93, 10), "machine", "machine_held", "quota")
+
+	// A claim ends the stay: the wait after it is a new one, whose 15
+	// minutes are not counted from the wait before the claim.
+	// The load's answer is asked again once it is five minutes old.
+	want(pass(time.Hour, 12, 10), "machine", "machine_held", "quota")
+	if group, _ := claimedBy(t, s, b.ID); group != "a" {
+		t.Fatalf("claimed by %q once the load was under, want a", group)
+	}
+	// The pass after the claim's forgets the bead's waits.
+	want(pass(time.Minute, 12, 10), "machine", "machine_held", "quota")
+	_, err := s.Release(ctx, b.ID, "try again", store.Expect{}, "me")
+	must(t, err)
+	evs, err := s.Events(ctx, b.ID, 1)
+	must(t, err)
+	upTo = evs[0].Seq
+	d = restarted(t, d, now) // nor its answers, which the clock moves back past
+	*now = time.Now().Add(time.Second)
+	want(pass(0, 93, 10), "machine", "machine_held", "quota", "machine")
+	want(pass(time.Minute, 93, 10), "machine", "machine_held", "quota", "machine")
+	want(pass(time.Minute, 93, 90), "machine", "machine_held", "quota", "machine", "quota")
 }
 
 // A condition may mix a source's window with the provider's: each

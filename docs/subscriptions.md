@@ -149,6 +149,7 @@ Where keys:
 | `from` | the stage left (`advanced`) |
 | `group` | the group that owns the bead, or for `advanced` and `closed`, the group whose session the move ended |
 | `actor` | who acted |
+| `cause` | why a `quota_wait` was logged: `quota`, `machine` or `machine_held` ([groups.md](groups.md)). `--where cause=quota --where cause=machine_held` leaves out a machine wait that has not lasted |
 | `train` | the bead itself, or a bead with a direct `blocks` or `parent` edge to it (`yardr dep add <train> <child> -k parent`). Edges are not followed further |
 | `state` | `done`, see below; `--done` is short for `--where state=done` |
 
@@ -548,7 +549,7 @@ refused the bead: [integrations.md](integrations.md#github-where-it-differs)),
 `flap_held` (a hook's thread made its bounded few beads in a day, so an
 event that would have made another was held:
 [integrations.md](integrations.md#github-where-it-differs)), `held`,
-`waited`, `nudge_held` (an agent's input holds text, a dialog of its
+`nudge_held` (an agent's input holds text, a dialog of its
 harness, or its login screen, so nothing is typed there: see "Text in the
 input" in [crew.md](crew.md)), `backup_failed` (a dated copy of the
 store could not be made:

@@ -655,8 +655,13 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   and nothing is tried after it. The bead gets one `quota_wait` event,
   logged once until it starts: `route`, `passed` (each group with its
   `reason` in words and the earliest `resets_at` among its windows that
-  failed), `reason` (the same on one line) and `resets_at`, the earliest
-  of them all. A source's windows may never reset, and then no `resets_at`
+  failed, and `machine` where those were all the machine's), `reason` (the
+  same on one line), `resets_at`, the earliest reset of them all, and
+  `cause`: `quota` for a provider's limit, or `machine` where the machine's
+  windows alone hold the bead. A `machine` wait gets one more event with
+  `cause` `machine_held` once it has lasted 15 minutes, or one with `quota`
+  if a provider's limit comes to hold the bead. A source's windows may never
+  reset, and then no `resets_at`
   is said. A source is asked at most once in five minutes for a route's
   conditions, however many beads are ready; the built-in machine source
   is re-read every pass, about every 30 seconds, since load moves faster
@@ -1799,10 +1804,10 @@ bead or is at its `--limit` and leaves it unclaimed. It counts from when the
 bead entered the stage and not from its last note, so a bead that is talked
 about and never moved is told of too.
 
-`waited` is of the class `attention`
-([subscriptions.md](subscriptions.md#the-class-attention)): the yardmaster
-has it in its inbox, and so does a crew member or a user that subscribes to
-the class. It is raised once for each stay in the stage. A bead that leaves
+`waited` is not of the class `attention`
+([subscriptions.md](subscriptions.md#the-class-attention)). It reaches only
+crew members or users that subscribe to it by name. It is raised once for
+each stay in the stage. A bead that leaves
 and comes back is told of again when it has waited that long anew; one that
 stays is not, however long. A group with no `wait` raises nothing, and there
 is no default.

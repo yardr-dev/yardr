@@ -34,7 +34,8 @@ const StateDone = "done"
 //	group  the group owning the bead, or whose session the event ended
 //	actor  who acted                  state       done (see StateDone)
 //	train   the bead, or a bead it blocks or is the parent of (direct edges)
-var YardrWhereKeys = []string{"bead", "depot", "type", "label", "stage", "from", "kind", "group", "actor", "train", "state"}
+//	cause   why an event was logged
+var YardrWhereKeys = []string{"bead", "depot", "type", "label", "stage", "from", "kind", "group", "actor", "train", "state", "cause"}
 
 // deliver decides, as bead event e is logged, which crew members it reaches
 // through yardr subscriptions and why, and records that on the event as
@@ -508,6 +509,9 @@ func beadFields(tx *bolt.Tx, e *Event, row *beadRow, need map[string]bool) map[s
 	str := func(k string) string { s, _ := e.Data[k].(string); return s }
 	f := map[string][]string{
 		"bead": {row.ID}, "type": {row.Type}, "label": row.Labels, "kind": kindWords(e.Kind), "actor": {e.Actor},
+	}
+	if cause := str("cause"); cause != "" {
+		f["cause"] = []string{cause}
 	}
 	if row.Depot != nil {
 		f["depot"] = []string{*row.Depot}

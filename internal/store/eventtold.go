@@ -129,7 +129,7 @@ var eventDataTold = map[string][]string{
 	"bad_train":           {"stage"},
 	"wagon_without_train": {"stage"},
 	"stranded":            {"stage", "flow", "source"},
-	"quota_wait":          {"stage", "route", "resets_at"},
+	"quota_wait":          {"stage", "route", "resets_at", "cause"},
 	"group_wait":          {"stage", "route"},
 	"limits_wait":         {"stage", "route"},
 	"waited":              {"group", "since", "stage", "waited"},
