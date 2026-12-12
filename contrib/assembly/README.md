@@ -78,8 +78,10 @@ is neither red nor "could not run": it is run once more on the same commit,
 with a note of the first run's output, and held with both outputs if a
 signal ends it again.
 Before the tests run, the yard keeps its disk (`yardr disk keep`): under
-`disk_keep_gb` free on GOCACHE's volume it rotates GOCACHE at a fresh
-sibling directory (not within 30 minutes of the last rotation), removes a
+`disk_keep_gb` free on GOCACHE's volume it trims live GOCACHE entries unused
+for 90 minutes, then rotates GOCACHE at a fresh sibling directory if that did
+not bring free space over the threshold (not within 30 minutes of the last
+rotation), removes a
 rotated directory once it has stood aside for 30 minutes, and clears
 go-build directories in GOTMPDIR older than 3 hours, logging a
 `disk_kept` event with what it did

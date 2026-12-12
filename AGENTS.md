@@ -87,7 +87,7 @@ it lists every exported name with its comment, faster than grepping.
   sends the daily telemetry batch when the operator turned it on; never
   polls.
 - `diskkeep`: keeping the machine's disk free for landings' builds
-  (GOCACHE rotation, stale go-tmp), run by `yardr disk keep`; its removal
+  (GOCACHE trimming and rotation, stale go-tmp), run by `yardr disk keep`; its removal
   of rotated caches past their grace is also the daemon's (`Sweep`), and so
   is that of the ones inside it that no go process can hold, while the
   disk is under the gate's floor (`FloorGB`, held to `floorgib` by a test).

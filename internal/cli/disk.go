@@ -14,13 +14,14 @@ func (a *app) diskCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "disk", Short: "The machine's disk: what the yard keeps free"}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "keep",
-		Short: "Keep free space for landings' builds: rotate GOCACHE and clear stale go-tmp when under disk_keep_gb",
+		Short: "Keep free space for landings' builds: trim and rotate GOCACHE and clear stale go-tmp under disk_keep_gb",
 		Long: `Keep free space for landings' builds. Under disk_keep_gb free on
-GOCACHE's volume (30 GB while unset, 0 turns the keeping off) it rotates
-GOCACHE at a fresh sibling directory, so builders that start afterwards
-use it, and records the old directory with the time; removes a recorded
-directory once it has stood aside for 30 minutes, never the live one; and
-clears go-build directories in GOTMPDIR older than 3 hours. A rotation
+GOCACHE's volume (30 GB while unset, 0 turns the keeping off) it trims live
+GOCACHE entries unused for 90 minutes, then rotates GOCACHE at a fresh sibling
+directory only if free space remains under disk_keep_gb. Builders that start
+afterwards use the new cache. The old directory is recorded with the time and
+removed after it has stood aside for 30 minutes, never the live one. The
+command also clears go-build directories in GOTMPDIR older than 3 hours. A rotation
 less than 30 minutes after the last one frees nothing, so it is not made:
 the rest is done, and the report says why. It also records the rotated
 caches beside the live one that no record names (another yard on the
