@@ -682,7 +682,7 @@ func (s *Service) AskTheYardmaster(ctx context.Context, message string, waitForR
 		progress("asked; waiting for the answer")
 	}
 	waiting, cancel := context.WithTimeout(ctx, wait)
-	e, err := s.nextEvent(waiting, waitSpec{from: to, after: head}, progress)
+	e, err := s.nextEvent(waiting, waitSpec{from: to, after: head}, progress, "asked; waiting for the answer")
 	cancel()
 	if ctx.Err() != nil {
 		return pending("You stopped the wait; your message is still with the yardmaster, and the answer will come. Ask me to read your mail later, and I will tell you what it says."), nil
@@ -692,7 +692,7 @@ func (s *Service) AskTheYardmaster(ctx context.Context, message string, waitForR
 		if ex, err := s.Yard.MailExchange(ctx, s.User, e.Seq, s.User); err == nil {
 			for _, l := range ex.Letters {
 				if l.Seq == e.Seq && l.From == to && l.To == s.User {
-					return &Result{Text: fmt.Sprintf("The yardmaster replied (%s):\\n%s", when(l.At, s.now()), l.Text), Structured: map[string]any{"waiting": false, "reply": l.Text}}, nil
+					return &Result{Text: fmt.Sprintf("The yardmaster replied (%s):\n%s", when(l.At, s.now()), l.Text), Structured: map[string]any{"waiting": false, "reply": l.Text}}, nil
 				}
 			}
 		}

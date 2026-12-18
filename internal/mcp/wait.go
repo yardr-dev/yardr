@@ -91,7 +91,7 @@ func (s *Service) stageResult(ctx context.Context, w waitSpec, event string) (*R
 	return nil, refusal("I can't find that piece of work among yours")
 }
 
-func (s *Service) waitUntil(ctx context.Context, args map[string]any) (*Result, error) {
+func (s *Service) waitUntil(ctx context.Context, args map[string]any, progress func(string)) (*Result, error) {
 	w, err := waitArgs(args, s.Wait)
 	if err != nil {
 		return nil, err
@@ -111,8 +111,8 @@ func (s *Service) waitUntil(ctx context.Context, args map[string]any) (*Result, 
 		}
 	}
 	wait, cancel := context.WithTimeout(ctx, w.timeout)
-	defer cancel()
-	event, err := s.nextEvent(wait, w, nil)
+	event, err := s.nextEvent(wait, w, progress, "waiting for a matching yard event")
+	cancel()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
@@ -135,7 +135,7 @@ func (s *Service) waitUntil(ctx context.Context, args map[string]any) (*Result, 
 
 // A wake carries no mail text or other event contents to the client.
 // Progress is for the waiting client only and never triggers a yard read.
-func (s *Service) nextEvent(ctx context.Context, w waitSpec, progress func(string)) (store.Event, error) {
+func (s *Service) nextEvent(ctx context.Context, w waitSpec, progress func(string), message string) (store.Event, error) {
 	events, err := s.Yard.Subscribe(ctx, w.after)
 	if err != nil {
 		return store.Event{}, err
@@ -155,7 +155,7 @@ func (s *Service) nextEvent(ctx context.Context, w waitSpec, progress func(strin
 		case <-ctx.Done():
 			return store.Event{}, ctx.Err()
 		case <-tick:
-			progress("asked; waiting for the answer")
+			progress(message)
 		case e, ok := <-events:
 			if !ok {
 				if ctx.Err() != nil {

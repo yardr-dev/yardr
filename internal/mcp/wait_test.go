@@ -127,3 +127,36 @@ func TestWaitUntilMailReplay(t *testing.T) {
 		call(mcp.ToolWaitUntil, bad, true)
 	}
 }
+
+// The progress heartbeat can run as often as it likes. Once the question
+// is sent, no inbox read is needed to notice the reply.
+type streamOnlyYard struct {
+	mcp.Yard
+	reads int
+}
+
+func (s *streamOnlyYard) UserInbox(ctx context.Context, user string, limit int, actor string) (*store.Mailbox, error) {
+	s.reads++
+	return s.Yard.UserInbox(ctx, user, limit, actor)
+}
+
+func TestAskWaitDoesNotPoll(t *testing.T) {
+	y := newYard(t)
+	st := &streamOnlyYard{Yard: y.st}
+	service := &mcp.Service{Yard: st, User: "ada", Wait: 5 * time.Second, ProgressInterval: time.Millisecond}
+	beats := 0
+	result, err := service.AskTheYardmaster(y.ctx, "Ready?", true, func(string) {
+		beats++
+		if beats == 3 {
+			if err := y.st.Mail(y.ctx, "ada", "Ready.", "yardmaster"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.reads != 0 || result.Structured["reply"] != "Ready." {
+		t.Fatalf("read inbox %d times, result %v", st.reads, result)
+	}
+}
