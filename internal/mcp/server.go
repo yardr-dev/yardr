@@ -195,6 +195,8 @@ func (s *Server) call(ctx context.Context, req *sdkmcp.CallToolRequest, name str
 // dispatch runs the Service method the tool name names.
 func (s *Server) dispatch(ctx context.Context, req *sdkmcp.CallToolRequest, svc *Service, name string, args map[string]any) (*Result, error) {
 	switch name {
+	case ToolWaitUntil:
+		return svc.waitUntil(ctx, args)
 	case ToolWhatIsHappening:
 		filedByMe, err := filedByMeArg(args)
 		if err != nil {
