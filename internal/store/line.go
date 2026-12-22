@@ -45,6 +45,11 @@ type LineFlow struct {
 	// front of, read now; absent where it stands in front of none. The key is
 	// shadows, a word the core's Go may not name (docs/contracts/core.md).
 	Shadow *LineShadow `json:"shadows,omitempty"`
+	// RepositoryStages is the comparison side of a store override, at the
+	// same revision as Shadow. Only the repository definition and stage
+	// files belong here. Routes and active beads belong to the yard.
+	RepositoryStages []LineStage `json:"repository_stages,omitempty"`
+
 	// DiffersFromRepo says that a store flow reads other than the file of the
 	// depot's repository it stands in front of, as FlowDiffersFromRepo has it:
 	// its stages, a stage file of it, or a type's file the repository has that
@@ -351,6 +356,15 @@ func (s *Store) Line(ctx context.Context, depot string) (*Line, error) {
 				}
 			}
 			lf.Shadow = &LineShadow{File: shadowed.Path, Source: FlowSource{Kind: "repo", Commit: repo.Commit}.String(), Back: back}
+			if f := shadowed.Flow; f != nil && shadowed.Error == "" {
+				for _, stage := range f.TravelOrder() {
+					ls := LineStage{Stage: stage, Terminal: f.IsTerminal(stage), Next: slices.Clone(f.Transitions[stage]), Outcomes: f.OutcomesFrom(stage)}
+					if sf := repo.StageFile(f.Name, stage); sf != nil {
+						ls.StageFile = lineStageFile(sf, f, stage)
+					}
+					lf.RepositoryStages = append(lf.RepositoryStages, ls)
+				}
+			}
 		}
 		rec := flowPack(packs, depot, rf.Flow.Name)
 		switch {

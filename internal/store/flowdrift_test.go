@@ -533,3 +533,29 @@ func TestLineSaysWhereAStoreFlowDiffersFromTheRepository(t *testing.T) {
 		})
 	}
 }
+
+func TestLineRepositoryStages(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	d := newDriftYard(t, true)
+	d.write(map[string]string{".yardr/flows/default/new.md": "New repository text.\n"})
+	line, err := d.api.Line(ctx, "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range line.Flows {
+		if f.Name != "web.default" {
+			continue
+		}
+		for _, s := range f.RepositoryStages {
+			if s.Stage != "new" {
+				continue
+			}
+			if s.StageFile == nil || s.StageFile.Text != "New repository text.\n" || s.Route != nil || len(s.Next) == 0 || s.Open != 0 || s.StageFile.PriorText != "" {
+				t.Fatalf("bad repository stage %#v", s)
+			}
+			return
+		}
+	}
+	t.Fatal("missing repository stage")
+}

@@ -9700,6 +9700,7 @@ POST /call/Line
 | `flows[].type` | string | the bead type the flow governs; `""` for the depot's own |
 | `flows[].source` | string | `repo@<commit>` for a git depot's repository flow, `repo (directory)` for a dir depot's directory flow, `pack <name>` for a line-managed store flow, `store` for any other store flow |
 | `flows[].directory` | string, may be absent | the directory a dir depot's directory flow was read from; absent on any other flow |
+| `flows[].repository_stages` | array, optional | Stages in the file named by `shadows`, from the same read. Each carries the stage name, transitions, outcomes, terminal flag and current repository stage file when present. Runtime fields are unused. Missing when there is no readable baseline. |
 | `flows[].shadows` | object, may be absent | the repository file this store flow stands in front of, the source it was read at now, and the command that points the depot back at it; absent on a repository flow and on a store flow that shadows nothing |
 | `flows[].shadows.file` | string | the file as the depot's repository names it: `.yardr/flows/default.flow` for the depot's own flow, `.yardr/flows/type/<type>.flow` for a type's, or the named flow file a type's copy was made from |
 | `flows[].shadows.source` | string | where the repository is read now, as `source` says it of a repository flow: `repo@<commit>` for a git depot, `repo (directory)` for a dir depot; it moves with the base, and is kept nowhere |
