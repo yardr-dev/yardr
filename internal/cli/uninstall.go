@@ -285,7 +285,7 @@ func (a *app) uninstallYard(w, warn io.Writer, ctx context.Context, cfg *config.
 			if err := st.May(ctx, a.who(), store.ActDeleteYardHome, store.Object{Kind: store.KindYard}); err != nil {
 				return fmt.Errorf("%w. %s", err, end)
 			}
-			return a.agreePurge(ctx, w, cfg, f, purge.name, yes, end)
+			return a.agreePurge(w, cfg, f, purge.name, yes, end)
 		}
 		return nil
 	})
@@ -439,7 +439,7 @@ func purgeable(cfg *config.Config, f *yardFacts) error {
 // the yard's name, typed in a terminal or given as the flag's value, and
 // with nobody to ask --yes beside it. An error is a refusal, and ends with
 // end, which says what was not done.
-func (a *app) agreePurge(ctx context.Context, w io.Writer, cfg *config.Config, f *yardFacts, given string, yes bool, end string) error {
+func (a *app) agreePurge(w io.Writer, cfg *config.Config, f *yardFacts, given string, yes bool, end string) error {
 	if err := purgeable(cfg, f); err != nil {
 		return err
 	}
@@ -460,7 +460,7 @@ func (a *app) agreePurge(ctx context.Context, w io.Writer, cfg *config.Config, f
 	}
 	fmt.Fprintf(w, "yardr uninstall --purge deletes %s.\n", what)
 	fmt.Fprintln(w, "Kept: a depot's repository, a worktree with uncommitted changes, every branch, and this program.")
-	for _, d := range unnamedDepots(ctx, cfg, f.depots) {
+	for _, d := range unnamedDepots(cfg, f.depots) {
 		fmt.Fprintf(w, "Kept too: %s (%s).\n", d.Path, unnamedWhy(d))
 	}
 	typed := ""
@@ -483,7 +483,7 @@ func (a *app) agreePurge(ctx context.Context, w io.Writer, cfg *config.Config, f
 // are listed and kept as a registered depot's are. An empty directory holds
 // nothing to keep, and a link is no clone: --purge removes the link alone,
 // never what it leads to.
-func unnamedDepots(ctx context.Context, cfg *config.Config, depots []store.Depot) []store.Depot {
+func unnamedDepots(cfg *config.Config, depots []store.Depot) []store.Depot {
 	dir := resolve(filepath.Join(cfg.Home, store.DepotsDir))
 	entries, _ := os.ReadDir(dir)
 	var all []store.Depot
@@ -500,9 +500,7 @@ func unnamedDepots(ctx context.Context, cfg *config.Config, depots []store.Depot
 		// not whatever git finds from there: a home may lie in a repository
 		// of the person's, whose branches are not this one's.
 		kind := store.DepotDir
-		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
-			kind = store.DepotGit
-		} else if gitDir, err := repoGit(ctx, p, "rev-parse", "--absolute-git-dir"); err == nil && sameFile(gitDir, p) {
+		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil || isBare(p) {
 			kind = store.DepotGit
 		}
 		all = append(all, store.Depot{Name: e.Name(), Path: p, Kind: kind})
@@ -510,12 +508,22 @@ func unnamedDepots(ctx context.Context, cfg *config.Config, depots []store.Depot
 	return all
 }
 
-// repoGit runs git in a repository's own directory. A bare one is named to
-// git as its git directory: with safe.bareRepository set to explicit git does
-// not find it by itself, and its worktrees would go unseen.
+// isBare says whether dir is itself a git directory. It is told from the
+// files, as git tells it: with safe.bareRepository set to explicit git finds
+// no bare repository by itself.
+func isBare(dir string) bool {
+	for _, name := range []string{"HEAD", "objects", "refs"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// repoGit runs git in a repository's own directory, and names a bare one to
+// git as its git directory, or its worktrees could go unseen (isBare).
 func repoGit(ctx context.Context, repo string, args ...string) (string, error) {
-	_, noGitDir := os.Lstat(filepath.Join(repo, ".git"))
-	if _, err := os.Stat(filepath.Join(repo, "HEAD")); err == nil && noGitDir != nil {
+	if isBare(repo) {
 		args = append([]string{"--git-dir=."}, args...)
 	}
 	return git(ctx, repo, args...)
@@ -571,7 +579,7 @@ func uncommitted(ctx context.Context, path string) string {
 	if err != nil || resolve(top) != resolve(path) {
 		return "git does not read it as a worktree"
 	}
-	switch out, err := git(ctx, path, "status", "--porcelain"); {
+	switch out, err := git(ctx, path, "status", "--porcelain", "--untracked-files=normal"); {
 	case err != nil:
 		return "git status failed in it: " + err.Error()
 	case out != "":
@@ -609,7 +617,7 @@ func whatIsLeft(ctx context.Context, cfg *config.Config, f *yardFacts, login []l
 		depots = f.depots
 	}
 	named := len(depots)
-	for i, d := range slices.Concat(depots, unnamedDepots(ctx, cfg, depots)) {
+	for i, d := range slices.Concat(depots, unnamedDepots(cfg, depots)) {
 		if d.Path == "" {
 			continue // nothing of it is on this machine
 		}
@@ -725,7 +733,7 @@ func purgeHome(ctx context.Context, cfg *config.Config, f *yardFacts) *purgeRepo
 			keep[p] = "depot " + d.Name
 		}
 	}
-	unnamed := unnamedDepots(ctx, cfg, f.depots)
+	unnamed := unnamedDepots(cfg, f.depots)
 	for _, d := range unnamed {
 		if within(d.Path, home) {
 			keep[d.Path] = unnamedWhy(d)

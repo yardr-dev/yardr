@@ -662,8 +662,11 @@ func TestPurgeKeepsWhatNoDepotNames(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := os.WriteFile(filepath.Join(notes, "note.txt"), []byte("mine\n"), 0o644); err != nil {
-				t.Fatal(err)
+			// A file named HEAD makes no repository of a directory.
+			for _, name := range []string{"note.txt", "HEAD"} {
+				if err := os.WriteFile(filepath.Join(notes, name), []byte("mine\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			linked, link := filepath.Join(t.TempDir(), "theirs.txt"), filepath.Join(depots, "link")
 			if err := os.WriteFile(linked, []byte("mine\n"), 0o644); err != nil {
@@ -676,11 +679,13 @@ func TestPurgeKeepsWhatNoDepotNames(t *testing.T) {
 			bare, loose := filepath.Join(depots, "bare"), filepath.Join(resolve(home), "loose")
 			gitIn(t, depots, "clone", "-q", "--bare", "--single-branch", "--branch", "main", clone.Path, bare)
 			gitIn(t, bare, "worktree", "add", "-q", "-b", "yard/bare-1", loose)
-			// As a person may have it set: git then finds no bare repository
-			// that it is not told of.
-			t.Setenv("GIT_CONFIG_COUNT", "1")
+			// As a person may have them set: git then finds no bare repository
+			// that it is not told of, and its status names no new file.
+			t.Setenv("GIT_CONFIG_COUNT", "2")
 			t.Setenv("GIT_CONFIG_KEY_0", "safe.bareRepository")
 			t.Setenv("GIT_CONFIG_VALUE_0", "explicit")
+			t.Setenv("GIT_CONFIG_KEY_1", "status.showUntrackedFiles")
+			t.Setenv("GIT_CONFIG_VALUE_1", "no")
 			if err := os.WriteFile(filepath.Join(loose, "new.txt"), []byte("mine\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
