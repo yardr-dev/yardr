@@ -594,19 +594,18 @@ type CompactResult struct {
 
 // Compact rewrites the store file at path without its free pages: bbolt
 // reuses the space Prune frees but never gives it back to the filesystem.
-// It needs the file to itself, so it fails with ErrLocked while a server
-// holds it; the copy replaces the file only once it is complete, and under
-// the lock, which is what openAlone counts on.
+// It fails with ErrLocked while a server or a reader holds the file; the copy
+// replaces it once it is complete, under the lock, as openAlone counts on.
 func Compact(path string) (*CompactResult, error) {
-	st, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	src, err := openAlone(path, bolt.Options{})
+	src, err := openAlone(path, os.O_CREATE, false)
 	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
+	st, err := os.Stat(path) // under the lock: of the file that is copied
+	if err != nil {
+		return nil, err
+	}
 	tmp := path + ".compact"
 	_ = os.Remove(tmp) // left by a compaction that did not finish
 	dst, err := bolt.Open(tmp, st.Mode().Perm(), &bolt.Options{Timeout: time.Second})
@@ -630,26 +629,27 @@ func Compact(path string) (*CompactResult, error) {
 
 // openAlone opens the store file at path under its exclusive lock, and fails
 // with ErrLocked if another process keeps it. bbolt opens the file before it
-// waits for the lock, so a Compact that ends meanwhile leaves it holding a
-// file without a name, whose writes would be lost: it is the store only if
-// the path still names it, and is opened again if not.
-func openAlone(path string, opts bolt.Options) (*bolt.DB, error) {
-	var file *os.File
-	opts.Timeout = time.Second
-	opts.OpenFile = func(name string, flag int, perm os.FileMode) (_ *os.File, err error) {
-		file, err = os.OpenFile(name, flag, perm)
+// waits for the lock, so after a Compact that ended meanwhile the path names
+// another file, and it is opened again: writes to the first would be lost.
+// Without os.O_CREATE a missing or an empty file is an error, no new store.
+func openAlone(path string, without int, noSync bool) (*bolt.DB, error) {
+	var opened os.FileInfo
+	opts := &bolt.Options{Timeout: time.Second, NoSync: noSync, NoGrowSync: noSync}
+	opts.OpenFile = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+		file, err := os.OpenFile(name, flag&^without, perm)
+		if opened, _ = file.Stat(); without != 0 && opened != nil && opened.Size() == 0 {
+			return nil, errors.Join(fmt.Errorf("%s is empty: it holds no store", name), file.Close())
+		}
 		return file, err
 	}
 	for range 3 {
-		db, err := bolt.Open(path, 0o600, &opts)
+		db, err := bolt.Open(path, 0o600, opts)
 		if errors.Is(err, berrors.ErrTimeout) {
 			break
 		} else if err != nil {
 			return nil, err
 		}
-		opened, _ := file.Stat()
-		named, _ := os.Stat(path) // nil on an error, which is the same as no file
-		if !os.SameFile(opened, named) {
+		if named, _ := os.Stat(path); !os.SameFile(opened, named) { // nil if there is none
 			db.Close()
 			continue
 		}

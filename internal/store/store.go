@@ -321,7 +321,7 @@ func Open(path string, cat Catalogue) (*Store, error) {
 	}
 	cat = cat.indexed()
 	noSync := os.Getenv(NoSyncEnv) == "1"
-	db, err := openAlone(path, bolt.Options{NoSync: noSync, NoGrowSync: noSync})
+	db, err := openAlone(path, 0, noSync)
 	if err != nil {
 		return nil, err
 	}

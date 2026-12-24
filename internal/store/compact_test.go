@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -21,6 +22,9 @@ import (
 // opened, which by then has no name and is gone with its last reader.
 func TestWaitingForTheLockFollowsTheReplacedFile(t *testing.T) {
 	t.Parallel()
+	// Unlike the size of the file it replaces, so that an answer about the
+	// wrong one shows.
+	const replacedSize = 4 << 20
 	// Each finishes with the store closed; "written after" must then be in
 	// the file the path names.
 	for name, wait := range map[string]func(path string) error{
@@ -35,7 +39,10 @@ func TestWaitingForTheLockFollowsTheReplacedFile(t *testing.T) {
 		// The replacement already holds the bead: a compaction of the old
 		// file would put a store without it in its place.
 		"compact": func(path string) error {
-			_, err := store.Compact(path)
+			res, err := store.Compact(path)
+			if err == nil && res.Before != replacedSize {
+				err = fmt.Errorf("the size before is %d, want the replacement's %d", res.Before, replacedSize)
+			}
 			return err
 		},
 	} {
@@ -49,6 +56,10 @@ func TestWaitingForTheLockFollowsTheReplacedFile(t *testing.T) {
 				titles = append(titles, "written after")
 			}
 			writeStore(t, replacement, titles...)
+			// bbolt takes a file longer than its pages as it is.
+			if err := os.Truncate(replacement, replacedSize); err != nil {
+				t.Fatal(err)
+			}
 
 			// The lock a compaction holds until its copy is in place.
 			holder, err := bolt.Open(path, 0o600, nil)
@@ -114,6 +125,33 @@ func TestCompactRefusesAFileBeingRead(t *testing.T) {
 	defer reader.Close()
 	if _, err := store.Compact(path); !errors.Is(err, store.ErrLocked) {
 		t.Fatalf("compact of a file being read: %v, want ErrLocked", err)
+	}
+}
+
+// A compaction makes no store where there is none: an empty file is as it
+// was after it, and a missing one is not there.
+func TestCompactMakesNoStore(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	empty, missing := filepath.Join(dir, "empty.db"), filepath.Join(dir, "missing.db")
+	if err := os.WriteFile(empty, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Compact(empty); err == nil {
+		t.Error("an empty file was compacted")
+	}
+	if _, err := store.Compact(missing); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("compact of a missing file: %v, want ErrNotExist", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("the directory holds %v, want the empty file alone", entries)
+	}
+	if st, err := os.Stat(empty); err != nil || st.Size() != 0 {
+		t.Errorf("the empty file is %v (%v), want it empty", st, err)
 	}
 }
 
