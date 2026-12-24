@@ -73,11 +73,14 @@ func TestWaitingForTheLockFollowsTheReplacedFile(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() { done <- wait(path) }()
+			fuse := time.After(10 * time.Second)
 			// The holder's descriptor and the waiter's.
 			for openDescriptors(t, old) < 2 {
 				select {
 				case err := <-done:
 					t.Fatalf("returned while the file was locked: %v", err)
+				case <-fuse:
+					t.Fatal("did not open the locked file")
 				case <-time.After(time.Millisecond):
 				}
 			}
