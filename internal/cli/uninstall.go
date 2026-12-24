@@ -502,12 +502,23 @@ func unnamedDepots(ctx context.Context, cfg *config.Config, depots []store.Depot
 		kind := store.DepotDir
 		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
 			kind = store.DepotGit
-		} else if gitDir, err := git(ctx, p, "rev-parse", "--absolute-git-dir"); err == nil && sameFile(gitDir, p) {
+		} else if gitDir, err := repoGit(ctx, p, "rev-parse", "--absolute-git-dir"); err == nil && sameFile(gitDir, p) {
 			kind = store.DepotGit
 		}
 		all = append(all, store.Depot{Name: e.Name(), Path: p, Kind: kind})
 	}
 	return all
+}
+
+// repoGit runs git in a repository's own directory. A bare one is named to
+// git as its git directory: with safe.bareRepository set to explicit git does
+// not find it by itself, and its worktrees would go unseen.
+func repoGit(ctx context.Context, repo string, args ...string) (string, error) {
+	_, noGitDir := os.Lstat(filepath.Join(repo, ".git"))
+	if _, err := os.Stat(filepath.Join(repo, "HEAD")); err == nil && noGitDir != nil {
+		args = append([]string{"--git-dir=."}, args...)
+	}
+	return git(ctx, repo, args...)
 }
 
 // unnamedWhy is why --purge keeps one of unnamedDepots.
@@ -525,7 +536,7 @@ type depotWorktree struct {
 
 // depotWorktrees asks git for them. One whose directory is gone is none.
 func depotWorktrees(ctx context.Context, repo string) []depotWorktree {
-	out, err := git(ctx, repo, "worktree", "list", "--porcelain")
+	out, err := repoGit(ctx, repo, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil
 	}
@@ -639,7 +650,7 @@ func whatIsLeft(ctx context.Context, cfg *config.Config, f *yardFacts, login []l
 			l.Remove = shellLine([]string{"git", "-C", d.Path, "worktree", "remove", w.path})
 			left = append(left, l)
 		}
-		if out, err := git(ctx, d.Path, "for-each-ref", "--format=%(refname:short)", "refs/heads/"+yardBranch); err == nil && out != "" {
+		if out, err := repoGit(ctx, d.Path, "for-each-ref", "--format=%(refname:short)", "refs/heads/"+yardBranch); err == nil && out != "" {
 			names := strings.Split(out, "\n")
 			left = append(left, leftThing{Kind: leftBranches, Name: d.Name, Path: d.Path, Branches: names,
 				Detail: fmt.Sprintf("%d under %s: %s", len(names), yardBranch, strings.Join(names, ", ")),

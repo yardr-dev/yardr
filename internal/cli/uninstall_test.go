@@ -676,6 +676,11 @@ func TestPurgeKeepsWhatNoDepotNames(t *testing.T) {
 			bare, loose := filepath.Join(depots, "bare"), filepath.Join(resolve(home), "loose")
 			gitIn(t, depots, "clone", "-q", "--bare", "--single-branch", "--branch", "main", clone.Path, bare)
 			gitIn(t, bare, "worktree", "add", "-q", "-b", "yard/bare-1", loose)
+			// As a person may have it set: git then finds no bare repository
+			// that it is not told of.
+			t.Setenv("GIT_CONFIG_COUNT", "1")
+			t.Setenv("GIT_CONFIG_KEY_0", "safe.bareRepository")
+			t.Setenv("GIT_CONFIG_VALUE_0", "explicit")
 			if err := os.WriteFile(filepath.Join(loose, "new.txt"), []byte("mine\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
