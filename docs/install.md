@@ -676,7 +676,8 @@ kept:
   `<home>/depots/`, stays whole, with every branch;
 - so does what a depot left in `<home>/depots/` when it was removed (`yardr
   depot rm`) or registered again at another path: a repository or a
-  directory that no depot names any more. An empty directory there goes;
+  directory that no depot names any more. An empty directory there goes, and
+  so does a link, but not what it leads to;
 - a worktree with uncommitted changes stays, and so does one git cannot
   read, since nobody can say it has none. A worktree without changes is
   removed as `git worktree remove` does: its commits are on its branch, in

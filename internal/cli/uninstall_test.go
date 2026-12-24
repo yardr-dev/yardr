@@ -665,6 +665,13 @@ func TestPurgeKeepsWhatNoDepotNames(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(notes, "note.txt"), []byte("mine\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
+			linked, link := filepath.Join(t.TempDir(), "theirs.txt"), filepath.Join(depots, "link")
+			if err := os.WriteFile(linked, []byte("mine\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(filepath.Dir(linked), link); err != nil {
+				t.Fatal(err)
+			}
 			dirty := filepath.Join(resolve(home), "worktrees", "cloned", "cloned-1")
 			bare, loose := filepath.Join(depots, "bare"), filepath.Join(resolve(home), "loose")
 			gitIn(t, depots, "clone", "-q", "--bare", "--single-branch", "--branch", "main", clone.Path, bare)
@@ -711,6 +718,12 @@ func TestPurgeKeepsWhatNoDepotNames(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(depots, "empty")); err == nil {
 				t.Error("the empty directory was kept")
+			}
+			if _, err := os.Lstat(link); err == nil {
+				t.Error("the link was kept")
+			}
+			if _, err := os.Stat(linked); err != nil {
+				t.Errorf("what the link leads to: %v", err)
 			}
 
 			// The list is read from the machine, so it is the same as text.

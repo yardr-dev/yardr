@@ -174,7 +174,8 @@ name stops nothing. Only the yard's operator may: anyone else, an agent of
 the yard too, is refused before anything is stopped. It never deletes a
 depot's repository, though one cloned into the home (yardr depot add --clone)
 is inside it, nor what a depot that was removed (yardr depot rm) or is
-registered at another path now left in <home>/depots; nor a worktree with
+registered at another path now left in <home>/depots (an empty directory or
+a link there goes, but not what the link leads to); nor a worktree with
 uncommitted changes, or one git cannot read; nor a branch; nor this program.
 What it kept is listed, and the home stays for it. A worktree without
 changes is removed as git worktree remove does: its commits are on its
