@@ -595,39 +595,30 @@ type CompactResult struct {
 // Compact rewrites the store file at path without its free pages: bbolt
 // reuses the space Prune frees but never gives it back to the filesystem.
 // It needs the file to itself, so it fails with ErrLocked while a server
-// holds it; the copy replaces the file only once it is complete.
+// holds it; the copy replaces the file only once it is complete, and under
+// the lock, which is what openAlone counts on.
 func Compact(path string) (*CompactResult, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
-	src, err := bolt.Open(path, 0o600, &bolt.Options{Timeout: time.Second, ReadOnly: true})
-	if errors.Is(err, berrors.ErrTimeout) {
-		return nil, fmt.Errorf("%s: %w", path, ErrLocked)
-	} else if err != nil {
+	src, err := openAlone(path, bolt.Options{})
+	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
-	if err := checkSchema(src); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
 	tmp := path + ".compact"
 	_ = os.Remove(tmp) // left by a compaction that did not finish
 	dst, err := bolt.Open(tmp, st.Mode().Perm(), &bolt.Options{Timeout: time.Second})
 	if err != nil {
 		return nil, err
 	}
-	if err := bolt.Compact(dst, src, 64<<20); err != nil {
-		dst.Close()
-		os.Remove(tmp)
-		return nil, err
+	err = errors.Join(bolt.Compact(dst, src, 64<<20), dst.Close())
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	if err := dst.Close(); err != nil {
-		os.Remove(tmp)
-		return nil, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
+	if err != nil {
+		os.Remove(tmp) // only here: after the rename it may be the next compaction's
 		return nil, err
 	}
 	after, err := os.Stat(path)
@@ -635,4 +626,38 @@ func Compact(path string) (*CompactResult, error) {
 		return nil, err
 	}
 	return &CompactResult{Before: st.Size(), After: after.Size()}, nil
+}
+
+// openAlone opens the store file at path under its exclusive lock, and fails
+// with ErrLocked if another process keeps it. bbolt opens the file before it
+// waits for the lock, so a Compact that ends meanwhile leaves it holding a
+// file without a name, whose writes would be lost: it is the store only if
+// the path still names it, and is opened again if not.
+func openAlone(path string, opts bolt.Options) (*bolt.DB, error) {
+	var file *os.File
+	opts.Timeout = time.Second
+	opts.OpenFile = func(name string, flag int, perm os.FileMode) (_ *os.File, err error) {
+		file, err = os.OpenFile(name, flag, perm)
+		return file, err
+	}
+	for range 3 {
+		db, err := bolt.Open(path, 0o600, &opts)
+		if errors.Is(err, berrors.ErrTimeout) {
+			break
+		} else if err != nil {
+			return nil, err
+		}
+		opened, _ := file.Stat()
+		named, _ := os.Stat(path) // nil on an error, which is the same as no file
+		if !os.SameFile(opened, named) {
+			db.Close()
+			continue
+		}
+		if err := checkSchema(db); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		return db, nil
+	}
+	return nil, fmt.Errorf("%s: %w", path, ErrLocked)
 }
