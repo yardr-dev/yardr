@@ -629,7 +629,7 @@ Nothing of your work is deleted. What is left, and where:
 | what | where | to remove it |
 |---|---|---|
 | the yard's home: the store with every bead, roles, flows, lines, connectors, frames and logs | `~/.yardr`, or the `--home` you gave | `yardr uninstall --purge` (below) |
-| each depot | your repository or directory, where it was | yardr never deletes one |
+| each depot, and what a depot removed since left in `<home>/depots/` | your repository or directory, where it was | yardr never deletes one |
 | the `.yardr` directory of a depot: its roles, flows and test command | in the repository | delete it yourself, in a commit |
 | the worktrees of the yard's beads | `<home>/worktrees/<depot>/<bead>`; the list says which has uncommitted changes | `git -C <repository> worktree remove <path>` |
 | the branches under `yard/` | in each repository | `git -C <repository> branch -D <branch>` |
@@ -674,6 +674,9 @@ kept:
 
 - a depot inside the home, as `yardr depot add --clone` puts one in
   `<home>/depots/`, stays whole, with every branch;
+- so does what a depot left in `<home>/depots/` when it was removed (`yardr
+  depot rm`) or registered again at another path: a repository or a
+  directory that no depot names any more. An empty directory there goes;
 - a worktree with uncommitted changes stays, and so does one git cannot
   read, since nobody can say it has none. A worktree without changes is
   removed as `git worktree remove` does: its commits are on its branch, in

@@ -171,8 +171,10 @@ yard's name (yardr status prints it) before anything is stopped. With nobody
 to ask (stdin closed, a script, --json) it needs both --yes and the name as
 the flag's value, --purge=<name>: --yes alone deletes no yard, and a wrong
 name stops nothing. Only the yard's operator may: anyone else, an agent of
-the yard too, is refused before anything is stopped. It never deletes a depot's repository, though one cloned
-into the home (yardr depot add --clone) is inside it; nor a worktree with
+the yard too, is refused before anything is stopped. It never deletes a
+depot's repository, though one cloned into the home (yardr depot add --clone)
+is inside it, nor what a depot that was removed (yardr depot rm) or is
+registered at another path now left in <home>/depots; nor a worktree with
 uncommitted changes, or one git cannot read; nor a branch; nor this program.
 What it kept is listed, and the home stays for it. A worktree without
 changes is removed as git worktree remove does: its commits are on its
@@ -282,7 +284,7 @@ func (a *app) uninstallYard(w, warn io.Writer, ctx context.Context, cfg *config.
 			if err := st.May(ctx, a.who(), store.ActDeleteYardHome, store.Object{Kind: store.KindYard}); err != nil {
 				return fmt.Errorf("%w. %s", err, end)
 			}
-			return a.agreePurge(w, cfg, f, purge.name, yes, end)
+			return a.agreePurge(ctx, w, cfg, f, purge.name, yes, end)
 		}
 		return nil
 	})
@@ -436,7 +438,7 @@ func purgeable(cfg *config.Config, f *yardFacts) error {
 // the yard's name, typed in a terminal or given as the flag's value, and
 // with nobody to ask --yes beside it. An error is a refusal, and ends with
 // end, which says what was not done.
-func (a *app) agreePurge(w io.Writer, cfg *config.Config, f *yardFacts, given string, yes bool, end string) error {
+func (a *app) agreePurge(ctx context.Context, w io.Writer, cfg *config.Config, f *yardFacts, given string, yes bool, end string) error {
 	if err := purgeable(cfg, f); err != nil {
 		return err
 	}
@@ -457,6 +459,9 @@ func (a *app) agreePurge(w io.Writer, cfg *config.Config, f *yardFacts, given st
 	}
 	fmt.Fprintf(w, "yardr uninstall --purge deletes %s.\n", what)
 	fmt.Fprintln(w, "Kept: a depot's repository, a worktree with uncommitted changes, every branch, and this program.")
+	for _, d := range unnamedDepots(ctx, cfg, f.depots) {
+		fmt.Fprintf(w, "Kept too: %s (%s).\n", d.Path, unnamedWhy(d))
+	}
 	typed := ""
 	if err := ask(huh.NewInput().Title("Type the yard's name to delete its home").
 		Description(fmt.Sprintf("%s, with %s. Anything else leaves the yard as it is.", cfg.Home, plural(f.beads, "bead"))).Value(&typed)); err != nil && !errors.Is(err, huh.ErrUserAborted) {
@@ -466,6 +471,50 @@ func (a *app) agreePurge(w io.Writer, cfg *config.Config, f *yardFacts, given st
 		return fmt.Errorf("%q is not the yard's name. %s", strings.TrimSpace(typed), end)
 	}
 	return nil
+}
+
+// unnamedDepots are the directories where yardr puts a depot's clone that
+// none of depots, those registered now, names: one whose depot was removed,
+// or is registered at another path under the same name. depot rm says that it
+// touches nothing on disk, so what is there is the person's, and perhaps its
+// only copy: a clone with branches that were never pushed, or the files of a
+// dir depot. Each is given as the depot it was, so that it and its worktrees
+// are listed and kept as a registered depot's are. An empty directory holds
+// nothing to keep, and a link is no clone: --purge removes the link alone,
+// never what it leads to.
+func unnamedDepots(ctx context.Context, cfg *config.Config, depots []store.Depot) []store.Depot {
+	dir := resolve(filepath.Join(cfg.Home, store.DepotsDir))
+	entries, _ := os.ReadDir(dir)
+	var all []store.Depot
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if !e.IsDir() || slices.ContainsFunc(depots, func(d store.Depot) bool { return d.Path != "" && sameFile(p, resolve(d.Path)) }) {
+			continue
+		}
+		// One that cannot be read may hold anything.
+		if in, err := os.ReadDir(p); err == nil && len(in) == 0 {
+			continue
+		}
+		// Its own .git, or the directory itself for a bare repository, and
+		// not whatever git finds from there: a home may lie in a repository
+		// of the person's, whose branches are not this one's.
+		kind := store.DepotDir
+		if _, err := os.Lstat(filepath.Join(p, ".git")); err == nil {
+			kind = store.DepotGit
+		} else if gitDir, err := git(ctx, p, "rev-parse", "--absolute-git-dir"); err == nil && sameFile(gitDir, p) {
+			kind = store.DepotGit
+		}
+		all = append(all, store.Depot{Name: e.Name(), Path: p, Kind: kind})
+	}
+	return all
+}
+
+// unnamedWhy is why --purge keeps one of unnamedDepots.
+func unnamedWhy(d store.Depot) string {
+	if d.IsDir() {
+		return "a directory no depot names"
+	}
+	return "a repository no depot names"
 }
 
 // depotWorktree is a worktree of a depot's repository beside its main one.
@@ -547,14 +596,19 @@ func whatIsLeft(ctx context.Context, cfg *config.Config, f *yardFacts, login []l
 	if f != nil {
 		depots = f.depots
 	}
-	for _, d := range depots {
+	named := len(depots)
+	for i, d := range slices.Concat(depots, unnamedDepots(ctx, cfg, depots)) {
 		if d.Path == "" {
 			continue // nothing of it is on this machine
 		}
-		l := leftThing{Kind: leftDepot, Name: d.Name, Path: d.Path, Detail: "your repository: yardr deletes nothing in it"}
+		what := "your repository"
 		if d.IsDir() {
-			l.Detail = "your directory: yardr deletes nothing in it"
+			what = "your directory"
 		}
+		if i >= named {
+			what += ", which no depot names"
+		}
+		l := leftThing{Kind: leftDepot, Name: d.Name, Path: d.Path, Detail: what + ": yardr deletes nothing in it"}
 		if _, err := os.Stat(d.Path); err != nil {
 			l.Detail = "not there any more"
 			left = append(left, l)
@@ -645,10 +699,11 @@ func dirNames(dir string) []string {
 }
 
 // purgeHome deletes the yard's home, which is down, and nothing that is the
-// person's beside the yard: a depot in it stays, and so does a worktree
-// that has changes in no commit, or that git cannot say is without. A
-// worktree without is removed as yardr's own cleanup removes one (git
-// worktree remove): its commits are on its branch, in the depot.
+// person's beside the yard: a depot in it stays, and so does what no depot
+// names in its depots/ (unnamedDepots), and a worktree that has changes in no
+// commit, or that git cannot say is without. A worktree without is removed as
+// yardr's own cleanup removes one (git worktree remove): its commits are on
+// its branch, in the depot.
 func purgeHome(ctx context.Context, cfg *config.Config, f *yardFacts) *purgeReport {
 	rep := &purgeReport{Home: cfg.Home, Beads: f.beads, Kept: []keptPath{}}
 	home := resolve(cfg.Home)
@@ -658,6 +713,13 @@ func purgeHome(ctx context.Context, cfg *config.Config, f *yardFacts) *purgeRepo
 			keep[p] = "depot " + d.Name
 		}
 	}
+	unnamed := unnamedDepots(ctx, cfg, f.depots)
+	for _, d := range unnamed {
+		if within(d.Path, home) {
+			keep[d.Path] = unnamedWhy(d)
+		}
+	}
+	depots := slices.Concat(f.depots, unnamed)
 	if self, err := executable(); err == nil {
 		if p := resolve(self); within(p, home) {
 			keep[p] = "this program"
@@ -672,7 +734,7 @@ func purgeHome(ctx context.Context, cfg *config.Config, f *yardFacts) *purgeRepo
 			worktrees = append(worktrees, p)
 		}
 	}
-	for _, d := range f.depots {
+	for _, d := range depots {
 		if d.IsDir() {
 			continue
 		}
@@ -689,7 +751,7 @@ func purgeHome(ctx context.Context, cfg *config.Config, f *yardFacts) *purgeRepo
 		}
 	}
 	for _, p := range worktrees {
-		if slices.ContainsFunc(f.depots, func(d store.Depot) bool {
+		if slices.ContainsFunc(depots, func(d store.Depot) bool {
 			return d.Path != "" && keep[resolve(d.Path)] != "" && within(p, resolve(d.Path))
 		}) {
 			continue // in a depot that stays whole
