@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -84,9 +85,13 @@ func usedSession() string {
 	return yardSession.name
 }
 
-// herdrConfigDir is where herdr keeps its sessions.
+// herdrConfigDir is where herdr keeps its sessions: on Windows in the user's
+// roaming application data, as herdr 0.9.5 has it.
 func herdrConfigDir() string {
 	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" && runtime.GOOS == "windows" {
+		dir, _ = os.UserConfigDir()
+	}
 	if dir == "" {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, ".config")

@@ -30,6 +30,7 @@ import (
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	_ "yardr.dev/yardr/internal/storetest" // the tests' stores do not wait for the disk
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/version"
 )
 
@@ -770,7 +771,7 @@ func TestStoreOutlivesCallsPastTheShutdownGrace(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("server returned before stopping its preview")
 		}
-		if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+		if err := sys.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
 			t.Fatalf("preview process %d still exists after server stop: %v", pid, err)
 		}
 	})
@@ -932,7 +933,7 @@ func TestCallDuringReplaceLandsOnTheNewBuild(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("old server: %v", err)
 	}
-	if err := syscall.Kill(previewPID, 0); !errors.Is(err, syscall.ESRCH) {
+	if err := sys.Kill(previewPID, 0); !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("preview process %d survived server replacement: %v", previewPID, err)
 	}
 	if ex.count() != 1 {

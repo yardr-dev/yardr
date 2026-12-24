@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 // Command term gives an isolated herdr server a client with colours,
 // without needing a person at a terminal.
 package main

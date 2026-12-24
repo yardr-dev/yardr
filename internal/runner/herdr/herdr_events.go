@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"time"
 )
@@ -75,9 +74,8 @@ func (h *Herdr) stream(ctx context.Context, interval time.Duration, started, eve
 	if err := h.followSetting(ctx); err != nil {
 		return err
 	}
-	var d net.Dialer
 	path := h.SocketPath()
-	conn, err := d.DialContext(ctx, "unix", path)
+	conn, err := dial(ctx, path)
 	if err != nil {
 		return sessionDown(fmt.Errorf("herdr events: %w", err))
 	}

@@ -477,7 +477,8 @@ runtest() {
   copy=
   if [ "$WHAT" = "the base's copy of $TEST" ]; then
     copy=$(mktemp "${TMPDIR:-/tmp}/integrate-train.XXXXXX") || hold "cannot make a file for the copy of $TEST"
-    git -C "$REPO" show "$BASE:$TEST" >"$copy" || hold "cannot read $TEST from $BASE"
+    base=$(git -C "$REPO" rev-parse --verify "refs/heads/$BASE") || hold "cannot read $BASE"
+    git -C "$REPO" show "$base:$TEST" >"$copy" || hold "cannot read $TEST from $BASE"
   fi
   (
     cd "$WT" || exit 2
@@ -643,7 +644,10 @@ if [ -z "$TEST" ]; then
   echo "== depot $DEPOT has no test command: $TRAIN goes to review untested"
   ran="untested: no test command on the depot"
 else
-  if [ "$(git -C "$REPO" cat-file -t "$BASE:$TEST" 2>/dev/null)" = blob ]; then
+  # The base by its commit: Git for Windows' sh takes "a/b:.c" for a list of
+  # paths and rewrites it.
+  base=$(git -C "$REPO" rev-parse --verify "refs/heads/$BASE") || hold "cannot read $BASE"
+  if [ "$(git -C "$REPO" cat-file -t "$base:$TEST" 2>/dev/null)" = blob ]; then
     WHAT="the base's copy of $TEST"
   else
     WHAT="the command $TEST"

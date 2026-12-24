@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // InstallTimeout bounds one run of a need's install: a package
@@ -35,7 +36,7 @@ const MaxInstallOutput = 8 << 20
 func NeedPath(n Need) (string, bool) {
 	executable := func(p string) bool {
 		info, err := os.Stat(p)
-		return err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0
+		return err == nil && !info.IsDir() && (!sys.FileModes || info.Mode().Perm()&0o111 != 0)
 	}
 	if n.Env != "" {
 		if p := strings.TrimSpace(os.Getenv(n.Env)); p != "" {

@@ -23,6 +23,7 @@ import (
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/runner/herdr"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // requirements are the programs a yard needs beside its harness: what for,
@@ -669,7 +670,7 @@ var loginShellPATH = func(ctx context.Context) string {
 // context ends: a wrapper script's child would otherwise keep the output
 // pipe open past the timeout.
 func ownGroup(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	sys.OwnGroup(cmd)
 	// Cancel also runs for a deferred cancel after a success, when the
 	// command was already waited for: its pid is free and may already
 	// belong to another group, which must never be signalled. These
@@ -695,7 +696,7 @@ func ownGroup(cmd *exec.Cmd) {
 
 // ownGroupKill signals a timed-out probe's group, and ownGroupDescribe
 // reads what the OS says of a process; tests replace them.
-var ownGroupKill = syscall.Kill
+var ownGroupKill = sys.Kill
 
 var ownGroupDescribe = peer.Describe
 

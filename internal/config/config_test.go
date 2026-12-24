@@ -8,11 +8,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/sys"
 )
 
 func TestGetenv(t *testing.T) {
@@ -496,7 +496,7 @@ func TestDaemonPIDAndStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.TryLock(f); err != nil {
 		t.Fatal(err)
 	}
 	write := func(s string) {
@@ -526,7 +526,7 @@ func TestDaemonPIDAndStart(t *testing.T) {
 	if _, ok := DaemonStart(lock); ok {
 		t.Fatal("a bogus start time reads")
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_UN); err != nil {
+	if err := sys.Unlock(f); err != nil {
 		t.Fatal(err)
 	}
 	if DaemonRunning(lock) || DaemonPID(lock) != 0 {
@@ -573,7 +573,7 @@ func TestDaemonCheckerNamesTheHolder(t *testing.T) {
 	if check(self) {
 		t.Fatal("a lock nobody holds names a daemon")
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.TryLock(f); err != nil {
 		t.Fatal(err)
 	}
 	if !check(self) {

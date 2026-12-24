@@ -29,6 +29,7 @@ import (
 	"yardr.dev/yardr/internal/runner/herdr"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/telemetry"
 	"yardr.dev/yardr/internal/version"
 	"yardr.dev/yardr/internal/yards"
@@ -221,6 +222,12 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	defer stopWatchCtx()
 	go runCarryWatcher(watchCtx, st, c.Home, boot, log)
 	go runDaemonWatcher(watchCtx, st, c.Home, log)
+
+	// Everyone who reaches the socket may call the yard, and a secret in the
+	// home is its reader's: where file modes keep nobody out, the home must.
+	if err := sys.PrivateDir(c.Home); err != nil {
+		return "", false, err
+	}
 
 	// We own the store, so a socket file left behind is stale.
 	_ = os.Remove(c.Socket())
@@ -650,7 +657,7 @@ func Connect(ctx context.Context, c *config.Config) (*rpc.Client, error) {
 	// server started here could be reached no better. A sandbox around the
 	// command is the usual cause, so the error names the socket and says
 	// so, for an agent to ask for the command outside it.
-	if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+	if errors.Is(err, syscall.EPERM) || errors.Is(err, sys.EACCES) {
 		return nil, fmt.Errorf("cannot connect to the yard's socket %s: %w "+
 			"(a sandbox that denies unix sockets does this: run the command outside it)", c.Socket(), denial(err))
 	}
@@ -751,7 +758,7 @@ func SpawnDetached(cmd *exec.Cmd, log string) (exited <-chan error, err error) {
 	}
 	defer logf.Close()
 	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.OwnSession(cmd)
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -838,7 +845,7 @@ func Start(ctx context.Context, c *config.Config) error {
 func ServerEnv(environ []string, home string) []string {
 	var env []string
 	for _, kv := range environ {
-		if k, _, _ := strings.Cut(kv, "="); k == "PATH" || k == "HOME" || source.IsEgressVar(k) || config.IsVar(k, config.TestOwnerEnv, config.TestHomeCheckEnv) || config.IsVar(k, config.ServerSettings...) {
+		if k, _, _ := strings.Cut(kv, "="); k == "PATH" || k == "HOME" || sys.IsSystemVar(k) || source.IsEgressVar(k) || config.IsVar(k, config.TestOwnerEnv, config.TestHomeCheckEnv) || config.IsVar(k, config.ServerSettings...) {
 			env = append(env, kv)
 		}
 	}
@@ -889,7 +896,7 @@ func alive(c *config.Config) bool {
 		return false
 	}
 	if !peer.HaveStat() {
-		return syscall.Kill(pid, 0) == nil
+		return sys.Kill(pid, 0) == nil
 	}
 	start, err := readStart(c)
 	if err != nil {
@@ -951,7 +958,7 @@ func Stop(c *config.Config) error {
 			// From before starts were recorded: a dead pid is gone
 			// either way, and another user's live one is not the
 			// server; a live one of ours may be, and is refused.
-			if syscall.Kill(pid, 0) == nil {
+			if sys.Kill(pid, 0) == nil {
 				return fmt.Errorf("cannot verify pid %d is the yardr server (the pidfile predates start-time verification); not signalling it", pid)
 			}
 			return nil
@@ -960,13 +967,13 @@ func Stop(c *config.Config) error {
 			return nil // gone, or the pid reused
 		}
 	}
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
+	if err := sys.Kill(pid, syscall.SIGTERM); err != nil {
 		if errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.EPERM) {
 			return nil // gone between the check and the signal
 		}
 		return err
 	}
-	up := func() bool { return syscall.Kill(pid, 0) == nil }
+	up := func() bool { return sys.Kill(pid, 0) == nil }
 	if peer.HaveStat() {
 		up = func() bool { return peer.Alive(pid, start) }
 	}

@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // needPS skips a test that asks ps for what it checks Running against.
@@ -79,7 +81,7 @@ func TestRunningCountsAZombieAsDead(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "a killed child that nobody waited for to count as dead", func() bool { return !Running(pid) })
-	if syscall.Kill(pid, 0) != nil {
+	if sys.Kill(pid, 0) != nil {
 		t.Errorf("kill -0 no longer answers for the child (pid %d): it was reaped, so the case proves nothing", pid)
 	}
 }
@@ -97,7 +99,7 @@ func TestGroupRunningCountsAGroupOfZombiesAsGone(t *testing.T) {
 		}
 	}
 	leader := exec.Command("sh", "-c", "sleep 300 & echo $!; wait")
-	leader.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	sys.OwnGroup(leader)
 	stdout, err := leader.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +109,7 @@ func TestGroupRunningCountsAGroupOfZombiesAsGone(t *testing.T) {
 	}
 	pgid := leader.Process.Pid
 	t.Cleanup(func() {
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		_ = sys.Kill(-pgid, syscall.SIGKILL)
 		_ = leader.Wait()
 	})
 	if _, err := bufio.NewReader(stdout).ReadString('\n'); err != nil {
@@ -123,7 +125,7 @@ func TestGroupRunningCountsAGroupOfZombiesAsGone(t *testing.T) {
 	if !GroupRunning(pgid) {
 		t.Errorf("a group whose leader is a zombie, with its sleep still running (group %d), is not running", pgid)
 	}
-	if err := syscall.Kill(-pgid, syscall.SIGKILL); err != nil {
+	if err := sys.Kill(-pgid, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
 	until(t, "a group of zombies nobody waited for to count as gone", func() bool { return !GroupRunning(pgid) })

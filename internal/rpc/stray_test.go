@@ -1,3 +1,5 @@
+//go:build unix
+
 package rpc
 
 import (
@@ -18,6 +20,7 @@ import (
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // strayEnv has this test binary run as the caller a stray test asks the store
@@ -40,7 +43,7 @@ func stray(mode string) {
 	fmt.Printf("caller=%d.\n", os.Getpid())
 	// The test kills it; one killed before its cleanup leaves none behind.
 	owner, err := strconv.Atoi(os.Getenv(strayOwnerEnv))
-	for err == nil && syscall.Kill(owner, 0) == nil {
+	for err == nil && sys.Kill(owner, 0) == nil {
 		time.Sleep(200 * time.Millisecond)
 	}
 	os.Exit(0)
@@ -77,10 +80,10 @@ func terminal(t *testing.T, mode string, env ...string) (shell, caller int) {
 	}
 	t.Cleanup(func() {
 		if caller > 0 {
-			_ = syscall.Kill(caller, syscall.SIGKILL)
+			_ = sys.Kill(caller, syscall.SIGKILL)
 		}
 		if shell > 0 {
-			_ = syscall.Kill(shell, syscall.SIGKILL)
+			_ = sys.Kill(shell, syscall.SIGKILL)
 		}
 		in.Close()
 		_ = cmd.Process.Kill()

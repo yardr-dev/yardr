@@ -13,8 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 type Pool struct {
@@ -97,11 +98,11 @@ func (p *Pool) openLock(ctx context.Context, name string, flags int) (*os.File, 
 		return nil, err
 	}
 	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err = sys.TryLock(f)
 		if err == nil {
 			return f, nil
 		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
+		if !errors.Is(err, sys.ErrHeld) {
 			f.Close()
 			return nil, err
 		}
@@ -123,14 +124,14 @@ type owner struct {
 }
 
 func (o *owner) publish(p *Pool) error {
-	f, err := os.CreateTemp(filepath.Join(p.dir, "scratch"), "ticket-")
+	f, err := sys.CreateTemp(filepath.Join(p.dir, "scratch"), "ticket-")
 	if err != nil {
 		return err
 	}
 	if p.beforeLock != nil {
 		p.beforeLock()
 	}
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+	err = sys.Lock(f)
 	if err == nil {
 		err = json.NewEncoder(f).Encode(o.Ticket)
 	}
@@ -255,7 +256,7 @@ func (p *Pool) live(sub string, reap bool) ([]Ticket, error) {
 	live := make([]Ticket, 0, len(entries))
 	for _, e := range entries {
 		path := filepath.Join(dir, e.Name())
-		f, err := os.Open(path)
+		f, err := sys.Open(path)
 		if err != nil {
 			return nil, err
 		}
@@ -266,9 +267,9 @@ func (p *Pool) live(sub string, reap bool) ([]Ticket, error) {
 			t.Granted, err = strconv.ParseInt(stamp, 10, 64)
 		}
 		if err == nil {
-			err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+			err = sys.TryLock(f)
 			switch {
-			case errors.Is(err, syscall.EWOULDBLOCK):
+			case errors.Is(err, sys.ErrHeld):
 				live = append(live, t)
 				err = nil
 			case err == nil && reap:

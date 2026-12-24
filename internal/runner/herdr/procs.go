@@ -14,6 +14,7 @@ import (
 
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/runner"
+	"yardr.dev/yardr/internal/sys"
 )
 
 const (
@@ -101,7 +102,7 @@ func (o procOps) sendSignal(pid int, sig syscall.Signal) error {
 	if pid <= 1 || pid == os.Getpid() {
 		return nil
 	}
-	return syscall.Kill(pid, sig)
+	return sys.Kill(pid, sig)
 }
 
 // listProcesses reads the current process table in one ps call.

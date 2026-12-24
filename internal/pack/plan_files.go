@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // files are the pack's roles, scripts and page frame, copied under Install,
@@ -78,7 +79,7 @@ func (b *planner) file(rel string, op *FileOp) error {
 		if !bytes.Equal(have, text) {
 			changes = append(changes, Diff{"content", "sha256 " + sum(have)[:12], "sha256 " + op.SHA256[:12]})
 		}
-		if hi, err := os.Stat(op.To); err == nil && (hi.Mode().Perm()&0o111 != 0) != (op.Mode == "0755") {
+		if hi, err := os.Stat(op.To); err == nil && sys.FileModes && (hi.Mode().Perm()&0o111 != 0) != (op.Mode == "0755") {
 			changes = append(changes, Diff{"mode", fmt.Sprintf("%04o", hi.Mode().Perm()), op.Mode})
 		}
 	}

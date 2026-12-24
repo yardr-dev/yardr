@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // A command's timeout kills its group, but only while its leader is still
@@ -202,7 +203,7 @@ func TestCommandWaitDelay(t *testing.T) {
 					waitDelay: tc.delay,
 					kill: func(pid int, sig syscall.Signal) error {
 						signalled = true
-						return syscall.Kill(pid, sig)
+						return sys.Kill(pid, sig)
 					},
 				}
 				ctx, cancel := context.WithCancel(context.Background())
@@ -221,7 +222,7 @@ func TestCommandWaitDelay(t *testing.T) {
 				if !errors.Is(err, exec.ErrWaitDelay) {
 					t.Fatalf("err = %v, want %v", err, exec.ErrWaitDelay)
 				}
-				if pid := jobPid(dir); signalled || pid == 0 || syscall.Kill(pid, 0) != nil {
+				if pid := jobPid(dir); signalled || pid == 0 || sys.Kill(pid, 0) != nil {
 					t.Errorf("job pid %d is not left running (group signalled: %v)", pid, signalled)
 				}
 			})
@@ -264,7 +265,7 @@ func TestCommandWaitDelay(t *testing.T) {
 					Timeout: timeout, Max: 1024, waitDelay: tc.delay,
 					kill: func(pid int, sig syscall.Signal) error {
 						signalled = true
-						return syscall.Kill(pid, sig)
+						return sys.Kill(pid, sig)
 					}}
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
@@ -287,7 +288,7 @@ func TestCommandWaitDelay(t *testing.T) {
 				}
 				// kill -0 alone would miss a kill just sent: the job answers it
 				// until it is reaped.
-				if pid := jobPid(dir); signalled || pid == 0 || syscall.Kill(pid, 0) != nil {
+				if pid := jobPid(dir); signalled || pid == 0 || sys.Kill(pid, 0) != nil {
 					t.Errorf("job pid %d is not left running (group signalled: %v)", pid, signalled)
 				}
 			})
@@ -317,7 +318,7 @@ func jobPid(dir string) int {
 func killJobAtCleanup(t *testing.T, dir string) {
 	t.Cleanup(func() {
 		if pid := jobPid(dir); pid > 0 {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			_ = sys.Kill(pid, syscall.SIGKILL)
 		}
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -41,7 +42,18 @@ const tmpdirPrefix = ".tmp-"
 // runner's), mode 0700, with a name nothing else has, and its path has its
 // symlinks resolved, which is the one a sandbox is asked about. A failure
 // removes what was made.
+//
+// On Windows it refuses such a session, and one whose args name another path
+// for a sandbox (SocketArg, WorkdirArg): Claude Code has no sandbox there and
+// goes on without one, and no other kind's has been tried.
 func (h *Herdr) sessionTmp(cfg map[string]any, handle map[string]any) (string, error) {
+	if runtime.GOOS == "windows" {
+		for _, arg := range []string{SocketArg, WorkdirArg, TmpdirArg} {
+			if slices.ContainsFunc(strs(cfg, "args"), func(a string) bool { return strings.Contains(a, arg) }) {
+				return "", dispatch.Blocked(fmt.Errorf("the group's args hold %s, a path for the agent's sandbox, which yardr cannot count on on Windows: refusing to start the agent without it", arg))
+			}
+		}
+	}
 	if !slices.ContainsFunc(strs(cfg, "args"), func(a string) bool { return strings.Contains(a, TmpdirArg) }) {
 		return "", nil
 	}

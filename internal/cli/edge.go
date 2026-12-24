@@ -6,10 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -21,6 +18,7 @@ import (
 	"yardr.dev/yardr/internal/runner/herdr"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/yardkey"
 	"yardr.dev/yardr/packs"
 )
@@ -234,7 +232,7 @@ func (a *app) edgeConnect(c *cobra.Command, address, as string) error {
 
 	// Ctrl+C ends the wait for the approval: nothing is written until it
 	// comes.
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := sys.StopContext(ctx)
 	defer stop()
 	client := &edgelink.Client{URL: addr, HTTP: a.edgeHTTP, Poll: a.edgePoll}
 	edgeKey, err := client.Key(ctx)

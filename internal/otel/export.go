@@ -11,11 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"syscall"
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // Exporter reads the yard's event log as one more subscriber and sends it
@@ -539,15 +539,15 @@ func lockState(path string) (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.TryLock(f); err != nil {
 		f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
+		if errors.Is(err, sys.ErrHeld) {
 			return nil, fmt.Errorf("another yardr otel export already uses %s", path)
 		}
 		return nil, fmt.Errorf("lock %s: %w", path+".lock", err)
 	}
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = sys.Unlock(f)
 		f.Close()
 	}, nil
 }

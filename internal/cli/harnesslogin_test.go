@@ -22,6 +22,7 @@ import (
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // loginStandIn is a claude that plays what `claude auth login` of Claude
@@ -527,7 +528,7 @@ func TestHarnessLoginStopsWithItsLeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+	if err := sys.Kill(pid, 0); err != syscall.ESRCH {
 		t.Errorf("the login command (pid %d) after the run: %v, want no such process", pid, err)
 	}
 }
@@ -648,7 +649,7 @@ func TestHarnessLoginSaysPromptsPrintedBeforeItsEnd(t *testing.T) {
 	}
 	// Once the harness's pid is free the leader has waited for it. Its end is
 	// ready by now or about to be, and the prompts it printed are queued.
-	for deadline := time.Now().Add(10 * time.Second); syscall.Kill(pid, 0) != syscall.ESRCH; time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); sys.Kill(pid, 0) != syscall.ESRCH; time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the login command (pid %d) did not end", pid)
 		}
@@ -1099,7 +1100,7 @@ func TestHarnessLoginInputTimesOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+	if err := sys.Kill(pid, 0); err != syscall.ESRCH {
 		t.Errorf("the login command (pid %d) after the run: %v, want no such process", pid, err)
 	}
 }

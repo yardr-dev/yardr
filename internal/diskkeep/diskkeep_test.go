@@ -8,12 +8,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // fakeGo is go as the tests see it: GOCACHE and GOTMPDIR by value, every
@@ -453,19 +453,19 @@ func TestLockGOCACHESerializesKeepings(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer second.Close()
-	if err := syscall.Flock(int(second.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err == nil {
-		_ = syscall.Flock(int(second.Fd()), syscall.LOCK_UN)
+	if err := sys.TryLock(second); err == nil {
+		_ = sys.Unlock(second)
 		t.Fatal("second keeping acquired the held lock")
-	} else if err != syscall.EWOULDBLOCK && err != syscall.EAGAIN {
+	} else if err != sys.ErrHeld {
 		t.Fatalf("second lock attempt: %v", err)
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(second.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.TryLock(second); err != nil {
 		t.Fatalf("second keeping could not acquire the released lock: %v", err)
 	}
-	if err := syscall.Flock(int(second.Fd()), syscall.LOCK_UN); err != nil {
+	if err := sys.Unlock(second); err != nil {
 		t.Fatal(err)
 	}
 

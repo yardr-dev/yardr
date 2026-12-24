@@ -16,6 +16,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/testload"
 )
 
@@ -328,7 +329,7 @@ esac
 		}
 		if b, err := os.ReadFile(pidFile); err == nil {
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil && pid > 0 {
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
+				_ = sys.Kill(-pid, syscall.SIGKILL)
 			}
 		}
 	})
@@ -569,7 +570,7 @@ func TestCarryShell(t *testing.T) {
 		t.Cleanup(func() {
 			b, _ := os.ReadFile(filepath.Join(work, "job.pid"))
 			if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err == nil {
-				_ = syscall.Kill(pid, syscall.SIGKILL)
+				_ = sys.Kill(pid, syscall.SIGKILL)
 			}
 		})
 		rec := shellCarried(t, work, "echo started; printf warned >&2; sleep 30 & echo $! >job.pid", nil)
@@ -650,7 +651,7 @@ func TestCarryShellTimeoutKillsGroup(t *testing.T) {
 	}
 	for deadline := time.Now().Add(testload.Scale(5 * time.Second)); testload.Running(pid); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+			_ = sys.Kill(pid, syscall.SIGKILL)
 			t.Fatalf("the background child %d outlived the line", pid)
 		}
 	}

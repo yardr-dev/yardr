@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"yardr.dev/yardr/internal/dispatch"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // An exec group with exit=outcome has its script's exit read by the yard: the
@@ -67,8 +68,8 @@ func (e *Exec) reap(cmd *exec.Cmd, h map[string]any) {
 // has exited, which no reaper waits for any more, and leaves its exit when the
 // handle names the file. It reports whether it reaped one.
 func (e *Exec) reapExited(h map[string]any, pid int) bool {
-	var ws syscall.WaitStatus
-	if wpid, _ := syscall.Wait4(pid, &ws, syscall.WNOHANG, nil); wpid != pid {
+	ws, ok := sys.Reap(pid, false)
+	if !ok {
 		return false
 	}
 	if path, _ := h[exitKey].(string); path != "" {

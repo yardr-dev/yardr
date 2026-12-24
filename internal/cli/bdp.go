@@ -8,8 +8,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -18,6 +16,7 @@ import (
 	"yardr.dev/yardr/internal/bdp"
 	"yardr.dev/yardr/internal/hooks"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 func (a *app) bdpCmd() *cobra.Command {
@@ -78,7 +77,7 @@ read the yard through a visitor's browser.`,
 			if err != nil {
 				return err
 			}
-			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)
+			ctx, stop := sys.StopContext(c.Context())
 			defer stop()
 			st, err := a.store(ctx)
 			if err != nil {

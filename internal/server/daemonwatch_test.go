@@ -7,13 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // watchYard is a yard with the operator mckean, who is a user, and a home
@@ -129,7 +129,7 @@ func TestDaemonWatchOnceHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.TryLock(f); err != nil {
 		t.Fatal(err)
 	}
 	if wrote, err := daemonWatchOnce(ctx, st, home, now, watchLog()); err != nil || wrote {

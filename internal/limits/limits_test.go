@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/testload"
 )
 
@@ -596,7 +596,7 @@ func TestAskGivesUpAtTheTimeoutAndLeavesNoProcess(t *testing.T) {
 	t.Cleanup(func() { Timeout = old })
 	dir := t.TempDir()
 	pidfile, waiting := filepath.Join(dir, "pid"), filepath.Join(dir, "waiting")
-	if err := syscall.Mkfifo(waiting, 0o600); err != nil {
+	if err := sys.Mkfifo(waiting, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p := standIn(t, `echo $$ >`+pidfile+`; echo "refreshing the login" >&2; sleep 300 & : >`+waiting+`; wait`)
@@ -653,7 +653,7 @@ func groupGone(pgid int, wait time.Duration) bool {
 // gone, as the orphans of a killed command are where nothing reaps them.
 func TestGroupGoneLeavesAForeignGroupAlone(t *testing.T) {
 	cmd := exec.Command("sleep", "30")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.OwnSession(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -662,7 +662,7 @@ func TestGroupGoneLeavesAForeignGroupAlone(t *testing.T) {
 	if groupGone(pgid, 50*time.Millisecond) {
 		t.Fatal("a live group reads as gone")
 	}
-	if err := syscall.Kill(pgid, 0); err != nil {
+	if err := sys.Kill(pgid, 0); err != nil {
 		t.Fatalf("the foreign group was signalled: %v", err)
 	}
 	// A group whose process is killed and not waited for yet is gone: kill -0

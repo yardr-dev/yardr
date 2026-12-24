@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/rpc"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/version"
 )
 
@@ -50,7 +50,7 @@ func TestReplaceImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin.ReadBuild = func(string) (version.Build, error) { return version.Build{Revision: revOf()}, nil }
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := sys.StopContext(context.Background())
 	defer stop()
 	r := &runner{c: &config.Config{Home: home}, log: slog.New(slog.NewTextHandler(os.Stderr, nil)),
 		bin: bin, rev: rev, check: 50 * time.Millisecond}

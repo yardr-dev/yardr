@@ -17,6 +17,7 @@ import (
 
 	"yardr.dev/yardr/internal/previewtest"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // loopbackApp is the command of an app that answers on loopback with the files
@@ -59,7 +60,7 @@ func gatedApp(port int) string { return gateWait + "; exec " + loopbackApp(port)
 func newBindGate(t *testing.T, dir string) *os.File {
 	t.Helper()
 	path := filepath.Join(dir, bindGateName)
-	if err := syscall.Mkfifo(path, 0o600); err != nil {
+	if err := sys.Mkfifo(path, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	gate, err := os.OpenFile(path, os.O_RDWR, 0o600)
@@ -327,7 +328,7 @@ func TestOnDemandStartIsWatchedAsRunStartsIt(t *testing.T) {
 					t.Fatalf("the running preview's pid = %d, want the process to kill", first)
 				}
 				// The process group is the one the supervisor made: its leader's pid.
-				if err := syscall.Kill(-first, syscall.SIGKILL); err != nil {
+				if err := sys.Kill(-first, syscall.SIGKILL); err != nil {
 					t.Fatal(err)
 				}
 				// Once the crash is recorded no process runs until the restart has

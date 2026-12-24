@@ -7,11 +7,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"os"
-	"os/signal"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/charmbracelet/huh"
@@ -20,6 +17,7 @@ import (
 	"yardr.dev/yardr/internal/hooks"
 	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // The pairing form is yardr peer pair for a person who has never seen the
@@ -78,7 +76,7 @@ var restartServer = func(ctx context.Context, cfg *config.Config) error {
 func (a *app) pairForm(w, warn io.Writer, ctx context.Context, cfg *config.Config, st store.API) error {
 	// Ctrl+C while the form waits for the other yard ends the pairing, as
 	// it does for the command.
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := sys.StopContext(ctx)
 	defer stop()
 	yardr := yardrAt(cfg.Home)
 	fmt.Fprint(w, "\nLinking this yard with another\n\n"+

@@ -20,6 +20,7 @@ import (
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/version"
 )
 
@@ -228,7 +229,7 @@ func (c *Client) callOnce(ctx context.Context, method string, out any, body []by
 	resp, err := c.http.Do(req)
 	if err != nil {
 		err = fmt.Errorf("yardr server: %w", err)
-		if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) {
+		if errors.Is(err, sys.ECONNREFUSED) || errors.Is(err, syscall.ENOENT) {
 			return retryable{err}
 		}
 		return unanswered{err}

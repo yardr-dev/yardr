@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 func TestMain(m *testing.M) {
@@ -105,7 +107,7 @@ func TestStandInStartsWhileItsBodyIsOpenForWriting(t *testing.T) {
 // a lock that cannot be taken for writing is a write no fork can begin beside.
 func TestLauncherIsWrittenUnderTheForkLock(t *testing.T) {
 	fifo := filepath.Join(t.TempDir(), "sh")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+	if err := sys.Mkfifo(fifo, 0o600); err != nil {
 		t.Skipf("this system makes no FIFO: %v", err)
 	}
 	written := make(chan error, 1)

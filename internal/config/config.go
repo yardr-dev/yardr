@@ -13,10 +13,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // Only this file knows the prefix of yardr's variables.
@@ -249,12 +249,12 @@ func AcquireApplyLock(home string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err := sys.Lock(f); err != nil {
 		f.Close()
 		return nil, err
 	}
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = sys.Unlock(f)
 		f.Close()
 	}, nil
 }
@@ -275,10 +275,10 @@ func DaemonRunning(lock string) bool {
 // file: a shared lock is refused as long as it does, and one that is granted
 // is released at once.
 func lockHeld(f *os.File) bool {
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
-		return errors.Is(err, syscall.EWOULDBLOCK)
+	if err := sys.TryRLock(f); err != nil {
+		return errors.Is(err, sys.ErrHeld)
 	}
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	_ = sys.Unlock(f)
 	return false
 }
 

@@ -182,7 +182,7 @@ func readDepotPrompt(ctx context.Context, depot *Depot, rel string) (text []byte
 // rewritten says the file is one the yard wrote by digest and no longer
 // holds the text its name says.
 func promptCarriage(home, path string) (text, why string, rewritten bool) {
-	if !strings.HasPrefix(path, "/") {
+	if !filepath.IsAbs(path) {
 		return "", "it is a relative path, read against each depot", false
 	}
 	real, data, sum, err := homeFileAt(home, "", path, MaxRunCrewRole, true)

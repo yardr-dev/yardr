@@ -8,9 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // namedPanes is a herdr whose every pane shows its own id and acted in it, or
@@ -84,7 +85,7 @@ func TestScreenReader(t *testing.T) {
 	}
 
 	pipe := filepath.Join(dir, "pipe.log")
-	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+	if err := sys.Mkfifo(pipe, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ path, says string }{

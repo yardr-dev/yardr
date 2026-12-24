@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // commandKillAgain is how long after the kill of a command's group the
@@ -171,7 +172,7 @@ func (c Command) run(ctx context.Context, stdout, stderr io.Writer) (string, err
 	// The whole group is killed at the timeout, and the pipes are given up
 	// a moment later: a command that is a script leaves a child behind
 	// (the tool it waits on) which would hold them open otherwise.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	sys.OwnGroup(cmd)
 	// start is the leader's start time, read once it runs. Every kill
 	// below verifies the pid is still ours first: a reaped pid may
 	// already belong to another group, which must never be signalled. A
@@ -311,7 +312,7 @@ func (c Command) signal(pid int, sig syscall.Signal) error {
 	if c.kill != nil {
 		return c.kill(pid, sig)
 	}
-	return syscall.Kill(pid, sig)
+	return sys.Kill(pid, sig)
 }
 
 // Missing reports why the command's program cannot be found, without

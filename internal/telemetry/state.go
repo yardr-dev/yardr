@@ -8,8 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // State is the install id and its consent bookkeeping, kept in
@@ -126,12 +127,12 @@ func lockState(path string) (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err := sys.Lock(f); err != nil {
 		f.Close()
 		return nil, err
 	}
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = sys.Unlock(f)
 		f.Close()
 	}, nil
 }

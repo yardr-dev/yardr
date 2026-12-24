@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"strings"
 	"time"
 
@@ -29,8 +28,7 @@ func (h *Herdr) call(ctx context.Context, method string, params any) (json.RawMe
 	if err := h.followSetting(ctx); err != nil {
 		return nil, err
 	}
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "unix", h.SocketPath())
+	conn, err := dial(ctx, h.SocketPath())
 	if err != nil {
 		return nil, dispatch.Runtime(sessionDown(fmt.Errorf("herdr %s: %w", method, err)))
 	}

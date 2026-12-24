@@ -13,6 +13,7 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/packs"
 )
 
@@ -57,7 +58,7 @@ func (d *Dispatcher) packScriptReason(ctx context.Context, s store.Session, stat
 	if err != nil || !info.Mode().IsRegular() {
 		return reason
 	}
-	differs := info.Mode().Perm()&0o111 == 0
+	differs := sys.FileModes && info.Mode().Perm()&0o111 == 0
 	if !differs {
 		have, err := os.ReadFile(script)
 		if err != nil || bytes.Equal(have, orig) {

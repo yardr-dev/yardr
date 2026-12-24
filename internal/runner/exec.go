@@ -22,6 +22,7 @@ import (
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/version"
 )
 
@@ -145,7 +146,7 @@ func (e *Exec) Start(ctx context.Context, job dispatch.Job) (map[string]any, err
 	cmd.Env = slices.Concat(inherited(job),
 		WithEnvFile(slices.Concat(Env(job, job.Group.Name), e.env(job, hookEnv)), withheld(job, secrets)))
 	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.OwnSession(cmd)
 	// The command starts with nothing of the daemon's above stdio: os/exec
 	// closes no descriptor in a child, and the ones the C library opened for
 	// the daemon carry no close-on-exec flag (yardr-b4ep). The scripts close
@@ -402,10 +403,7 @@ func (e *Exec) Stop(_ context.Context, h map[string]any) error {
 	// reaper still runs, one of the two waiters wins and the other's
 	// error is dropped; where the pid is not our child at all, ECHILD
 	// answers at once.
-	go func() {
-		var status syscall.WaitStatus
-		_, _ = syscall.Wait4(pid, &status, 0, nil)
-	}()
+	go sys.Reap(pid, true)
 	return nil
 }
 
@@ -450,7 +448,7 @@ func (e *Exec) signal(pid int, sig syscall.Signal) error {
 	if e.kill != nil {
 		return e.kill(pid, sig)
 	}
-	return syscall.Kill(pid, sig)
+	return sys.Kill(pid, sig)
 }
 
 // procStat reads a process's state and start time. A pid with no process

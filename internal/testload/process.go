@@ -2,9 +2,11 @@ package testload
 
 import (
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // Running reports whether pid is a live process. A zombie is not running:
@@ -17,8 +19,11 @@ import (
 // for it. Where that init does not (go itself, as the first process of a
 // `docker run` without --init) it never goes, and a wait on kill -0 runs out.
 func Running(pid int) bool {
-	if pid <= 0 || syscall.Kill(pid, 0) != nil {
+	if pid <= 0 || sys.Kill(pid, 0) != nil {
 		return false
+	}
+	if runtime.GOOS == "windows" { // no zombies, and no ps
+		return true
 	}
 	out, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
 	if err != nil {
@@ -35,8 +40,11 @@ func Running(pid int) bool {
 // it signals nothing: a group id the kernel has handed to unrelated processes
 // since is never harmed.
 func GroupRunning(pgid int) bool {
-	if pgid <= 1 || syscall.Kill(-pgid, 0) != nil {
+	if pgid <= 1 || sys.Kill(-pgid, 0) != nil {
 		return false
+	}
+	if runtime.GOOS == "windows" {
+		return true
 	}
 	out, err := exec.Command("ps", "-A", "-o", "pgid=,stat=").Output()
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // find is the command of root that words name, nil when there is none.
@@ -181,7 +182,7 @@ func holdLockWith(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.Close() })
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.TryLock(f); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Truncate(0); err != nil {
@@ -217,7 +218,7 @@ func TestDaemonStopLeavesAReusedPIDAlone(t *testing.T) {
 	if len(signalled) != 0 {
 		t.Fatalf("stop signalled %v", signalled)
 	}
-	if err := syscall.Kill(pid, 0); err != nil {
+	if err := sys.Kill(pid, 0); err != nil {
 		t.Fatalf("stop killed the decoy: %v", err)
 	}
 }
@@ -243,7 +244,7 @@ func TestDaemonStopRefusesAPidItCannotVerify(t *testing.T) {
 	if len(signalled) != 0 {
 		t.Fatalf("stop signalled %v", signalled)
 	}
-	if err := syscall.Kill(pid, 0); err != nil {
+	if err := sys.Kill(pid, 0); err != nil {
 		t.Fatalf("stop killed the decoy: %v", err)
 	}
 }
@@ -275,7 +276,7 @@ func TestRecordStopLeavesAReusedPIDAlone(t *testing.T) {
 	if len(signalled) != 0 {
 		t.Fatalf("stop signalled %v", signalled)
 	}
-	if err := syscall.Kill(pid, 0); err != nil {
+	if err := sys.Kill(pid, 0); err != nil {
 		t.Fatalf("stop killed the decoy: %v", err)
 	}
 }
@@ -303,7 +304,7 @@ func TestRecordStopRefusesAPidItCannotVerify(t *testing.T) {
 	if len(signalled) != 0 {
 		t.Fatalf("stop signalled %v", signalled)
 	}
-	if err := syscall.Kill(pid, 0); err != nil {
+	if err := sys.Kill(pid, 0); err != nil {
 		t.Fatalf("stop killed the decoy: %v", err)
 	}
 }

@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // A command is run under nice only when the niceness asked for is above the
@@ -128,7 +128,7 @@ func TestExecRunsAtTheGroupsNiceness(t *testing.T) {
 			mustT(t, err)
 			pid, err := pidOf(h)
 			mustT(t, err)
-			_, _ = syscall.Wait4(pid, nil, 0, nil) // the command has said what it saw
+			sys.Reap(pid, true) // the command has said what it saw
 			want := strconv.Itoa(c.want)
 			if got := strings.Fields(string(mustRead(t, said))); len(got) != 2 || got[0] != want || got[1] != want {
 				t.Errorf("the command and its child were at niceness %v, want %s for both", got, want)
@@ -163,7 +163,7 @@ func TestExecNiceNeedsNice(t *testing.T) {
 		if err == nil {
 			pid, perr := pidOf(h)
 			mustT(t, perr)
-			_, _ = syscall.Wait4(pid, nil, 0, nil)
+			sys.Reap(pid, true)
 		}
 		return err
 	}

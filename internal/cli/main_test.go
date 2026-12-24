@@ -24,6 +24,7 @@ import (
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/testload"
 	"yardr.dev/yardr/packs"
 )
@@ -295,7 +296,7 @@ func TestMain(m *testing.M) {
 }
 
 // strayKill signals a stray test process; tests replace it.
-var strayKill = syscall.Kill
+var strayKill = sys.Kill
 
 var strayDescribe = peer.Describe
 

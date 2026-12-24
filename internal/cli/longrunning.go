@@ -23,6 +23,7 @@ import (
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/version"
 	"yardr.dev/yardr/internal/web"
 )
@@ -349,7 +350,7 @@ func (k *longRunning) announce(cfg *config.Config, fields map[string]any) (clear
 		return nil, err
 	}
 	sweep(dir)
-	f, err := os.CreateTemp(dir, ".new-*")
+	f, err := sys.CreateTemp(dir, ".new-*")
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +366,7 @@ func (k *longRunning) announce(cfg *config.Config, fields map[string]any) (clear
 		record[key] = v
 	}
 	b, _ := json.Marshal(record)
-	err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	err = sys.TryLock(f)
 	if err == nil {
 		_, err = f.Write(append(b, '\n'))
 	}
@@ -429,7 +430,7 @@ func (k *longRunning) running(cfg *config.Config) []instance {
 }
 
 // signalStop tells the process of pid to stop; tests replace it.
-var signalStop = func(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) }
+var signalStop = func(pid int) error { return sys.Kill(pid, syscall.SIGTERM) }
 
 // stopWait is how long a stop waits for what it stopped to end: a daemon
 // finishes the pass it is in first, a server the requests it has.

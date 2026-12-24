@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/web"
 )
 
@@ -243,7 +243,7 @@ func onFreeAddrs(t *testing.T, try func(free func() string) error) {
 // for a serve's message names its arguments as well.
 func refusedAt(err error, addrs []string) bool {
 	var op *net.OpError
-	return errors.Is(err, syscall.EADDRINUSE) && errors.As(err, &op) &&
+	return errors.Is(err, sys.EADDRINUSE) && errors.As(err, &op) &&
 		op.Op == "listen" && op.Addr != nil && slices.Contains(addrs, op.Addr.String())
 }
 
@@ -279,7 +279,7 @@ func TestServeTakesTheAddrSetting(t *testing.T) {
 			for deadline := time.Now().Add(10 * time.Second); len(up) == 0; time.Sleep(10 * time.Millisecond) {
 				select {
 				case err := <-done:
-					if errors.Is(err, syscall.EADDRINUSE) {
+					if errors.Is(err, sys.EADDRINUSE) {
 						return fmt.Errorf("%s serve %v ended: %w", c.kind, args, err)
 					}
 					t.Fatalf("%s serve %v ended: %v", c.kind, args, err)

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // PutPrompt saves the prompt of the herdr group group, or of the crew member
@@ -136,7 +138,7 @@ func (w *wtx) putHomePrompt(ctx context.Context, group, subject, found, text, ex
 	}
 	var info fs.FileInfo
 	var old []byte
-	f, err := os.OpenFile(found, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(found, os.O_RDONLY|sys.NoFollow|syscall.O_NONBLOCK, 0)
 	if err == nil {
 		if info, err = f.Stat(); err == nil && !info.Mode().IsRegular() {
 			err = errors.New("it is not a regular file")

@@ -19,6 +19,8 @@ import (
 	"strings"
 	"syscall"
 	"unicode/utf8"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // errNoStageHome refuses a stage file's write where the store has no home to
@@ -147,7 +149,7 @@ func standStage(home, flow, stage string) (*stageStand, error) {
 	}
 	// Opened without following a symbolic link and without blocking, and
 	// judged by the open file, as promptStands reads one.
-	f, err := os.OpenFile(st.disk, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(st.disk, os.O_RDONLY|sys.NoFollow|syscall.O_NONBLOCK, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return st, nil

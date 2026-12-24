@@ -23,6 +23,8 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // yardPromptMode is the mode of a prompt file the yard writes: read-only, and
@@ -80,7 +82,7 @@ func (w *wtx) yardPromptPath(subject, name, text string) (string, error) {
 func promptStands(subject, path, text string) (bool, error) {
 	// Opened without following a symlink and without blocking, and judged by
 	// the open file, as homeFile reads one.
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|sys.NoFollow|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	} else if err != nil {

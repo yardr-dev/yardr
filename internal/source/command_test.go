@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // standIn is a script in place of a command a declaration names, which does
@@ -413,7 +414,7 @@ func TestCommandCopiesAreWrittenUnderTheForkLock(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(fifo), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+	if err := sys.Mkfifo(fifo, 0o600); err != nil {
 		t.Skipf("this system makes no FIFO: %v", err)
 	}
 	written := make(chan error, 1)

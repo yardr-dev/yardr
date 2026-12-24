@@ -4,12 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
-	"syscall"
 	"testing"
 	"time"
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // decoy starts a process that stands in for the server, or for an unrelated
@@ -65,7 +65,7 @@ func TestStopLeavesAReusedPIDAlone(t *testing.T) {
 	if err := Stop(c); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	if err := syscall.Kill(pid, 0); err != nil {
+	if err := sys.Kill(pid, 0); err != nil {
 		t.Fatalf("Stop signalled the decoy: %v", err)
 	}
 	if alive(c) {
@@ -112,7 +112,7 @@ func TestStopRefusesAPidItCannotVerify(t *testing.T) {
 	if err := Stop(c); err == nil {
 		t.Fatal("Stop signalled a pid it could not verify")
 	}
-	if err := syscall.Kill(pid, 0); err != nil {
+	if err := sys.Kill(pid, 0); err != nil {
 		t.Fatalf("Stop signalled the decoy: %v", err)
 	}
 	if alive(c) {
@@ -152,10 +152,10 @@ func TestStopOnADeadPIDReportsGone(t *testing.T) {
 	}
 	// The reaper takes it from a zombie to gone; wait for gone, so the
 	// pidfile names a dead pid and not a dying one.
-	for i := 0; i < 200 && syscall.Kill(pid, 0) == nil; i++ {
+	for i := 0; i < 200 && sys.Kill(pid, 0) == nil; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if syscall.Kill(pid, 0) == nil {
+	if sys.Kill(pid, 0) == nil {
 		t.Fatal("the decoy would not die")
 	}
 	stale(t, c, pid, start)

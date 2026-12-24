@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -27,6 +26,7 @@ import (
 	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // A test's store is thrown away with the test, so no commit to it waits for
@@ -216,7 +216,7 @@ func HoldDaemonAs(t testing.TB, home string, pid int, start uint64) (release fun
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := sys.TryLock(f); err != nil {
 		f.Close()
 		t.Fatalf("hold %s: %v", lock, err)
 	}
@@ -225,7 +225,7 @@ func HoldDaemonAs(t testing.TB, home string, pid int, start uint64) (release fun
 		_, _ = f.WriteAt([]byte(id), 0)
 	}
 	return func() {
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = sys.Unlock(f)
 		f.Close()
 	}
 }

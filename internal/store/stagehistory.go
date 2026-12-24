@@ -28,6 +28,8 @@ import (
 	"unicode/utf8"
 
 	bolt "go.etcd.io/bbolt"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // stageHistoryMode is the mode of a kept text: read-only, as the prompt files
@@ -79,7 +81,7 @@ type stageWriteState struct {
 // promptStands reads one. It answers nil where none stands, and an error where
 // something stands that is no regular file or cannot be opened.
 func openStageHistory(path string) (*os.File, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(path, os.O_RDONLY|sys.NoFollow|syscall.O_NONBLOCK, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil

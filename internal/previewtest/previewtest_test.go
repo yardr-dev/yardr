@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 func TestMain(m *testing.M) {
@@ -57,12 +59,12 @@ func TestAppAnswersFromItsDirectoryWithNothingButTheTestBinary(t *testing.T) {
 			cmd.Dir = dir
 			cmd.Env = []string{}
 			cmd.Stdout, cmd.Stderr = logged, logged
-			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			sys.OwnGroup(cmd)
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() {
-				_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+				_ = sys.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 				_ = cmd.Wait()
 			})
 
@@ -95,12 +97,12 @@ func TestAppEchoesWebSocketUnderFirstOfferedSubprotocol(t *testing.T) {
 	cmd := exec.Command("sh", "-c", App("127.0.0.1", port))
 	cmd.Dir = t.TempDir()
 	cmd.Env = []string{}
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	sys.OwnGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = sys.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Wait()
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -413,7 +415,7 @@ func heldNow(port int) string {
 	} {
 		addr := net.JoinHostPort(endpoint.host, strconv.Itoa(port))
 		ln, err := net.Listen(endpoint.network, addr)
-		if errors.Is(err, syscall.EADDRINUSE) {
+		if errors.Is(err, sys.EADDRINUSE) {
 			return "a bind of " + addr + " fails: " + err.Error()
 		}
 		if err == nil {

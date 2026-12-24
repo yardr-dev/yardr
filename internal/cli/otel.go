@@ -4,13 +4,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 
 	"github.com/spf13/cobra"
 
 	"yardr.dev/yardr/internal/otel"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/version"
 )
 
@@ -72,7 +71,7 @@ notes and prompts are never sent. See docs/otel.md.`,
 			for k, v := range given {
 				x.Headers[k] = v
 			}
-			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)
+			ctx, stop := sys.StopContext(c.Context())
 			defer stop()
 			if x.Store, err = a.store(ctx); err != nil {
 				return err

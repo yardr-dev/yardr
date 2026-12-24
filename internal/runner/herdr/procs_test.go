@@ -20,6 +20,7 @@ import (
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/runner"
 	"yardr.dev/yardr/internal/scripttest"
+	"yardr.dev/yardr/internal/sys"
 )
 
 func TestParseProcessTable(t *testing.T) {
@@ -516,7 +517,7 @@ func TestHerdrStopKillsSurvivingPaneChild(t *testing.T) {
 	var survivorStart uint64
 	t.Cleanup(func() {
 		if survivorPID > 1 && peer.Alive(survivorPID, survivorStart) {
-			_ = syscall.Kill(survivorPID, syscall.SIGKILL)
+			_ = sys.Kill(survivorPID, syscall.SIGKILL)
 		}
 		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

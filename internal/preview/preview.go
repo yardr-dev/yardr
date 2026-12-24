@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // Store is what the supervisor needs of the yard's store. *store.Store
@@ -405,6 +407,11 @@ func (s *Supervisor) spawn(ctx context.Context, p *store.Preview) error {
 		// now would have watchers that end at once and nothing to stop it.
 		return fmt.Errorf("preview %s: the supervisor has stopped, so a process started now would have no one to watch it: %w", p.App, err)
 	}
+	if runtime.GOOS == "windows" {
+		// A bind beside a listener on every address succeeds there, so the look
+		// for an app that listens outside would pass one.
+		return s.failStart(ctx, p, "a preview does not run on Windows: yardr cannot tell there that it listens on this machine alone")
+	}
 	host, state := spawnPortProbe(p.Port)
 	if state == portBound {
 		addr := net.JoinHostPort(host, strconv.Itoa(p.Port))
@@ -433,7 +440,7 @@ func (s *Supervisor) spawn(ctx context.Context, p *store.Preview) error {
 	cmd.Dir = p.Approval.Dir
 	cmd.Env = previewEnv(p.App, p.Approval.Port)
 	cmd.Stdout, cmd.Stderr = writer, writer
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	sys.OwnGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		writer.Close()
 		reader.Close()
@@ -448,7 +455,7 @@ func (s *Supervisor) spawn(ctx context.Context, p *store.Preview) error {
 		close(logsDone)
 	}()
 	pr := &proc{cmd: cmd, started: time.Now(), logsDone: logsDone, output: out, done: make(chan struct{})}
-	if pgid, err := syscall.Getpgid(cmd.Process.Pid); err == nil {
+	if pgid, err := sys.Getpgid(cmd.Process.Pid); err == nil {
 		pr.pgid = pgid
 	} else {
 		pr.pgid = cmd.Process.Pid
@@ -577,18 +584,18 @@ func terminateGroup(pgid int) {
 	if pgid <= 0 {
 		return
 	}
-	_ = syscall.Kill(-pgid, syscall.SIGTERM)
+	_ = sys.Kill(-pgid, syscall.SIGTERM)
 	if waitGroupGone(pgid, TerminateGrace) {
 		return
 	}
-	_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	_ = sys.Kill(-pgid, syscall.SIGKILL)
 	waitGroupGone(pgid, TerminateGrace)
 }
 
 func waitGroupGone(pgid int, wait time.Duration) bool {
 	deadline := time.Now().Add(wait)
 	for {
-		err := syscall.Kill(-pgid, 0)
+		err := sys.Kill(-pgid, 0)
 		if errors.Is(err, syscall.ESRCH) {
 			return true
 		}
@@ -720,10 +727,10 @@ func dialProvesFree(err error) bool {
 	if os.IsTimeout(err) {
 		return false
 	}
-	return errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, syscall.ENETUNREACH) ||
-		errors.Is(err, syscall.EHOSTUNREACH) ||
-		errors.Is(err, syscall.EAFNOSUPPORT)
+	return errors.Is(err, sys.ECONNREFUSED) ||
+		errors.Is(err, sys.ENETUNREACH) ||
+		errors.Is(err, sys.EHOSTUNREACH) ||
+		errors.Is(err, sys.EAFNOSUPPORT)
 }
 
 func listeningAddress(port int) string {
@@ -807,16 +814,12 @@ func scanTargets(iface net.Interface, addrs []net.Addr, port int) (dials, binds 
 // SO_REUSEADDR is cleared first: with it, macOS lets a specific address be
 // bound beside a wildcard listener on the same port.
 func bindTaken(addr string) bool {
-	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
-		var serr error
-		err := c.Control(func(fd uintptr) { serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 0) })
-		return errors.Join(err, serr)
-	}}
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error { return sys.NoReuseAddr(c) }}
 	l, err := lc.Listen(context.Background(), "tcp", addr)
 	if err == nil {
 		l.Close()
 	}
-	return errors.Is(err, syscall.EADDRINUSE)
+	return errors.Is(err, sys.EADDRINUSE)
 }
 
 // firstAnswering dials every target at once and returns the first of them, in
@@ -885,13 +888,13 @@ func (s *Supervisor) kill(app string) {
 		return
 	}
 	if pr.pgid > 0 {
-		_ = syscall.Kill(-pr.pgid, syscall.SIGTERM)
+		_ = sys.Kill(-pr.pgid, syscall.SIGTERM)
 	}
 	select {
 	case <-pr.done:
 	case <-time.After(TerminateGrace):
 		if pr.pgid > 0 {
-			_ = syscall.Kill(-pr.pgid, syscall.SIGKILL)
+			_ = sys.Kill(-pr.pgid, syscall.SIGKILL)
 		}
 		<-pr.done
 	}

@@ -8,8 +8,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // historyPath is where the yard keeps the text it replaced that is text.
@@ -247,7 +248,7 @@ func TestPutStageFileIsRefusedWhereItCannotKeepWhatItReplaces(t *testing.T) {
 			if err := os.MkdirAll(StageHistoryDir(y.home), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := syscall.Mkfifo(y.historyPath(v1), 0o600); err != nil {
+			if err := sys.Mkfifo(y.historyPath(v1), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			return y.historyPath(v1)
@@ -616,7 +617,7 @@ func TestReadStageHistory(t *testing.T) {
 			return digest
 		}, false},
 		{"a pipe", func(t *testing.T, dir string) string {
-			if err := syscall.Mkfifo(filepath.Join(dir, digest), 0o600); err != nil {
+			if err := sys.Mkfifo(filepath.Join(dir, digest), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			return digest

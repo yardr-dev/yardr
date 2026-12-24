@@ -1158,7 +1158,8 @@ runtest() {
   copy=
   if [ "$WHAT" = "the base's copy of $TEST" ]; then
     copy=$(mktemp "${TMPDIR:-/tmp}/merge-local.XXXXXX") || hold "cannot make a file for the copy of $TEST"
-    git -C "$REPO" show "refs/heads/$BASE:$TEST" >"$copy" || hold "cannot read $TEST from $BASE"
+    base=$(git -C "$REPO" rev-parse --verify "refs/heads/$BASE") || hold "cannot read $BASE"
+    git -C "$REPO" show "$base:$TEST" >"$copy" || hold "cannot read $TEST from $BASE"
   fi
   t0=$(date +%s)
   # The load as the run starts, for a red run's note: under load a run fails
@@ -1461,7 +1462,10 @@ elif [ -n "$SKIPSUITE" ]; then
     echo "== $BEAD has no commits over $BASE at $at (fetch: up to date), suite skipped"
   fi
 else
-  if [ "$(git -C "$REPO" cat-file -t "refs/heads/$BASE:$TEST" 2>/dev/null)" = blob ]; then
+  # The base by its commit: Git for Windows' sh takes "a/b:.c" for a list of
+  # paths and rewrites it.
+  base=$(git -C "$REPO" rev-parse --verify "refs/heads/$BASE") || hold "cannot read $BASE"
+  if [ "$(git -C "$REPO" cat-file -t "$base:$TEST" 2>/dev/null)" = blob ]; then
     WHAT="the base's copy of $TEST"
   else
     WHAT="the command $TEST"

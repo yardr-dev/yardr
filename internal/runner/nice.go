@@ -3,9 +3,9 @@ package runner
 import (
 	"os"
 	"os/exec"
-	"runtime"
 	"strconv"
-	"syscall"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // A group's nice setting (store.Group.Nice) is the niceness its sessions run
@@ -19,19 +19,8 @@ import (
 // runs at a lower one than the process that starts it: asked for less than
 // that, it is left as it is.
 
-// NiceOf is the niceness of the process pid. The Linux system call answers 20
-// less than the niceness, so that none of its answers is negative; the
-// others answer the niceness.
-func NiceOf(pid int) (int, error) {
-	n, err := syscall.Getpriority(syscall.PRIO_PROCESS, pid)
-	if err != nil {
-		return 0, err
-	}
-	if runtime.GOOS == "linux" {
-		n = 20 - n
-	}
-	return n, nil
-}
+// NiceOf is the niceness of the process pid.
+func NiceOf(pid int) (int, error) { return sys.Niceness(pid) }
 
 // NiceBy is how much nice(1) is told to add to the niceness own, which a
 // command would start with, for it to run at want: the difference, since nice

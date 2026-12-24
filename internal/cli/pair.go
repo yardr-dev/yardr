@@ -9,10 +9,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/charmbracelet/huh"
@@ -22,6 +19,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/hooks"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/yardkey"
 	"yardr.dev/yardr/internal/yards"
 )
@@ -183,7 +181,7 @@ prints two documents, the code at once and the result at the end.`,
 			}
 			// Ctrl+C ends the pairing rather than the process: the other
 			// yard is told, and nothing is left open.
-			ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+			ctx, stop := sys.StopContext(ctx)
 			defer stop()
 			if len(args) == 0 {
 				return a.pairHost(c.OutOrStdout(), c.ErrOrStderr(), ctx, cfg, st, opt)
@@ -855,7 +853,7 @@ func (a *app) callFailed(ctx context.Context, cfg *config.Config, st store.API, 
 // resolve, or a TLS failure, is another matter.
 func unanswered(err error) bool {
 	var timeout net.Error
-	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, context.DeadlineExceeded) ||
+	return errors.Is(err, sys.ECONNREFUSED) || errors.Is(err, context.DeadlineExceeded) ||
 		(errors.As(err, &timeout) && timeout.Timeout())
 }
 

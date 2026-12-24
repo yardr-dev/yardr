@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // EnvFile is a crew member's or group's env_file: outbound credentials (an API
@@ -163,6 +165,10 @@ func openPrivate(what, path string) (*os.File, string, error) {
 		f.Close()
 		return nil, p, fmt.Errorf("%s %s is not a regular file", what, p)
 	}
+	if !sys.FileModes {
+		f.Close()
+		return nil, p, fmt.Errorf("%s %s: yardr cannot tell on this system who else may read it, and reads no secret from it", what, p)
+	}
 	if perm := st.Mode().Perm(); perm&0o077 != 0 {
 		f.Close()
 		return nil, p, fmt.Errorf("%s %s is open to others (mode %04o); chmod 600 it", what, p, perm)
@@ -244,6 +250,9 @@ func writeEnvFile(path string, values map[string]string, remove []string, create
 			return p, false, fmt.Errorf("env_file %s: %s", p, why)
 		}
 		names = append(names, name)
+	}
+	if !sys.FileModes {
+		return p, false, fmt.Errorf("env_file %s: yardr cannot keep others from reading it on this system, and writes no secret to it", p)
 	}
 	// In one order whatever the map's, so the same values write the same
 	// file.

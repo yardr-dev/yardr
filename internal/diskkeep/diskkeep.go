@@ -41,10 +41,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // Actor is who the disk_kept event is told as: the yard itself, whatever
@@ -83,13 +83,7 @@ const TmpAge = 3 * time.Hour
 
 // freeDisk reports the bytes free for an unprivileged process on the volume
 // holding path; tests stand a fake in.
-var freeDisk = func(path string) (uint64, error) {
-	var st syscall.Statfs_t
-	if err := syscall.Statfs(path, &st); err != nil {
-		return 0, err
-	}
-	return uint64(st.Bavail) * uint64(st.Bsize), nil
-}
+var freeDisk = sys.DiskFree
 
 // goEnv runs go env for the names; tests stand a fake in.
 var goEnv = func(names ...string) (string, error) {
@@ -452,7 +446,7 @@ func lockGOCACHE(gocache string) (*os.File, error) {
 		return nil, fmt.Errorf("make %s: %w", dir, err)
 	}
 	path := filepath.Join(dir, ".yardr-diskkeep.lock")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|sys.NoFollow, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
@@ -469,7 +463,7 @@ func lockGOCACHE(gocache string) (*os.File, error) {
 		_ = f.Close()
 		return nil, fmt.Errorf("set permissions on %s: %w", path, err)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err := sys.Lock(f); err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}

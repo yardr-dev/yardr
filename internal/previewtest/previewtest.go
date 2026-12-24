@@ -28,11 +28,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // mark is the first argument of a test binary started as the app. A test
@@ -187,7 +188,7 @@ func lockPreviewPortMarkers() (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+	if err := sys.Lock(lock); err != nil {
 		_ = lock.Close()
 		return nil, err
 	}
@@ -195,7 +196,7 @@ func lockPreviewPortMarkers() (*os.File, error) {
 }
 
 func unlockPreviewPortMarkers(lock *os.File) {
-	_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
+	_ = sys.Unlock(lock)
 	_ = lock.Close()
 }
 
@@ -228,7 +229,7 @@ func pickPort(host string, from, count int) (int, error) {
 	for range 100 {
 		port := from + rand.IntN(count)
 		ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
-		if errors.Is(err, syscall.EADDRINUSE) {
+		if errors.Is(err, sys.EADDRINUSE) {
 			continue
 		}
 		if err != nil {
@@ -288,10 +289,10 @@ func dialProvesFree(err error) bool {
 	if os.IsTimeout(err) {
 		return false
 	}
-	return errors.Is(err, syscall.ECONNREFUSED) ||
-		errors.Is(err, syscall.ENETUNREACH) ||
-		errors.Is(err, syscall.EHOSTUNREACH) ||
-		errors.Is(err, syscall.EAFNOSUPPORT)
+	return errors.Is(err, sys.ECONNREFUSED) ||
+		errors.Is(err, sys.ENETUNREACH) ||
+		errors.Is(err, sys.EHOSTUNREACH) ||
+		errors.Is(err, sys.EAFNOSUPPORT)
 }
 
 // LateWide is the command of an app that listens on loopback until its first

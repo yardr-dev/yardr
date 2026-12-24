@@ -15,6 +15,8 @@ import (
 	"time"
 
 	bolt "go.etcd.io/bbolt"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 var (
@@ -89,6 +91,9 @@ func writeHookSecret(home, name, value string) (file string, renamed bool, err e
 		return file, false, fmt.Errorf("hook %s: the signing secret has a line break in it, and nothing is written", name)
 	case strings.TrimSpace(value) != value:
 		return file, false, fmt.Errorf("hook %s: the signing secret begins or ends with white space, and nothing is written", name)
+	}
+	if !sys.FileModes {
+		return file, false, fmt.Errorf("hook %s: yardr cannot keep others from reading %s on this system, and writes no secret to it", name, file)
 	}
 	if st, err := os.Lstat(file); err == nil {
 		if st.Mode()&os.ModeSymlink != 0 {

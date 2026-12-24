@@ -50,6 +50,7 @@ func PID(c net.Conn) (int, error) {
 // compared for equality only, its parent's pid, and the device number of its
 // controlling terminal, 0 for a process that has none. A process keeps the
 // terminal whoever its parent becomes, until it makes a session of its own.
+// On Windows the terminal is the console, known by the pid of its host.
 type Stat struct {
 	State byte
 	Start uint64
@@ -63,7 +64,8 @@ type Stat struct {
 func Describe(pid int) (Stat, error) { return stat(pid) }
 
 // Env reads the variables names from the environment the process pid was
-// started with, and answers those that are set there. An environment holds
+// started with (on Windows the one it has now, which it may have changed),
+// and answers those that are set there. An environment holds
 // secrets, so no other variable is answered, named in an error or kept: what
 // the OS gave is cleared before this returns. The OS shows it to the process's
 // own user alone, and macOS leaves it out for its own programs, which then
@@ -163,33 +165,38 @@ const maxDepth = 64
 // stays in the session it was started in, and that session's leader says
 // where it came from for as long as the leader runs. Once the leader has
 // ended, or where the command made a session of its own, nothing does.
+//
+// Windows has no such session, and gives a process whose parent has exited no
+// other parent: there the leader is a pane's shell that Tie was called for,
+// and there may be one within another.
 func Lineage(pid int) []int {
 	out := Ancestors(pid)
 	if pid <= 1 {
 		// getsid answers for the calling process when it is given 0.
 		return out
 	}
-	lead, err := session(pid)
-	if err != nil || lead <= 1 || slices.Contains(out, lead) {
-		return out
-	}
-	// A session can keep its id after its leader exits, and Linux still
-	// reports the leader's parent while it is a zombie. Check the same live
-	// process again after reading its ancestry before using that parent.
-	leader, err := stat(lead)
-	if err != nil || leader.State == 'Z' {
-		return out
-	}
-	if s, err := session(lead); err != nil || s != lead {
-		return out
-	}
-	above := Ancestors(lead)
-	if !Alive(lead, leader.Start) {
-		return out
-	}
-	for _, p := range above {
-		if !slices.Contains(out, p) {
-			out = append(out, p)
+	for _, lead := range leaders(pid) {
+		if lead <= 1 || slices.Contains(out, lead) {
+			continue
+		}
+		// A session can keep its id after its leader exits, and Linux still
+		// reports the leader's parent while it is a zombie. Check the same live
+		// process again after reading its ancestry before using that parent.
+		leader, err := stat(lead)
+		if err != nil || leader.State == 'Z' {
+			continue
+		}
+		if !slices.Contains(leaders(lead), lead) {
+			continue
+		}
+		above := Ancestors(lead)
+		if !Alive(lead, leader.Start) {
+			continue
+		}
+		for _, p := range above {
+			if !slices.Contains(out, p) {
+				out = append(out, p)
+			}
 		}
 	}
 	return out

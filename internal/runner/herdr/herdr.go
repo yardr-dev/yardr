@@ -733,7 +733,9 @@ func (h *Herdr) shellKnown(handle map[string]any, put func(map[string]any) error
 	if err := put(handle); err != nil {
 		return fmt.Errorf("recording the pane before its agent starts: %w", err)
 	}
-	return nil
+	// And what the agent leaves running stays the pane's.
+	pid, _ := handle["shell_pid"].(int)
+	return peer.Tie(pid)
 }
 
 // shellPID is the pid of the shell in pane, 0 when herdr does not tell.

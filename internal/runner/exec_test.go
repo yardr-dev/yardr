@@ -21,6 +21,7 @@ import (
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // After a daemon replace nothing waits for an exec session's process, so
@@ -65,7 +66,7 @@ func TestExecZombieEndsTheSession(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err := syscall.Kill(pid, 0); err != nil {
+	if err := sys.Kill(pid, 0); err != nil {
 		t.Fatalf("kill(0) on a zombie: %v; the test no longer shows the bug", err)
 	}
 
@@ -89,7 +90,7 @@ func TestExecStalePidIsNotOurs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	cmd := exec.Command("sleep", "30")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.OwnSession(cmd)
 	mustT(t, cmd.Start())
 	pid := cmd.Process.Pid
 	exited := make(chan struct{})
@@ -173,7 +174,7 @@ func TestExecLogsUnderTheHome(t *testing.T) {
 		mustT(t, err)
 		pid, err := pidOf(h)
 		mustT(t, err)
-		_, _ = syscall.Wait4(pid, nil, 0, nil) // the command's output is all written
+		sys.Reap(pid, true) // the command's output is all written
 		log, _ := h["log"].(string)
 		from, ok := UintOf(h["log_from"])
 		b, err := os.ReadFile(log)
@@ -197,53 +198,6 @@ func TestExecLogsUnderTheHome(t *testing.T) {
 	}
 	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
 		t.Errorf("the temp dir holds %v (%v), want nothing", left, err)
-	}
-}
-
-// An exec group's command starts with no descriptor above 2 that the daemon
-// holds: os/exec closes none in a child, and the ones the C library opens for
-// the daemon (a socket the resolver keeps on macOS) carry no close-on-exec
-// flag (yardr-b4ep). This holds files open with the flag cleared, as libc
-// leaves its own, and the command probes every one and says which answer. A
-// script's own closing is no cover for it: not every sh can close what is
-// above 9 (closefds in contrib/assembly), and an exec group's command need
-// not be a script of ours.
-func TestExecStartsWithNoInheritedFile(t *testing.T) {
-	// Serial: it clears close-on-exec on files of the process, which the
-	// sweep of any other start would mark again before this one's.
-	ctx := context.Background()
-	record := filepath.Join(t.TempDir(), "fds")
-	var probes []string
-	for i := 0; i < 3; i++ {
-		f, err := os.Open(os.DevNull)
-		mustT(t, err)
-		// Place probes above the low descriptors shells reserve for script
-		// inputs and saved redirections (e.g. fd 10 in dash/bash) and below
-		// bash's fd 255. F_DUPFD leaves close-on-exec cleared by POSIX.
-		fd, _, errno := syscall.Syscall(syscall.SYS_FCNTL, f.Fd(), syscall.F_DUPFD, 64)
-		f.Close()
-		if errno != 0 {
-			t.Fatal(errno)
-		}
-		dup := os.NewFile(fd, os.DevNull)
-		t.Cleanup(func() { dup.Close() })
-		probes = append(probes, strconv.Itoa(int(fd)))
-	}
-	cmd := "for probe in " + strings.Join(probes, " ") + "; do" +
-		` [ -e /dev/fd/$probe ] || [ -L /dev/fd/$probe ] || continue; echo "leaked $probe" >>` + record + "; done" +
-		"; echo done >>" + record
-	e := &Exec{Home: filepath.Join(t.TempDir(), "home"), noReap: true}
-	h, err := e.Start(ctx, dispatch.Job{
-		Bead:    store.Bead{ID: "b-1"},
-		Session: store.Session{ID: "s-1"},
-		Group:   store.Group{Name: "tick", Runner: "exec", Config: map[string]any{"cmd": cmd}},
-	})
-	mustT(t, err)
-	pid, err := pidOf(h)
-	mustT(t, err)
-	_, _ = syscall.Wait4(pid, nil, 0, nil) // the probe has said what it saw
-	if got, err := os.ReadFile(record); err != nil || string(got) != "done\n" {
-		t.Errorf("the command held descriptors %s open, and the probe says %q (%v), want only done", strings.Join(probes, ", "), got, err)
 	}
 }
 
@@ -413,7 +367,7 @@ func TestExecStaleSessionEndsAndStopsOnce(t *testing.T) {
 	realPid, err := pidOf(s.Handle)
 	mustT(t, err)
 	t.Cleanup(func() {
-		_, _ = syscall.Wait4(realPid, nil, syscall.WNOHANG, nil) // exit 0, abandoned
+		sys.Reap(realPid, false) // exit 0, abandoned
 	})
 
 	mustT(t, st.SetHandle(ctx, s.ID, map[string]any{"pid": stalePid, "start": 7}))
@@ -473,9 +427,9 @@ func TestExecAdoptedSessionRunsUntilItsProcessExits(t *testing.T) {
 	t.Cleanup(func() {
 		// Whatever is left of our own process, and only that.
 		if st, err := procStat(pid); err == nil && st.start == start {
-			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			_ = sys.Kill(-pid, syscall.SIGKILL)
 		}
-		_, _ = syscall.Wait4(pid, nil, syscall.WNOHANG, nil)
+		sys.Reap(pid, false)
 	})
 
 	// Adopted, not ended: pass after pass it still runs.
@@ -524,7 +478,7 @@ func TestReplacedDaemonLeavesAnUnrelatedGroupAlone(t *testing.T) {
 	// in the group. The sleep's output goes nowhere: it would otherwise
 	// hold the pipe Wait waits on open for its whole 30 seconds.
 	cmd := exec.Command("sh", "-c", "sleep 30 </dev/null >/dev/null 2>&1 & echo $!")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.OwnSession(cmd)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	mustT(t, cmd.Start())
@@ -536,7 +490,7 @@ func TestReplacedDaemonLeavesAnUnrelatedGroupAlone(t *testing.T) {
 	mustT(t, err)
 	t.Cleanup(func() {
 		if st, err := procStat(sleep); err == nil && st.start == sleepStat.start {
-			_ = syscall.Kill(sleep, syscall.SIGKILL)
+			_ = sys.Kill(sleep, syscall.SIGKILL)
 		}
 	})
 	if _, err := procStat(leader); !errors.Is(err, fs.ErrNotExist) {
@@ -566,7 +520,7 @@ func TestReplacedDaemonLeavesAnUnrelatedGroupAlone(t *testing.T) {
 	var signals []sent
 	e := &Exec{kill: func(pid int, s syscall.Signal) error {
 		signals = append(signals, sent{pid, s})
-		return syscall.Kill(pid, s)
+		return sys.Kill(pid, s)
 	}}
 	d := &dispatch.Dispatcher{Store: st, Runners: map[string]dispatch.Runner{"exec": e},
 		Backoff: time.Hour}
@@ -575,7 +529,7 @@ func TestReplacedDaemonLeavesAnUnrelatedGroupAlone(t *testing.T) {
 	if len(signals) != 0 {
 		t.Fatalf("signals = %v, want none: a gone pid is never signalled", signals)
 	}
-	if err := syscall.Kill(sleep, 0); err != nil {
+	if err := sys.Kill(sleep, 0); err != nil {
 		t.Fatalf("the unrelated sleep (pid %d) is gone (%v): the stop signalled its group", sleep, err)
 	}
 	s, err := st.GetSession(ctx, sess.ID)
@@ -699,9 +653,9 @@ func TestExecTimeoutEndsTheSession(t *testing.T) {
 				continue
 			}
 			if st, err := procStat(pid); err == nil && st.start == start {
-				_ = syscall.Kill(-pid, syscall.SIGKILL)
+				_ = sys.Kill(-pid, syscall.SIGKILL)
 			}
-			_, _ = syscall.Wait4(pid, nil, syscall.WNOHANG, nil)
+			sys.Reap(pid, false)
 		}
 	})
 

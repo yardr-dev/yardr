@@ -7,12 +7,12 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
-	"syscall"
 	"time"
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // errDaemonRunning is what a second daemon on the same home fails with.
@@ -37,13 +37,13 @@ func lockDaemon(path string, wait time.Duration) (unlock func(), err error) {
 	}
 	deadline := time.Now().Add(wait)
 	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		err = sys.TryLock(f)
 		if err == nil {
 			break
 		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) {
+		if !errors.Is(err, sys.ErrHeld) || time.Now().After(deadline) {
 			f.Close()
-			if errors.Is(err, syscall.EWOULDBLOCK) {
+			if errors.Is(err, sys.ErrHeld) {
 				who := "unknown"
 				if pid := config.DaemonPID(path); pid > 0 {
 					who = strconv.Itoa(pid)
@@ -67,7 +67,7 @@ func lockDaemon(path string, wait time.Duration) (unlock func(), err error) {
 	}
 	return func() {
 		_ = f.Truncate(0)
-		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = sys.Unlock(f)
 		f.Close()
 	}, nil
 }

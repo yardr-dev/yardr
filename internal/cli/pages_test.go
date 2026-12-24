@@ -11,13 +11,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/web"
 )
 
@@ -387,7 +387,7 @@ func TestServeTakesThePagesSetting(t *testing.T) {
 		for deadline := time.Now().Add(10 * time.Second); len(up) == 0; time.Sleep(10 * time.Millisecond) {
 			select {
 			case err := <-done:
-				if errors.Is(err, syscall.EADDRINUSE) {
+				if errors.Is(err, sys.EADDRINUSE) {
 					return fmt.Errorf("web serve %v ended: %w", args, err)
 				}
 				t.Fatalf("web serve %v ended: %v", args, err)

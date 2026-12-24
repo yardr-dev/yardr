@@ -2,9 +2,9 @@ package herdr
 
 import (
 	"fmt"
-	"syscall"
 
 	"yardr.dev/yardr/internal/runner"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // niceShell sets the niceness of the shell in a pane to want, unless it has
@@ -32,7 +32,7 @@ func niceShell(handle map[string]any, want int) error {
 	if want <= own {
 		return nil
 	}
-	if err := syscall.Setpriority(syscall.PRIO_PROCESS, pid, want); err != nil {
+	if err := sys.Renice(pid, want); err != nil {
 		return fmt.Errorf("nice %d for the pane shell %d: %w", want, pid, err)
 	}
 	return nil

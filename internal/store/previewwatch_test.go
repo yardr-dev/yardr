@@ -14,6 +14,7 @@ import (
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 )
 
 func TestWatchAppFoldsABeadIdToAPreviewName(t *testing.T) {
@@ -394,7 +395,7 @@ func TestWatchPreviewIsForTheBeadsAgentItsOriginatorAndAnOperator(t *testing.T) 
 func startOrphan(t *testing.T) (orphan int, endLeader func()) {
 	t.Helper()
 	cmd := exec.Command("sh", "-c", "( sleep 300 >/dev/null 2>&1 </dev/null & echo $! ); echo ready; read _")
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	sys.OwnSession(cmd)
 	if _, err := cmd.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +417,7 @@ func startOrphan(t *testing.T) (orphan int, endLeader func()) {
 	t.Cleanup(func() {
 		endLeader()
 		if orphan > 0 {
-			syscall.Kill(orphan, syscall.SIGKILL)
+			sys.Kill(orphan, syscall.SIGKILL)
 		}
 	})
 	// "ready" comes once the subshell has ended, so the command has been

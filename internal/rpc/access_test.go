@@ -18,6 +18,7 @@ import (
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // Every method the socket serves has a class in Access, and Access names
@@ -179,7 +180,7 @@ func paneToolProcesses(t *testing.T, layers int) (shell, command int, stop func(
 		script = "sh -c " + shellQuote(script) + " & wait"
 	}
 	cmd := exec.Command("sh", "-c", script)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	sys.OwnGroup(cmd)
 	cmd.Stderr = io.Discard
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -194,7 +195,7 @@ func paneToolProcesses(t *testing.T, layers int) (shell, command int, stop func(
 			return
 		}
 		stopped = true
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = sys.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Wait()
 	}
 	t.Cleanup(stop)

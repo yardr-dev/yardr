@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // Header carries a process's revision on every rpc request and reply.
@@ -185,9 +187,7 @@ func stat(path string) (fileID, error) {
 		return fileID{}, err
 	}
 	id := fileID{size: fi.Size(), mtime: fi.ModTime()}
-	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-		id.dev, id.ino = uint64(st.Dev), st.Ino
-	}
+	id.dev, id.ino = sys.FileID(fi)
 	return id, nil
 }
 
@@ -410,7 +410,7 @@ func CloseOnExecAboveStdio() {
 		if err != nil || fd <= 2 {
 			continue
 		}
-		syscall.CloseOnExec(fd)
+		sys.CloseOnExec(fd)
 	}
 }
 

@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode"
 
-	"golang.org/x/sys/unix"
+	"yardr.dev/yardr/internal/sys"
 )
 
 const heldKey = "YARDR_COMPUTE_HELD="
@@ -150,20 +150,8 @@ func (o *owner) wait(ctx context.Context, p *Pool, inherited string, w io.Writer
 // A foreground command must also own the terminal while it runs, or
 // the kernel stops its new process group on the first read from stdin.
 func runGroup(cmd *exec.Cmd, signals <-chan os.Signal) (int, error) {
-	attr := &syscall.SysProcAttr{Setpgid: true}
-	if in, ok := cmd.Stdin.(*os.File); ok {
-		fd := int(in.Fd())
-		if group, err := unix.IoctlGetInt(fd, unix.TIOCGPGRP); err == nil && group == syscall.Getpgrp() {
-			attr.Foreground, attr.Ctty = true, fd
-			defer func() {
-				// Reclaiming the terminal is itself a background terminal write.
-				signal.Ignore(syscall.SIGTTOU)
-				_ = unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, group)
-				signal.Reset(syscall.SIGTTOU)
-			}()
-		}
-	}
-	cmd.SysProcAttr = attr
+	sys.OwnGroup(cmd)
+	defer foreground(cmd)()
 	if err := cmd.Start(); err != nil {
 		return 0, err
 	}
@@ -172,7 +160,7 @@ func runGroup(cmd *exec.Cmd, signals <-chan os.Signal) (int, error) {
 	for {
 		select {
 		case sig := <-signals:
-			_ = syscall.Kill(-cmd.Process.Pid, sig.(syscall.Signal))
+			_ = sys.Kill(-cmd.Process.Pid, sig.(syscall.Signal))
 		case err := <-done:
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) {

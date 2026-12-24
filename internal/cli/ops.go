@@ -10,13 +10,11 @@ import (
 	"math"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/charmbracelet/huh"
@@ -30,6 +28,7 @@ import (
 	"yardr.dev/yardr/internal/pprof"
 	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/sys"
 )
 
 func (a *app) serverCmd() *cobra.Command {
@@ -41,7 +40,7 @@ func (a *app) serverCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)
+			ctx, stop := sys.StopContext(c.Context())
 			defer stop()
 			return server.Run(ctx, cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)), keptPages())
 		},
@@ -103,7 +102,7 @@ func (a *app) daemonCmd() *cobra.Command {
 		Short: "Route ready beads to groups and supervise their sessions",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)
+			ctx, stop := sys.StopContext(c.Context())
 			defer stop()
 			cfg, err := a.config()
 			if err != nil {
@@ -1529,7 +1528,7 @@ no gaps and no duplicates. If the yardr server restarts, watch reconnects and
 continues from the last event it printed. With --json, one event per line.`,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)
+			ctx, stop := sys.StopContext(c.Context())
 			defer stop()
 			st, err := a.store(ctx)
 			if err != nil {

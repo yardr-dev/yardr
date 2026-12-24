@@ -11,8 +11,9 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"os"
-	"syscall"
 	"time"
+
+	"yardr.dev/yardr/internal/sys"
 )
 
 // ServerEnv names the variable (YARDR_PPROF) that has the server serve
@@ -35,6 +36,10 @@ func Serve(path string, log *slog.Logger) (stop func()) {
 	if path == "" {
 		return func() {}
 	}
+	if !sys.FileModes {
+		log.Warn("pprof not served", "path", path, "err", "the mode of its socket would keep nobody out on this system")
+		return func() {}
+	}
 	// A process before us may have left its socket file behind. Never unlink
 	// an unrelated file or a socket that another process is still using.
 	if fi, err := os.Lstat(path); err == nil {
@@ -48,7 +53,7 @@ func Serve(path string, log *slog.Logger) (stop func()) {
 			log.Warn("pprof not served", "path", path, "err", "socket is already in use")
 			return func() {}
 		}
-		if !errors.Is(dialErr, syscall.ECONNREFUSED) {
+		if !errors.Is(dialErr, sys.ECONNREFUSED) {
 			log.Warn("pprof not served", "path", path, "err", dialErr)
 			return func() {}
 		}

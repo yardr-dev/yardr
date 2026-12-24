@@ -18,6 +18,7 @@ import (
 	"yardr.dev/yardr/internal/source"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 	"yardr.dev/yardr/internal/testload"
 	"yardr.dev/yardr/packs"
 )
@@ -306,7 +307,7 @@ wait
 				}
 				for deadline := time.Now().Add(testload.Scale(5 * time.Second)); testload.Running(pid); time.Sleep(20 * time.Millisecond) {
 					if time.Now().After(deadline) {
-						_ = syscall.Kill(pid, syscall.SIGKILL)
+						_ = sys.Kill(pid, syscall.SIGKILL)
 						t.Errorf("process %d left behind", pid)
 						break
 					}

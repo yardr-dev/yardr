@@ -1,0 +1,3 @@
+# Git for Windows checks files out with CRLF by default, and a shell reads the
+# CR as part of a command.
+*.sh text eol=lf

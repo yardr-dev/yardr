@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
+	"yardr.dev/yardr/internal/sys"
 )
 
 // downRunner fails every Start as its runtime would when down, until up.
@@ -475,7 +475,7 @@ func checkAgeCap(t *testing.T, ticket string) {
 		f, err := os.Create(filepath.Join(dir, ticket, name))
 		must(t, err)
 		defer f.Close()
-		must(t, syscall.Flock(int(f.Fd()), syscall.LOCK_EX))
+		must(t, sys.Lock(f))
 		must(t, json.NewEncoder(f).Encode(compute.Ticket{ID: "a", Asked: asked, Request: compute.Request{Session: sess}}))
 	case "ended":
 		end("a", 1, 4, 5)

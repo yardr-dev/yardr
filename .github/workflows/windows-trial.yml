@@ -1,0 +1,175 @@
+name: windows-trial
+
+# Does yardr run on Windows without WSL? This asks a Windows runner, on the
+# trial's own branch and nowhere else. Each job is one question and none waits
+# for another, so each gets its answer whatever the others say; a red job is
+# an answer. contrib/windows-trial/README.md says what its scripts do.
+#
+# Every uses: below is pinned by full commit SHA, as in ci.yml and release.yml;
+# move them together.
+on:
+  push:
+    branches: [trial/windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+# bash is Git for Windows' here. The checkout keeps the repository's line ends:
+# a shell reads the CR of a CRLF as part of a command, and the binary embeds
+# the packs' scripts as they are checked out.
+defaults:
+  run:
+    shell: bash
+
+env:
+  GOFLAGS: -trimpath
+
+jobs:
+  # Does it build, and does what was built start?
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go build ./...
+        run: go build ./...
+      - name: yardr.exe --version
+        if: ${{ !cancelled() }}
+        run: |
+          go build -o "$RUNNER_TEMP/yardr.exe" .
+          "$RUNNER_TEMP/yardr.exe" --version
+      - name: go vet
+        if: ${{ !cancelled() }}
+        run: go vet . ./internal/...
+
+  # Does Windows tell yardr who calls it, and do the stand-ins for locks,
+  # process groups and signals work? Look for SKIP in the output too.
+  system:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go test ./internal/peer
+        run: go test -v -count=1 -timeout 5m ./internal/peer
+      - name: what a caller's lineage costs
+        if: ${{ !cancelled() }}
+        run: go test -run '^$' -bench Lineage -timeout 5m ./internal/peer
+      - name: go test ./internal/sys
+        if: ${{ !cancelled() }}
+        run: go test -v -count=1 -timeout 5m ./internal/sys
+      - name: a call over a named pipe, as herdr's
+        if: ${{ !cancelled() }}
+        run: go test -v -count=1 -timeout 5m -run OverAPipe ./internal/runner/herdr
+
+  # Does a real yardr.exe keep a yard?
+  yard:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go build -o "$RUNNER_TEMP/yardr.exe" .
+      - name: yard.sh
+        timeout-minutes: 12
+        run: bash contrib/windows-trial/yard.sh "$RUNNER_TEMP/yardr.exe"
+      # A person's own window is no Git Bash: its variables are spelled as
+      # Windows spells them. Adding a git depot makes the server find git.
+      - name: a server started from PowerShell
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:YARDR_HOME = Join-Path $env:RUNNER_TEMP 'pshome'
+          $repo = Join-Path $env:RUNNER_TEMP 'a repo'
+          git init -q -b main $repo
+          git -C $repo -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m base
+          $y = Join-Path $env:RUNNER_TEMP 'yardr.exe'
+          & $y server start
+          & $y init --harness claude
+          & $y depot add code $repo --base main
+          & $y bead create "From PowerShell" -d code -b "text" -s waiting
+          & $y bead list
+          & $y server stop
+
+  # Does the script that lands a bead work under Git for Windows' sh?
+  landing:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: landing.sh
+        timeout-minutes: 20
+        run: bash contrib/windows-trial/landing.sh
+      - name: landing.sh, with no path rewritten
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: MSYS_NO_PATHCONV=1 bash contrib/windows-trial/landing.sh
+
+  # How much of the test suite passes? Many tests run sh stand-ins or ask for
+  # Unix's file modes, so a failure here is a line to read and no verdict: the
+  # job is green, and its summary has the counts.
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      # contrib's tests are of Unix tools, and most do not compile here.
+      - name: go test
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          go list ./... | grep -v /contrib/ >packages.txt
+          xargs go test -json -timeout 8m <packages.txt >tests.json 2>tests.err
+      - name: counts per package
+        if: ${{ always() }}
+        run: |
+          # -b, since jq.exe ends its lines in CRLF without it. A run that was cut
+          # off can end in half a line, which fromjson? drops.
+          jq -bRrn '
+            reduce (inputs | fromjson? | select(.Package and (.Action | IN("pass", "fail", "skip")))) as $e ({};
+              if $e.Test then .[$e.Package][$e.Action] += 1 else .[$e.Package].result = $e.Action end)
+            | "| package | result | pass | fail | skip |", "|---|---|---|---|---|",
+              (to_entries | sort_by(.key)[] | "| \(.key) | \(.value.result // "did not end") | \(.value.pass // 0) | \(.value.fail // 0) | \(.value.skip // 0) |")
+          ' tests.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "== tests that failed"
+          jq -bRr 'fromjson? | select(.Test and .Action == "fail") | "\(.Package) \(.Test)"' tests.json | sort
+          echo "== packages with no result"
+          jq -bRr 'fromjson? | select(.Package and (.Test | not) and (.Action | IN("pass", "fail", "skip"))) | .Package' tests.json |
+            sort -u | comm -13 - <(sort -u packages.txt)
+          echo "== stderr"
+          tail -n 50 tests.err
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: windows-tests
+          path: |
+            tests.json
+            tests.err
+          if-no-files-found: warn
+          retention-days: 14
