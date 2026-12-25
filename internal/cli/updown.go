@@ -685,8 +685,9 @@ thing to do about it; the exit status is then 1.
 --login ends what yardr up --login began: once the yard is stopped, its
 login services are removed, so that it stays stopped after the next login.
 Those are the daemon's, the web view's with web_addr set (one installed by
-yardr web install on a yard without the setting is left, and said), and
-yardr's service for herdr's server. That last one is the user's, not the
+yardr web install on a yard without the setting is left, and said), the
+Bead Protocol server's that an earlier version left, and yardr's service for
+herdr's server. That last one is the user's, not the
 yard's: while another yard of yours starts its daemon at login it is left,
 and down says which yard; a service for herdr's server that yardr did not
 write is never touched. herdr's server itself runs on. Each has a line under

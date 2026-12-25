@@ -327,10 +327,13 @@ it needs neither `go` nor a checkout.
 
 ### From a version with `yardr bdp`
 
-This version has no Bead Protocol server. If you installed its login
-service with `yardr bdp install`, run `yardr bdp uninstall` before you
-upgrade. After the upgrade the service manager goes on starting it, and it
-fails each time. `yardr down --login` and `yardr uninstall` remove it, but
+This version has no Bead Protocol server. Before you upgrade, run `yardr bdp
+stop` if you started one with `yardr bdp start`. After the upgrade no command
+of yardr's stops it: end the process `yardr bdp serve` by its pid.
+
+If you installed its login service with `yardr bdp install`, run `yardr bdp
+uninstall` before you upgrade. After the upgrade the service manager goes on
+starting it, and it fails each time. `yardr down --login` and `yardr uninstall` remove it, but
 stop the yard. To remove it alone, `<home>` standing for the part of the
 file's name that the yard's other login services have too:
 

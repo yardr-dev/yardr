@@ -144,7 +144,8 @@ func (a *app) uninstallCmd() *cobra.Command {
                   view, the telemetry export, the server
   login services  every one yardr wrote for this yard: the daemon's, the web
                   view's and the telemetry export's, as
-                  yardr <kind> uninstall removes each. yardr's service for
+                  yardr <kind> uninstall removes each, and the Bead Protocol
+                  server's that an earlier version left. yardr's service for
                   herdr's server goes only when no other yard of yours starts
                   at login (it is left, and that yard named); one that is
                   not yardr's is never touched. herdr's server runs on.
