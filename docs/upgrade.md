@@ -325,6 +325,20 @@ access granted again, without failing. The release road refuses
 before any of this, as [its section](#from-a-signed-release) says:
 it needs neither `go` nor a checkout.
 
+### From a version with `yardr bdp`
+
+This version has no Bead Protocol server. If you installed its login
+service with `yardr bdp install`, run `yardr bdp uninstall` before you
+upgrade. After the upgrade the service manager goes on starting it, and it
+fails each time. `yardr down --login` and `yardr uninstall` remove it, but
+stop the yard. To remove it alone, `<home>` standing for the part of the
+file's name that the yard's other login services have too:
+
+- Linux: `systemctl --user disable --now yardr-bdp-<home>.service`, then
+  delete that file from `~/.config/systemd/user`.
+- macOS: `launchctl bootout gui/$(id -u)/dev.yardr.bdp.<home>`, then delete
+  `dev.yardr.bdp.<home>.plist` from `~/Library/LaunchAgents`.
+
 ## The gate
 
 The gate polls `upgrade --check` through the installed binary as a

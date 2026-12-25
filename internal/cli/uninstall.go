@@ -355,15 +355,19 @@ func (a *app) uninstallYard(w, warn io.Writer, ctx context.Context, cfg *config.
 func loginStillInstalled(ctx context.Context, cfg *config.Config) []loginUnit {
 	var out []loginUnit
 	yardr := yardrAt(cfg.Home)
+	kinds := []string{goneBDP}
 	for _, k := range longRunnings {
-		manager, name, file, err := unitFile(cfg, k.Name)
+		kinds = append(kinds, k.Name)
+	}
+	for _, kind := range kinds {
+		manager, name, file, err := unitFile(cfg, kind)
 		if err != nil {
 			continue
 		}
 		if _, err := os.Stat(file); err != nil {
 			continue
 		}
-		out = append(out, loginUnit{Part: k.Name, Manager: manager, Name: name, File: file,
+		out = append(out, loginUnit{Part: kind, Manager: manager, Name: name, File: file,
 			Result: loginLeft, Detail: "not removed: the yard was not stopped", Do: yardr + " uninstall --yes"})
 	}
 

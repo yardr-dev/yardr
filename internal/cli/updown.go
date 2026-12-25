@@ -57,7 +57,7 @@ type yardPart struct {
 }
 
 // partNames are the parts in words, as the lines of up and down begin.
-var partNames = map[string]string{partHerdr: "herdr's server", partServer: "server"}
+var partNames = map[string]string{partHerdr: "herdr's server", partServer: "server", goneBDP: "BDP server"}
 
 func (p yardPart) name() string {
 	if n, ok := partNames[p.Part]; ok {
