@@ -928,7 +928,8 @@ the blocker when it cannot finish; the yardmaster orders the two with
 `yardr dep add <blocker> <bead>` and unholds. A check that a reviewer's
 sandbox or account may not make is no such bead: the reviewer names in its
 note what is unchecked and why, and carries on, or holds its bead with that
-note where a "done when" item rests on the check. The roles mail the yard's
+note where a "done when" item rests on the check or it is the depot's test
+command. The roles mail the yard's
 `yardmaster` setting ([configuration.md](configuration.md#settings)), so a
 yardmaster added under another name is still the one addressed. A builder may
 also file one bead in a session for something that could be simpler: it

@@ -151,8 +151,8 @@ body, and a close reason take it too: each reads `-` as stdin.
    orders the two with `yardr dep add`.
    A check your sandbox or account may not make is no new bead: name in your
    one note what is unchecked and why, and carry on. Where a "done when" item
-   rests on it, hold the bead with that note instead. An `eyes` picture never
-   holds it (below).
+   rests on it, or it is the depot's test command, hold the bead with that
+   note instead. An `eyes` picture never holds it (below).
 3. It is a question about the bead itself (an unclear goal, a design
    choice): that is for the stage's outcomes, not for a new bead. Your brief
    says which outcome takes a question. Give the question with the outcome:

@@ -527,7 +527,8 @@ func TestReviewerRolesPutAQuestionWithOptionsAsAnAsk(t *testing.T) {
 
 // A reviewer whose sandbox or account may not make a check files no bead for
 // it: the one note says what is unchecked, and the bead is held only where a
-// "done when" item rests on the check. The rule stands under the finding that
+// "done when" item rests on the check or it is the depot's test command, which
+// the stage wants run before the bead leaves. The rule stands under the finding that
 // blocks, which would otherwise have it file one each time, and leaves the
 // picture of an `eyes` bead to that section, which never holds a bead for it.
 // A reviewer also checks the "done when" against the words of the person who
@@ -540,7 +541,7 @@ func TestReviewerRolesNameWhatIsUncheckedAndWhatShapingChanged(t *testing.T) {
 		body := strings.Join(strings.Fields(files[name]), " ")
 		_, blocks, _ := strings.Cut(body, "2. It blocks you but is no question about the bead")
 		blocks, _, _ = strings.Cut(blocks, "3. It is a question about the bead itself")
-		if want := "A check your sandbox or account may not make is no new bead: name in your one note what is unchecked and why, and carry on. Where a \"done when\" item rests on it, hold the bead with that note instead. An `eyes` picture never holds it (below)."; !strings.Contains(blocks, want) {
+		if want := "A check your sandbox or account may not make is no new bead: name in your one note what is unchecked and why, and carry on. Where a \"done when\" item rests on it, or it is the depot's test command, hold the bead with that note instead. An `eyes` picture never holds it (below)."; !strings.Contains(blocks, want) {
 			t.Errorf("%s, on what blocks the reviewer, lacks %q", name, want)
 		}
 		if want := "where the body opens with a person's quoted words, check the \"done when\" against them, and name in your note what it widened or narrowed"; !strings.Contains(body, want) {
