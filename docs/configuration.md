@@ -299,9 +299,11 @@ A depot is one of two kinds, shown by `yardr depot show` and `depot list`:
 
 `yardr depot add <name> <path>` detects the kind: if `git -C <path> rev-parse
 --git-dir` succeeds the path is a git depot, otherwise a dir depot, and it
-prints which it took. `--kind git|dir` says so instead; `--kind dir`
-registers even a checkout as a plain directory. A dir depot refuses `--base`
-and `--clone`.
+prints which it took. With no git on PATH it cannot ask: a path with a `.git`
+there or above it is refused rather than taken for a plain directory, and one
+with none is a dir depot, which needs no git. `--kind git|dir` says so
+instead; `--kind dir` registers even a checkout as a plain directory. A dir
+depot refuses `--base` and `--clone`.
 
 | `.yardr/` | git depot | dir depot |
 |---|---|---|
@@ -902,25 +904,31 @@ a kind it does not name gets none and may ask.
 
 #### Starting the yard
 
-The daemon starts the yardmaster. There are four ways to a running daemon:
+The daemon starts the yardmaster. There are six ways to a running daemon:
 
 - the form's last question, "Start the yard now?", yes by default;
 - `yardr init --start`, the same without a terminal, on a new yard or one
-  that is set up (init again changes nothing its flags do not name);
+  that is set up (init again changes nothing its flags do not name). The
+  form's "No" and plain `yardr init` start nothing and print this command;
+- `yardr up`, which starts everything the yard needs that is not running,
+  herdr's server and the daemon among it, and does not wait for the
+  yardmaster ([below](#starting-and-stopping-a-yard));
 - `yardr daemon` in a terminal pane of its own, where you watch what it
-  does. The form's "No" and plain `yardr init` leave it at that and print
-  the command;
+  does. It starts no herdr server;
+- `yardr daemon start`, which starts the same daemon in the background, and
+  no herdr server either;
 - `yardr daemon install`, which has the system start it now and at every
-  login ([below](#login-services)). The other three do not come back after
-  a reboot.
+  login ([below](#login-services)). It starts no herdr server either. Of the
+  others, only `yardr up --login` comes back after a reboot
+  ([below](#yardr-up---login)).
 
-Before the daemon, the first two see to herdr's server, which the
+Before the daemon, the first three see to herdr's server, which the
 yardmaster's pane is in, whether or not a daemon runs. One that does not
-answer is started as `yardr up` starts it, logging to
-`<home>/herdr-server.log`. Where it cannot be started, or herdr is too old,
-no daemon is started (every start of an agent would fail and count against
-it), and they say why and what to do. With no herdr at all they go on, and
-the wait says at once that it is missing.
+answer is started, logging to `<home>/herdr-server.log`. Where it cannot be
+started, or herdr is too old, no daemon is started (every start of an agent
+would fail and count against it), and they say why and what to do. With no
+herdr at all the first two go on, and the wait says at once that it is
+missing; `yardr up` starts no daemon then, and says how to install herdr.
 
 The first two then start `yardr daemon` detached, in the home, logging to
 `<home>/daemon.log`, unless a daemon holds `<home>/daemon.lock` already: a
@@ -1028,6 +1036,12 @@ logs), `daemon_started`, `daemon_log`, `running`, `yardmaster` (`agent`,
 the conversation with the yardmaster, once it is up), `problem`, `known`,
 `next`.
 
+A yardmaster the daemon had given up on is tried again before the wait, as
+`yardr crew start` does; one that is disabled is not. Where the daemon, which
+was running already, did not find a program that this run finds, how to go on
+says so in place of waiting for its next try: `yardr down`, then `yardr up`
+(`yardr daemon install` for a login service).
+
 A yardmaster whose session runs and that has not answered its first prompt may
 have a harness that waits at something yardr does not answer: a login, a
 dialog, a question. Where a chat would open (a terminal, no `--json`, no
@@ -1106,7 +1120,10 @@ ask: from a card or a run, up's own PATH is the server's short one.
 
 A part that could not be started has `NOT`, what kept it, and the one thing
 to do. The exit status is 0 when herdr's server, the server and the daemon
-run, 1 when one does not, 2 on a home with no yard.
+run, 1 when one does not, 2 on a home with no yard. A crew member the daemon
+gave up on after five failed starts is left so, since up also runs from login
+services: it is named, with `yardr crew start <name>`, and in `--json` under
+`given_up`.
 
 **`yardr down`** stops, in this order: the daemon, so that nothing is
 dispatched or started under it; every agent this yard started, a crew
@@ -1751,7 +1768,12 @@ daemon install` and `yardr web install` again. For herdr, `yardr down
 --login` and `yardr up --login` write its service again, and so does
 `contrib/server-yard/server-yard`, run again, for the one it saves. The
 server that runs keeps its old values until `herdr server stop`, which ends
-its panes, and the next start.
+its panes, and the next start. A program installed in a directory new to
+`PATH` is found in the panes once the shell's startup file has the directory
+(`~/.zshrc`; for bash `~/.bashrc` on Linux, its profile on macOS), with no
+restart of the server. A pane shell that reads no startup file, as a
+non-login `sh` does, is not helped by this and needs the directory on the
+`PATH` herdr was started with.
 
 A source's commands, a mint command among them, get the nine variables as the
 process that runs them has them (one it has not set is not set for the
@@ -1911,7 +1933,9 @@ it. A build is newer when:
 Any other build installed over the binary (older, the same commit, a
 reinstall) is skipped once per install, logged and recorded as a
 `replace_skipped` event with the `running` and `candidate` revisions and the
-`reason`; stop the server (`yardr server stop`) to run it anyway. Builders
+`reason`; stop the server (`yardr server stop`) to run it anyway. Going
+back to an older build is `yardr down` first, then `yardr up`: `server stop`
+alone leaves the daemon on the newer build beside an older server. Builders
 never `go install` from their worktrees; the yardmaster installs after merge.
 
 A binary from a [release archive](install.md) upgrades the same way, and
@@ -2066,6 +2090,8 @@ An older client never makes a server exec anything, and neither does an
 older build installed over the binary. If the server cannot
 replace itself (the binary is gone, the exec fails, or it is newer than the
 client), a call it does not understand fails with
-``the yardr server (pid N, built <rev>) differs from this yardr (<rev>); run `yardr server stop` ``;
-once it is stopped, the next command starts a server of its own build. A server from before
+``the yardr server (pid N, built <rev>) differs from this yardr (<rev>); run `yardr down`, then `yardr up` ``.
+The two stop the server and the daemon and start both from the installed
+build. Going back to an older build is `yardr down` first for that reason:
+`yardr server stop` leaves the newer daemon running. A server from before
 this mechanism has to be stopped by hand once.

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -443,10 +444,11 @@ func TestApproveAsk(t *testing.T) {
 		t.Fatalf("the bead after the approval = %+v, %v", v, err)
 	}
 
-	// A command runs once for one ask, and an approved ask takes no other
-	// answer.
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", false, nil, 0); err == nil || !strings.Contains(err.Error(), "ask 1 was approved already, by mckean: a command runs once for one ask") {
-		t.Fatalf("a second approval = %v", err)
+	// A command runs once for one ask: the same person approving it again is
+	// answered with what the first approval recorded, and an approved ask takes
+	// no other answer.
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 	for _, ans := range []Answer{{Ask: seq, Later: true}, {Ask: seq, Decline: true, Words: "no"}} {
 		if err := y.AddAnswer(y.ctx, y.bead, ans, "mckean"); err == nil || !strings.Contains(err.Error(), "ask 1 was approved already, and the yard ran its command") {
@@ -719,6 +721,46 @@ func TestApproveAskHoldsWhenSomethingElseChanged(t *testing.T) {
 	p, err := y.GetPeer(y.ctx, "airy")
 	if err != nil || p.MailsAnHour() != 300 || !slices.Equal(p.Send, []string{PeerMail}) || !slices.Equal(p.Expose, []string{"mckean"}) {
 		t.Fatalf("the link after the approval = %+v, %v", p, err)
+	}
+}
+
+// A card outlives the yardr that wrote it. One that names a command this
+// yardr has no row for is refused in words for the person who approves it,
+// nothing runs, and the ask stays open to be declined.
+func TestApproveAskRefusesACommandThisYardrNoLongerHas(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{"flow copy-repo web", "source move linear crm"} {
+		t.Run(command, func(t *testing.T) {
+			y, _ := runYard(t)
+			seq := y.ask(t, runAsk("peer allow airy --mail-limit 300"), "yardmaster")
+			// No yardr files a command it has no row for, so the stored card
+			// is given one, as an earlier yardr left it.
+			if err := y.write(func(w *wtx) error {
+				row, err := w.loadBead(y.bead)
+				if err != nil {
+					return err
+				}
+				key := join(row.UUID, seqKey(seq))
+				var n Note
+				if _, err := get(w.Tx, bNotes, key, &n); err != nil {
+					return err
+				}
+				ask, err := ParseAsk(n)
+				if err != nil {
+					return err
+				}
+				ask.Run.Argv = strings.Fields(command)
+				text, err := json.Marshal(ask)
+				if err != nil {
+					return err
+				}
+				n.Text = string(text)
+				return put(w.Tx, bNotes, key, n)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			y.refusedOpen(t, y.ctx, seq, "ask 1: this yardr has no command `yardr "+command+"` for a card any more, nothing ran; decline the card and ask for the change again")
+		})
 	}
 }
 
@@ -1133,9 +1175,8 @@ func TestDepotTestApprove(t *testing.T) {
 		t.Fatalf("depot_updated events = %+v, %v", evs, err)
 	}
 	y.approved(t, evs[1], seq)
-	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("approving again = %v", err)
+	if again := y.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving again answers %+v, the first approval %+v", again, done)
 	}
 
 	// A routine depot base card can be approved without a weight, and changes
@@ -1158,9 +1199,8 @@ func TestDepotTestApprove(t *testing.T) {
 		t.Fatalf("base depot_updated events = %+v, %v", baseEvents, err)
 	}
 	y2.approved(t, baseEvents[2], seq)
-	if _, err := y2.ApproveAsk(y2.ctx, y2.bead, seq, "mckean", false, nil, 0); err == nil ||
-		!strings.Contains(err.Error(), "was approved already") {
-		t.Fatalf("approving base again = %v", err)
+	if again := y2.approvedAgain(t, seq, "mckean"); !reflect.DeepEqual(again, done) {
+		t.Fatalf("approving base again answers %+v, the first approval %+v", again, done)
 	}
 }
 

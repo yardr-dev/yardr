@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -81,9 +82,16 @@ func TestDepotInitPack(t *testing.T) {
 	}
 	before := snapshot(t, repo)
 	args := append([]string{"init", "web", "--line", "starter", "--yes"}, starterFlags...)
-	out, err := run(t, a.depotCmd(), args...)
+	var warned bytes.Buffer
+	initWeb := a.depotCmd()
+	initWeb.SetErr(&warned)
+	out, err := run(t, initWeb, args...)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	// Its base, main, is a local branch: there is nothing to warn of.
+	if strings.Contains(warned.String(), "not a local branch") {
+		t.Errorf("a local base is warned of:\n%s", warned.String())
 	}
 	const guess = "go vet ./... && go test ./..."
 	for _, want := range []string{"line starter (", "  create           web-builders\n", "\napplied line starter to depot web: 39 created, 0 changed, 0 unchanged\n",
@@ -165,6 +173,56 @@ func TestDepotInitPack(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Result.Unchanged != 39 ||
 		got.Test != (testResult{Depot: "web", Kind: store.DepotGit, Path: repo, Base: "main", Test: "make test"}) {
 		t.Fatalf("json: %v, %+v\n%s", err, got, out)
+	}
+
+	// A clone's depot is on origin/main, which the line's merge-local cannot
+	// land on: line check, line apply and depot init each say so once, among the
+	// plan's warnings and so before anything is written, with the local branch
+	// that can be the base, and the import is made all the same.
+	a.json = false
+	clone := filepath.Join(t.TempDir(), "web2")
+	gitIn(t, repo, "clone", "-q", repo, clone)
+	if out, err = run(t, a.depotCmd(), "add", "web2", clone); err != nil || !strings.Contains(out, "(git, base origin/main)") {
+		t.Fatalf("add a clone: %v\n%s", err, out)
+	}
+	const says = "\nwarnings\n  the base of web2, origin/main, is not a local branch: the line's assembly lands on local branches only " +
+		"and would hold every approved bead (docs/line.md, section 4); to land on the local branch main instead: yardr depot base web2 main\n"
+	// The warning stands before what an import reports of itself, once, and
+	// nowhere else.
+	warnsOnce := func(what, out, errs string) {
+		t.Helper()
+		applied := strings.Index(out, "\napplied line ")
+		if strings.Count(out+errs, "is not a local branch") != 1 || !strings.Contains(out, says) || applied >= 0 && applied < strings.Index(out, says) {
+			t.Errorf("%s: want the warning once, in the plan:\n%s\nstderr:\n%s", what, out, errs)
+		}
+	}
+	withStderr := func(args ...string) (stdout, stderr string) {
+		t.Helper()
+		var errs bytes.Buffer
+		c := a.packCmd()
+		if args[0] == "init" {
+			c = a.depotCmd()
+		}
+		c.SetErr(&errs)
+		out, err := run(t, c, args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s%s", args, err, out, errs.String())
+		}
+		return out, errs.String()
+	}
+	out, errs := withStderr("check", "starter", "--depot", "web2")
+	warnsOnce("line check", out, errs)
+	out, errs = withStderr(append([]string{"apply", "starter", "--depot", "web2", "--yes"}, starterFlags...)...)
+	warnsOnce("line apply", out, errs)
+	out, errs = withStderr("init", "web2", "--yes", "--line", "starter")
+	warnsOnce("depot init", out, errs)
+	// A line with no merge-local of its own has nothing to say of the base.
+	line := t.TempDir()
+	writeFile(t, filepath.Join(line, "line.yaml"), "name: byhand\nkind: git\n"+
+		"flows:\n  default:\n    stages:\n      backlog: { group: backlog, manual: [done] }\n      done: { end: true }\n"+
+		"groups:\n  backlog: { people: true }\n")
+	if out, errs = withStderr("init", "web2", "--yes", "--line", line, "--members", "backlog="); strings.Contains(out+errs, "not a local branch") || !strings.Contains(out, "applied line byhand to depot web2") {
+		t.Errorf("a line with no merge-local: stderr %q\n%s", errs, out)
 	}
 }
 

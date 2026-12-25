@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,10 +66,13 @@ func TestBackupWhileServing(t *testing.T) {
 // A backup is written in a directory of backups and nowhere else: its
 // rename replaces what is at the path, which elsewhere may be a file of
 // the operator's (a shell's rc file). A directory below backup_dir is not
-// one, since a link there may lead anywhere.
+// one, since a link there may lead anywhere, and a .. after a link in the
+// path is not followed through it. The home's own is made where it is
+// missing, and a backup_dir that is missing is not.
 func TestBackupRefusesAPathOutsideTheBackups(t *testing.T) {
 	t.Parallel()
-	s := storetest.New(t)
+	home := t.TempDir()
+	s := storetest.NewIn(t, home)
 	ctx := context.Background()
 	backups, elsewhere := t.TempDir(), t.TempDir()
 	if err := s.SetSetting(ctx, store.BackupDirSetting, backups, "me"); err != nil {
@@ -91,6 +95,44 @@ func TestBackupRefusesAPathOutsideTheBackups(t *testing.T) {
 	}
 	if _, err := s.Backup(ctx, filepath.Join(backups, "yard.db")); err != nil {
 		t.Errorf("backup into backup_dir: %v", err)
+	}
+
+	sub := filepath.Join(elsewhere, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sub, filepath.Join(backups, "link")); err != nil {
+		t.Fatal(err)
+	}
+	// Joined by hand: filepath.Join would take the link and its .. out of the
+	// path before Backup saw them.
+	kept := filepath.Join(backups, "escaped.db")
+	if res, err := s.Backup(ctx, backups+"/link/../escaped.db"); err != nil || res.Path != kept {
+		t.Errorf("backup to a path with .. after a link = %+v, %v: want it at %s", res, err, kept)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("the backup in backup_dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(elsewhere, "escaped.db")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("beside the link's target = %v, want nothing written there", err)
+	}
+
+	own := filepath.Join(home, "backups")
+	if _, err := s.Backup(ctx, filepath.Join(own, "yard.db")); err != nil {
+		t.Errorf("backup into the home's missing backups: %v", err)
+	}
+	if st, err := os.Stat(own); err != nil || !st.IsDir() || st.Mode().Perm() != 0o700 {
+		t.Errorf("the home's backups = %v, %v: want a directory of mode 0700", st, err)
+	}
+	gone := filepath.Join(t.TempDir(), "gone")
+	if err := s.SetSetting(ctx, store.BackupDirSetting, gone, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Backup(ctx, filepath.Join(gone, "yard.db")); err == nil || !strings.Contains(err.Error(), "no such file or directory") {
+		t.Errorf("backup into a missing backup_dir = %v, want it refused", err)
+	}
+	if _, err := os.Stat(gone); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the missing backup_dir = %v, want it left unmade", err)
 	}
 }
 
@@ -132,6 +174,9 @@ func TestBackupPlanOf(t *testing.T) {
 	}
 	if p := store.BackupPlanOf(map[string]string{"backup_every": "1d"}, "/y"); p.Every != 24*time.Hour {
 		t.Fatalf("1d: %+v", p)
+	}
+	if p := store.BackupPlanOf(map[string]string{"backup_dir": "/mnt/link/../b"}, "/y"); p.Dir != "/mnt/b" {
+		t.Fatalf("a .. in backup_dir: %+v", p)
 	}
 	s := storetest.New(t)
 	ctx := context.Background()

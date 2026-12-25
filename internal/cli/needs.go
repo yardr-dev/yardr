@@ -43,9 +43,9 @@ var requirements = []struct {
 	{"herdr", "it starts every agent in a pane of its own, the yardmaster first: without it nothing runs",
 		herdrInstall + " (more: https://herdr.dev)", herdrInstall, herdrFetch},
 	// git has no fetch: on a Mac it is always `xcode-select --install`,
-	// which is Apple's own dialog.
+	// which is Apple's own dialog, and on Linux the distribution's package.
 	{"git", "a depot is a git repository: beads are worked on branches, in worktrees",
-		"https://git-scm.com/downloads (on macOS: xcode-select --install)", "", nil},
+		"https://git-scm.com/downloads (on macOS: xcode-select --install; on Linux: sudo apt install git, or your distribution's package manager)", "", nil},
 }
 
 // herdrInstall is the one line that runs herdr's own installer
@@ -308,6 +308,23 @@ func (n need) getLines() string {
 		return fmt.Sprintf("  Get it with this command%s:\n\n    %s\n", rest, n.Command)
 	}
 	return "  Get it: " + n.Get + "\n"
+}
+
+// noHarnessLines is what the onboarding says before its list of harnesses on a
+// machine with none: where to get the three a person most likely has in mind,
+// and that yardr doctor has the rest. It is "" where one is installed. def is
+// where the list starts (harnessOptions): an installed harness, else a kind
+// that is not on PATH.
+func noHarnessLines(def string) string {
+	if onPath(def) {
+		return ""
+	}
+	out := "No harness is on PATH yet, and the yardmaster runs on one. Where to get one:\n\n"
+	for _, kind := range []string{"claude", "codex", "opencode"} {
+		n := missingHarness(kind, forNewYard)
+		out += n.Label + ":\n" + n.getLines()
+	}
+	return out + "\nyardr doctor lists the rest.\n\n"
 }
 
 // onPath reports whether a program named as kind's harness is on PATH. That

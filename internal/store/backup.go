@@ -36,11 +36,14 @@ func (s *Store) Backup(ctx context.Context, path string) (*BackupResult, error) 
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("backup path %q is not absolute", path)
 	}
+	// The system follows a link before the .. after it, where Clean drops the
+	// two together: cleaned once, the file checked is the file written.
+	path = filepath.Clean(path)
 	dirs, err := s.backupDirs()
 	if err != nil {
 		return nil, err
 	}
-	if !inDirs(filepath.Dir(filepath.Clean(path)), dirs) {
+	if !inDirs(filepath.Dir(path), dirs) {
 		return nil, fmt.Errorf("backup path %s is not in a directory of backups (%s); set %s to keep them elsewhere",
 			path, strings.Join(dirs, " or "), BackupDirSetting)
 	}
@@ -48,6 +51,14 @@ func (s *Store) Backup(ctx context.Context, path string) (*BackupResult, error) 
 		return nil, err
 	} else if same {
 		return nil, fmt.Errorf("backup path %s is the store itself", path)
+	}
+	// The home's own directory of backups is made where the yard has yet to
+	// make a copy into it. One that backup_dir names elsewhere is not: that
+	// it is missing may mean a disk is not mounted.
+	if dir := filepath.Dir(path); dir == filepath.Join(s.home, "backups") {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -154,7 +165,9 @@ type BackupPlan struct {
 }
 
 // BackupPlanOf reads the plan from settings, for the yard whose home is
-// home: unset, the directory is <home>/backups.
+// home: unset, the directory is <home>/backups. A set one is cleaned, as a
+// copy's path is when joined to it, so that a ".." after a link cannot have
+// the copies written in one directory and listed in another.
 func BackupPlanOf(settings map[string]string, home string) BackupPlan {
 	p := BackupPlan{Keep: DefaultBackupKeep, Dir: settings[BackupDirSetting]}
 	// "0" is no span, and reads as the setting unset does: never.
@@ -164,7 +177,9 @@ func BackupPlanOf(settings map[string]string, home string) BackupPlan {
 	if n, err := strconv.Atoi(settings[BackupKeepSetting]); err == nil && n > 0 {
 		p.Keep = n
 	}
-	if p.Dir == "" && home != "" {
+	if p.Dir != "" {
+		p.Dir = filepath.Clean(p.Dir)
+	} else if home != "" {
 		p.Dir = filepath.Join(home, "backups")
 	}
 	return p

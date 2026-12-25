@@ -182,9 +182,10 @@ toolchain `go.mod` names ([how to install it](https://go.dev/doc/install)):
 
 It runs `go build` in the checkout the script sits in, and installs the result
 as a release's `yardr` is installed: a temporary file in `~/.local/bin`, run
-with `--version`, renamed into place. Nothing is downloaded. `yardr --version`,
-or `yardr version`, prints its revision (`abcdef123456`, with `-modified` for a
-build from a tree with uncommitted changes).
+with `--version`, renamed into place. No yardr is downloaded; `go` fetches the
+modules it lacks. `yardr --version`, or `yardr version`, prints its revision
+(`abcdef123456`, with `-modified` for a build from a tree with uncommitted
+changes).
 
 Where the binary sits is no condition of upgrading it from source later:
 [`yardr upgrade`](#upgrading) writes to the binary it runs from, wherever that
@@ -240,7 +241,9 @@ script: only the pinned file, once it checks out. A herdr already at
 `~/.local/bin/herdr` is used as it is and never replaced (`herdr update` keeps
 it current); the onboarding then only puts the directory on PATH for the run.
 Without a terminal, nothing is offered and the command is printed, as
-`install.sh` prints it. A harness (claude, codex) is not offered this way.
+`install.sh` prints it. A harness (claude, codex) is not offered this way: with
+none on PATH, the onboarding says where to get claude, codex and opencode
+before it asks which one the yard runs on.
 
 Then run `yardr` for the onboarding ([the README](../README.md#quick-start)).
 It ends in [`yardr chat`](chat.md#from-the-onboarding), talking to the
@@ -249,6 +252,16 @@ yardmaster in the terminal you ran it in.
 From then on `yardr up` starts everything the yard needs that is not
 running, herdr's server included, and `yardr down` stops the yard and its
 agents: [Starting and stopping a yard](configuration.md#starting-and-stopping-a-yard).
+A crew member the daemon gave up on after five failed starts stays so until
+someone starts it: `yardr init --start` tries the yardmaster again, and `yardr
+up`, which also runs from login services, names it with the command,
+`yardr crew start <name>`.
+
+A daemon keeps the PATH it was started with. Where a start failed because the
+daemon did not find herdr, or another program it runs itself, that your terminal
+finds, `yardr init --start` says so, and what to do: `yardr down`, then `yardr
+up`, or `yardr daemon install` in that terminal where the daemon is a login
+service.
 
 ## herdr's server
 

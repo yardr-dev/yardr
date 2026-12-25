@@ -123,7 +123,7 @@ func TestInitHarnessClaude(t *testing.T) {
 		t.Fatalf("settings = %v", got)
 	}
 	// The yardmaster takes it from here; the commands are in init --help.
-	for _, s := range []string{"harness    claude", "naming Jo", "roles      " + filepath.Dir(prompt) + " (the yard's own)", "frozen as written", hereAt(home, "yardr daemon"), "\n  " + hereAt(home, "yardr chat") + "\n  " + hereAt(home, "yardr setup") + "\n",
+	for _, s := range []string{"harness    claude", "naming Jo", "roles      " + filepath.Dir(prompt) + " (the yard's own)", "frozen as written", "Start the yard, wait for yardmaster and see where it is:\n\n  " + hereAt(home, "yardr init --start") + "\n", "\n  " + hereAt(home, "yardr chat") + "\n  " + hereAt(home, "yardr setup") + "\n",
 		"Day to day: use footplate, the desktop app (" + hereAt(home, "yardr docs setup") + " links it)", hereAt(home, "yardr web start"), hereAt(home, "yardr web open"), "or talk in " + hereAt(home, "yardr chat")} {
 		if !strings.Contains(out, s) {
 			t.Errorf("summary lacks %q:\n%s", s, out)
@@ -732,7 +732,7 @@ func TestInitSummaryNamesTheHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	yardr := "yardr --home " + home
-	for _, s := range []string{"\n  " + yardr + " daemon\n", yardr + " crew set yardmaster 'args=[...]'",
+	for _, s := range []string{"\n  " + yardr + " init --start\n", yardr + " crew set yardmaster 'args=[...]'",
 		"every yardr command for it needs\n--home " + home + ", or YARDR_HOME exported"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("summary lacks %q:\n%s", s, out)
@@ -746,7 +746,7 @@ func TestInitSummaryNamesTheHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, "YARDR_HOME") || strings.Contains(out, "--home") || !strings.Contains(out, "\n  yardr daemon\n") ||
+	if strings.Contains(out, "YARDR_HOME") || strings.Contains(out, "--home") || !strings.Contains(out, "\n  yardr init --start\n") ||
 		!strings.Contains(out, " yardr crew set yardmaster 'args=[...]'") {
 		t.Errorf("default home summary:\n%s", out)
 	}
@@ -1230,6 +1230,7 @@ func TestInitNamesTelemetrySwitch(t *testing.T) {
 }
 
 // The harness list marks what is installed and defaults to the first of it.
+// With none, the lines before it say where to get one.
 func TestHarnessOptions(t *testing.T) {
 	stubLookPath(t, "kimi", "cursor-agent")
 	opts, def := harnessOptions()
@@ -1244,10 +1245,16 @@ func TestHarnessOptions(t *testing.T) {
 		!strings.HasSuffix(labels["claude"], "not on PATH") {
 		t.Fatalf("labels = %v", labels)
 	}
+	if got := noHarnessLines(def); got != "" {
+		t.Errorf("with a harness installed: %q", got)
+	}
 	stubLookPath(t)
-	if _, def := harnessOptions(); def != "claude" {
+	_, def = harnessOptions()
+	if def != "claude" {
 		t.Fatalf("nothing installed: default %s", def)
 	}
+	wantText(t, noHarnessLines(def), "Claude Code:\n", "npm install -g @anthropic-ai/claude-code (https://claude.com/claude-code)\n",
+		"Codex:\n", "npm install -g @openai/codex\n", "opencode:\n", "https://opencode.ai\n", "yardr doctor lists the rest.\n")
 	fakeTools(t, map[string]string{"claude": toolAnswers})
 	if _, def := harnessOptions(); def == "claude" {
 		t.Errorf("a claude that is another program is the default: %s", def)

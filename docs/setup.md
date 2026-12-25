@@ -51,7 +51,9 @@ in conversation with you, or you on the command line. Run it again at any time.
 With no depot the list reads done: a yard whose first work needs no depot is
 set up with none, and `yardr doctor` and `yardr setup` print that. The depot
 steps start when the work first needs one, a bead of work with no depot to do
-it in, and read as before once a depot exists.
+it in, and read as before once a depot exists. The forms you ask for start at a
+depot there all the same: the onboarding offers "Keep going here", and `yardr
+setup` opens the depot page. Leaving that page ends them.
 
 The yardmaster's first run reads the same list through `yardr doctor`. There
 is no second list to keep in step with it.
@@ -225,9 +227,16 @@ flag is left out. A route to agents takes the operator's beads alone unless
 it names an originator ([groups.md](groups.md#which-beads-a-route-takes)).
 
 The line's assembly lands on local branches only. When the depot's base is
-not one (a remote's branch such as `origin/main`), the page says so before
-the import runs: every approved bead would be held
-([line.md](line.md#4-approved-the-assembly-lands-it-on-main)).
+not one (a remote's branch such as `origin/main`, which a clone's depot has
+unless it is given another), every approved bead would be held
+([line.md](line.md#4-approved-the-assembly-lands-it-on-main)). The import's
+plan says so under `warnings`, before anything is written: `yardr depot init`,
+`yardr line check` and `yardr line apply` print it, with or without `--yes`,
+and the card that runs a `line apply` carries the same sentence. Where the
+checkout has a local branch of the same name, it names the command that makes
+that the base, `yardr depot base <depot> <branch>`. It refuses nothing: a
+yard where people land approved beads by pull request wants the remote's
+branch.
 
 ### The test command
 
@@ -478,7 +487,7 @@ yardr depot init webapp --yes --bind builders=claude:opus --bind reviewers=codex
   --members backlog= --members decisions=jo
 yardr depot show webapp                 # test: what the builders, the reviewers and the assembly run
 
-yardr daemon &                          # routes and supervises; starts the yardmaster (or: yardr init --start)
+yardr up                                # starts everything the yard needs; the daemon routes, supervises and starts the yardmaster (or: yardr init --start)
 yardr watch                             # live event stream
 yardr session list --running            # what agents and scripts work on now; without the flag, also what a person holds and what another yard works
 yardr bead list -a                      # closed beads too: the newest 200 (-n <N> for more, --all for every one); session list -a likewise

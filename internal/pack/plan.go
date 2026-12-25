@@ -147,6 +147,9 @@ type Plan struct {
 	// none.
 	Max  map[string]int    `json:"max,omitempty"`
 	Pace map[string]string `json:"pace,omitempty"`
+	// NumbersChange is the line of Notes that says how applying the pack
+	// would change those numbers; empty where it would not.
+	NumbersChange string `json:"numbers_change,omitempty"`
 	// Fill is what the import puts where a role or stage file of the pack
 	// has a placeholder: operator -> the yard's operator, and each of the
 	// pack's crew -> the yard's crew member that takes it.
@@ -208,6 +211,9 @@ type Plan struct {
 	// Refused is why this plan must not be applied as it is; empty when it
 	// may be.
 	Refused []string `json:"refused"`
+	// Warnings say, a sentence each, what the import would go through with and
+	// the yard then fail at. check, apply and the card of an apply show them.
+	Warnings []string `json:"warnings,omitempty"`
 	// LineNeeds are the checked needs of a line (pack.yaml's needs).
 	LineNeeds     []LineNeedStatus `json:"line_needs,omitempty"`
 	needs         []LineNeed
@@ -722,6 +728,7 @@ func Build(ctx context.Context, st store.API, p *Pack, o Options) (*Plan, error)
 		b.calls,
 		b.dropped,
 		b.lineNeeds,
+		b.warnings,
 	} {
 		if err := step(); err != nil {
 			return nil, err

@@ -166,7 +166,9 @@ func (a *app) depotInitPack(w, warn io.Writer, ctx context.Context, depot store.
 		}
 	}
 	f.opts.Depot = depot.Name
-	imp, err := a.planImport(w, warn, ctx, "depot init", arg, f, also, func(p *pack.Pack) error { return packFits(p, depot) })
+	imp, err := a.planImport(w, warn, ctx, "depot init", arg, f, also, func(p *pack.Pack) error {
+		return packFits(p, depot)
+	})
 	if imp == nil || err != nil {
 		return err
 	}

@@ -140,8 +140,8 @@ func TestOnboardingStartsTheYard(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", s, out)
 		}
 	}
-	if strings.Contains(out, "Start the daemon in a terminal pane") {
-		t.Errorf("still told to start the daemon:\n%s", out)
+	if strings.Contains(out, "Start the yard, wait for") {
+		t.Errorf("still told to start the yard:\n%s", out)
 	}
 	if len(*focused) != 0 || !slices.Equal(*chats, []string{"yardmaster, expecting yardmaster"}) {
 		t.Fatalf("focused %v, chats %v\n%s", *focused, *chats, out)
@@ -158,9 +158,10 @@ func TestOnboardingNoStart(t *testing.T) {
 	home := newHomeDir(t)
 	setInteractive(t, true)
 	stubLookPath(t, "claude", "git", "herdr")
-	asked := 0
+	asked, startPage := 0, ""
 	stubAsk(t, func(fields ...huh.Field) error {
 		if asked++; asked == 5 {
+			startPage = fields[0].View()
 			answerNo(fields...)
 		}
 		return nil
@@ -177,11 +178,14 @@ func TestOnboardingNoStart(t *testing.T) {
 	if asked != 6 || *started != 0 {
 		t.Fatalf("%d pages, %d daemons started\n%s", asked, *started, out)
 	}
+	if !strings.Contains(startPage, "No leaves that to you: yardr init --start.") {
+		t.Errorf("the page that asks:\n%s", startPage)
+	}
 	if r, _ := st.GetCrew(context.Background(), "yardmaster"); r == nil || r.Live() {
 		t.Fatalf("yardmaster = %+v", r)
 	}
-	if !strings.Contains(out, "Start the daemon in a terminal pane of its own") || !strings.Contains(out, hereAt(home, "yardr init --start")) ||
-		strings.Contains(out, "is running, in herdr") {
+	if !strings.Contains(out, "Start the yard, wait for yardmaster") || !strings.Contains(out, hereAt(home, "yardr init --start")) ||
+		strings.Contains(out, "yardr daemon") || strings.Contains(out, hereAt(home, "yardr daemon")) || strings.Contains(out, "is running, in herdr") {
 		t.Fatalf("output:\n%s", out)
 	}
 }
@@ -214,9 +218,22 @@ func TestOnboardingPreflight(t *testing.T) {
 	if err != nil || asked != 12 || *started != 1 {
 		t.Fatalf("no git: %d pages, %d started, %v\n%s", asked, *started, err, text)
 	}
-	if !strings.Contains(text, "git is not on PATH: a depot is a git repository") || strings.Contains(text, "herdr is not on PATH") {
+	if !strings.Contains(text, "git is not on PATH: a depot is a git repository") || strings.Contains(text, "herdr is not on PATH") ||
+		strings.Contains(text, "No harness is on PATH") {
 		t.Fatalf("output:\n%s", text)
 	}
+
+	// With no harness the form says where to get one before it lists them, not
+	// only once a start has failed.
+	stubLookPath(t, "git", "herdr")
+	stubAsk(t, func(...huh.Field) error { return huh.ErrUserAborted })
+	none := storetest.New(t)
+	testYard(t, none, newHomeDir(t))
+	text, err = run(t, appOn(none).rootCmd())
+	if err == nil || !strings.Contains(err.Error(), "nothing was created") {
+		t.Fatalf("cancelled at the first page: %v\n%s", err, text)
+	}
+	wantText(t, text, "No harness is on PATH yet, and the yardmaster runs on one.", "npm install -g @anthropic-ai/claude-code")
 }
 
 // yardr init starts nothing by default; --start starts the daemon, waits
@@ -232,7 +249,7 @@ func TestInitStart(t *testing.T) {
 	a.actor = "me"
 
 	out, err := run(t, a.rootCmd(), "init", "--harness", "claude")
-	if err != nil || *started != 0 || !strings.Contains(out, hereAt(home, "yardr daemon")) {
+	if err != nil || *started != 0 || !strings.Contains(out, hereAt(home, "yardr init --start")) {
 		t.Fatalf("plain init: %d started, %v\n%s", *started, err, out)
 	}
 	errs := captureStderr(t)
@@ -273,6 +290,42 @@ func TestInitStart(t *testing.T) {
 	}
 	if *herdrStarts != 1 || res.Start.HerdrLog != filepath.Join(home, "herdr-server.log") {
 		t.Fatalf("herdr's server started %d times: %+v", *herdrStarts, res.Start)
+	}
+
+	// A yardmaster the daemon gave up on is tried again by the init --start a
+	// person runs, and a stopped one is not. The stand-in starts what a
+	// daemon's pass would: an enabled member that is stopped, which one given
+	// up on is not.
+	ctx := context.Background()
+	starts := 0
+	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {
+		r, err := st.GetCrew(ctx, "yardmaster")
+		if err != nil || !r.Enabled || r.State != "stopped" {
+			return nil, err
+		}
+		starts++
+		return nil, st.CrewStartedFor(ctx, "yardmaster", "", yardmasterHandle())
+	}
+	giveUp := func() {
+		t.Helper()
+		for range store.MaxStartFails {
+			if err := st.CrewStartFailedFor(ctx, "yardmaster", "", "herdr agent start: boom", time.Minute); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	giveUp()
+	out, err = run(t, a.rootCmd(), "init", "--start")
+	if err != nil || starts != 1 || !strings.Contains(out, "yardmaster is running, in herdr") {
+		t.Fatalf("after the daemon gave up: %d starts, %v\n%s", starts, err, out)
+	}
+	giveUp()
+	if err := st.SetCrewEnabled(ctx, "yardmaster", false, "", a.who()); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t, a.rootCmd(), "init", "--start")
+	if r, _ := st.GetCrew(ctx, "yardmaster"); err == nil || starts != 1 || r.Enabled || r.State != "failed" {
+		t.Fatalf("a stopped yardmaster: %d starts, %+v, %v\n%s", starts, r, err, out)
 	}
 }
 
@@ -491,7 +544,8 @@ func TestWaitEndsOnFirstOutput(t *testing.T) {
 
 // What cannot come by waiting ends the wait at once: a start that failed with
 // herdr or the harness not on PATH, and a yardmaster yardr gave up on. Each
-// says what is known, the last failure's reason among it.
+// says what is known, the last failure's reason among it. A daemon that did not
+// find a program this run finds is named as running with an older PATH.
 func TestWaitEndsOnAFailedStart(t *testing.T) {
 	ctx := context.Background()
 	home := newHomeDir(t)
@@ -542,6 +596,137 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 		}
 	}
 
+	// The daemon keeps the PATH it was started with. Where this run finds the
+	// program the last start did not, that is the cause, said in place of "keeps
+	// trying"; one still absent leaves the words as they are.
+	older := "the daemon runs with an older PATH, without herdr: " + hereAt(home, "yardr down") + ", then " + hereAt(home, "yardr up")
+	if unlock, err = lockDaemon(cfg.DaemonLock(), 0); err != nil {
+		t.Fatal(err)
+	}
+	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {
+		t.Error("a daemon was started beside the one that runs")
+		return nil, nil
+	}
+	for _, c := range []struct {
+		found     []string
+		next, not string
+	}{
+		{[]string{"claude", "herdr", "git"}, older, "keeps trying"},
+		{[]string{"claude", "git"}, "install herdr where PATH finds it", "older PATH"},
+	} {
+		stubLookPath(t, c.found...)
+		res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
+		if next := strings.Join(res.Next, "\n"); res.Running || !strings.Contains(next, c.next) || strings.Contains(next, c.not) || strings.Contains(next, "doctor --try") {
+			t.Errorf("herdr not found by the daemon, here %v: %q", c.found, next)
+		}
+	}
+	// A login service's PATH is the one in its file, which down and up keep.
+	stubLookPath(t, "claude", "herdr", "git")
+	t.Run("login service", func(t *testing.T) {
+		stubServices(t, "darwin")
+		_, _, unit, err := unitFile(cfg, svcDaemon)
+		if err == nil {
+			err = os.MkdirAll(filepath.Dir(unit), 0o755)
+		}
+		if err == nil {
+			err = os.WriteFile(unit, nil, 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
+		if next := strings.Join(res.Next, "\n"); !strings.Contains(next, "installed with: "+hereAt(home, "yardr daemon install")) || strings.Contains(next, "yardr down") {
+			t.Errorf("a daemon that is a login service: %q", next)
+		}
+	})
+	unlock()
+	// A daemon this run starts has this PATH: there is no older one to name.
+	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {
+		unlock, err = lockDaemon(cfg.DaemonLock(), 0)
+		return nil, err
+	}
+	res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
+	unlock()
+	if next := strings.Join(res.Next, "\n"); !res.DaemonStarted || !strings.Contains(next, "the daemon keeps trying") || strings.Contains(next, "older PATH") {
+		t.Errorf("a daemon just started: %+v", res)
+	}
+
+	// The shell in the agent's pane does not find the program this run finds:
+	// the PATH is the pane's, so the way on is that shell's, and the program
+	// works here, so no call is made to it. Another program's miss, or a
+	// program not here either, leaves the words as they are.
+	t.Run("not found in the pane", func(t *testing.T) {
+		stubLookPath(t, "claude", "git", "herdr")
+		tried := 0
+		stub(t, &tryHarnessCall, func(context.Context, string, string, []string) tryCheck {
+			tried++
+			return tryCheck{State: tryNotTried}
+		})
+		failed := func(pane string) string {
+			return "timeout: timed out waiting for agent startup (harness claude; pane: " + pane + ")"
+		}
+		const typed = "sh-3.2$ claude --permission-mode auto; "
+		const way = "the shell in the agent's pane does not find claude, which is here at /bin/claude: " +
+			"add /bin to PATH in that shell's startup file " +
+			"(~/.zshrc; for bash ~/.bashrc on Linux, its profile on macOS), and the next start finds it"
+		unlock, err := lockDaemon(cfg.DaemonLock(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			reason string
+			way    bool
+		}{
+			{failed(typed + "sh: claude: command not found; sh-3.2$"), true}, // bash, and sh where it is bash
+			{failed(typed + "zsh: command not found: claude"), true},         // zsh
+			{failed(typed + "sh: 1: claude: not found; $"), true},            // dash
+			{failed("claude: command not found"), true},                      // bash through Ubuntu's command-not-found
+			{failed(typed + "sh: claude-x: command not found"), false},
+			{failed(typed + "zsh: command not found: claude-x"), false},
+			{failed(typed + "sh: my-claude: command not found"), false},
+			{"exec: claude: command not found (harness claude; pane: Welcome)", false}, // not the pane's words
+		} {
+			if err := st.CrewStartFailedFor(ctx, "yardmaster", "", c.reason, time.Minute); err != nil {
+				t.Fatal(err)
+			}
+			tried = 0
+			res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
+			next := strings.Join(res.Next, "\n")
+			if strings.Contains(next, way) != c.way || strings.Contains(next, "keeps trying") == c.way || (tried == 0) != c.way {
+				t.Errorf("%q: %d calls, %q", c.reason, tried, next)
+			}
+		}
+
+		bash := failed(typed + "sh: claude: command not found")
+		stubLookPath(t, "git", "herdr")
+		if err := st.CrewStartFailedFor(ctx, "yardmaster", "", bash, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+		res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
+		if next := strings.Join(res.Next, "\n"); strings.Contains(next, way) || !strings.Contains(next, "install claude where PATH finds it") {
+			t.Errorf("a program not here either: %q", next)
+		}
+		unlock()
+
+		// A daemon this run starts has a PATH of its own, not the pane's, and
+		// a yardmaster it gave up on is told the same way on.
+		stubLookPath(t, "claude", "git", "herdr")
+		stub(t, &spawnDaemon, func([]string, *config.Config) (<-chan error, error) {
+			for range store.MaxStartFails {
+				if err := st.CrewStartFailedFor(ctx, "yardmaster", "", bash, time.Minute); err != nil {
+					return nil, err
+				}
+			}
+			return nil, nil
+		})
+		tried = 0
+		res = a.startYard(ctx, cfg, st, "yardmaster", time.Minute, io.Discard)
+		if next := strings.Join(res.Next, "\n"); !res.DaemonStarted || !strings.Contains(res.Problem, "the daemon gave up after") ||
+			!strings.Contains(next, way) || strings.Contains(next, "crew start") || tried != 0 {
+			t.Errorf("given up on: %d calls, %+v", tried, res)
+		}
+	})
+
 	// Everything on PATH, and the daemon gave up.
 	stubLookPath(t, "claude", "git", "herdr")
 	spawnDaemon = func([]string, *config.Config) (<-chan error, error) {
@@ -575,7 +760,8 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	spawnDaemon = func([]string, *config.Config) (<-chan error, error) { return nil, nil }
-	res = a.startYard(ctx, cfg, st, "yardmaster", time.Minute, io.Discard)
+	// The yardmaster given up on is tried again, so the wait runs its time.
+	res = a.startYard(ctx, cfg, st, "yardmaster", 30*time.Millisecond, io.Discard)
 	if next := strings.Join(res.Next, "\n"); res.Running || strings.Contains(next, "doctor --try") {
 		t.Errorf("herdr's outage is no reason to try the harness: %+v", res)
 	}
