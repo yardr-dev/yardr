@@ -306,7 +306,7 @@ func (d *Dispatcher) judgeSession(ctx context.Context, s store.Session, r Runner
 	out.clone = clone
 	prev := clone.mem(s.ID).status
 	if p, ok := s.Handle[store.PendingPrompt].(string); ok {
-		pass := clone.pendingPrompt(ctx, r, s.ID, s.Handle, p, status, cfg, true, false, true)
+		pass := clone.pendingPrompt(clone.holdCheck(ctx, beadSession{&s}), r, s.ID, s.Handle, p, status, cfg, true, false, true)
 		out.pass, out.hasPass, out.trusted = pass, true, pass.trusted
 	}
 	if !out.trusted && prev != "blocked" && clone.yardStatus(ctx, r, s.ID, s.Handle, prev, status) == "blocked" {

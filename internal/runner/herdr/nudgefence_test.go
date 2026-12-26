@@ -60,6 +60,18 @@ func TestNudgeBindsLivePaneAndHonorsSendFence(t *testing.T) {
 	}
 }
 
+// holdingHerdr runs hold just before the runner types: what happens between a
+// pass's look at a session and the typing into its pane.
+type holdingHerdr struct {
+	*Herdr
+	hold func()
+}
+
+func (h holdingHerdr) Nudge(ctx context.Context, handle map[string]any, text string) error {
+	h.hold()
+	return h.Herdr.Nudge(ctx, handle, text)
+}
+
 func TestDefaultNudgeAfterWorkspaceMove(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -90,6 +102,46 @@ esac`)
 	}
 	if r, err := s.GetCrew(ctx, "yardmaster"); err != nil || r.Notified == 0 {
 		t.Fatalf("crew after moved nudge: notified=%d err=%v", r.Notified, err)
+	}
+
+	// A hold put on the session as the runner is about to type stops the line,
+	// and is no fence: lifted, the line goes to the agent's name again.
+	prompts := func() int { return strings.Count(readCalls(t, logPath), "agent prompt") }
+	sent := prompts()
+	held := false
+	d.Runners["herdr"] = holdingHerdr{h, func() {
+		if held {
+			return
+		}
+		held = true
+		r, err := s.GetCrew(ctx, "yardmaster")
+		if err == nil {
+			r.Handle[store.NudgeStalled] = "held"
+			err = s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle)
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	}}
+	for _, err := range []error{s.Mail(ctx, "yardmaster", "and again", "chris"), d.Reconcile(ctx)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := prompts(); !held || got != sent {
+		t.Fatalf("under a hold set before the typing: held %v, %d prompts typed, want none", held, got-sent)
+	}
+	if err := s.SetSetting(ctx, store.OperatorSetting, "chris", "chris"); err != nil {
+		t.Fatal(err)
+	}
+	if lifted, err := s.ClearNudgeHold(ctx, "yardmaster"); err != nil || !lifted {
+		t.Fatalf("ClearNudgeHold = %v, %v", lifted, err)
+	}
+	if err := d.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := readCalls(t, logPath); prompts() != sent+1 || strings.Contains(got, "agent prompt w1:p1") || strings.Contains(got, "agent prompt w2:p1") {
+		t.Fatalf("after the hold was lifted: calls = %q, want one more prompt, by the agent's name", got)
 	}
 	fenced := dispatch.WithSendFence(ctx, func(fctx context.Context) error { return h.CheckNudgePane(fctx, handle) })
 	if err := h.Nudge(fenced, handle, "gated"); !errors.Is(err, dispatch.ErrSendFenced) {

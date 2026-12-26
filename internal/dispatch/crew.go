@@ -695,7 +695,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 				trustBypass = !worked
 			}
 		}
-		pass := d.pendingPrompt(ctx, runner, key, s.st.Handle, p, status, def.Config, trustAllowed, trustBypass, false)
+		pass := d.pendingPrompt(d.holdCheck(ctx, s), runner, key, s.st.Handle, p, status, def.Config, trustAllowed, trustBypass, false)
 		if pass.handle != nil {
 			if err := d.Store.SetCrewHandleFor(ctx, def.Name, s.user, pass.handle); err != nil {
 				if pass.stalled { // held all the same, and the hold written again
@@ -902,7 +902,7 @@ func (d *Dispatcher) crewNudgeInput(ctx context.Context, runner Runner, s *membe
 
 func (d *Dispatcher) typeCrewNudge(ctx context.Context, runner Runner, s *memberSession, n Nudger, text string) (typed bool, err error) {
 	key := s.key()
-	stalled, err := typeText(ctx, n, s.st.Handle, text)
+	stalled, err := typeText(d.holdCheck(ctx, s), n, s.st.Handle, text)
 	if errors.Is(err, ErrSendFenced) {
 		return false, err
 	}

@@ -314,6 +314,200 @@ func TestClearingTheHoldTellsWhatIsDue(t *testing.T) {
 	}
 }
 
+// raced stands in for the last step of the herdr runner: meanwhile is what
+// happens between a pass's look at a session and the typing into its pane, and
+// then the context is asked, as the runner asks it right before it types.
+func raced(ctx context.Context, meanwhile func()) error {
+	meanwhile()
+	return dispatch.CheckSendFence(ctx)
+}
+
+type racedNoteRunner struct {
+	*noteRunner
+	meanwhile func()
+}
+
+func (r racedNoteRunner) Nudge(ctx context.Context, h map[string]any, text string) error {
+	if err := raced(ctx, r.meanwhile); err != nil {
+		return err
+	}
+	return r.noteRunner.Nudge(ctx, h, text)
+}
+
+func (r racedNoteRunner) NudgeDirect(ctx context.Context, h map[string]any, text string) error {
+	if err := raced(ctx, r.meanwhile); err != nil {
+		return err
+	}
+	return r.noteRunner.NudgeDirect(ctx, h, text)
+}
+
+type racedNudgeRunner struct {
+	*nudgeRunner
+	meanwhile func()
+}
+
+func (r racedNudgeRunner) Nudge(ctx context.Context, h map[string]any, text string) error {
+	if err := raced(ctx, r.meanwhile); err != nil {
+		return err
+	}
+	return r.nudgeRunner.Nudge(ctx, h, text)
+}
+
+type racedRetryRunner struct {
+	*retryRunner
+	meanwhile func()
+}
+
+func (r racedRetryRunner) Nudge(ctx context.Context, h map[string]any, text string) error {
+	if err := raced(ctx, r.meanwhile); err != nil {
+		return err
+	}
+	return r.retryRunner.Nudge(ctx, h, text)
+}
+
+// A hold put on a session after a pass has decided to type into it, and before
+// the runner does, is seen there: nothing is typed, and the line goes out once
+// the hold is lifted. Each place the yard types a line has a row.
+func TestHoldSetBeforeTheTypingIsSeen(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	// yard is one whose next pass types a line into a session.
+	type yard struct {
+		s     store.API
+		d     *dispatch.Dispatcher
+		name  string          // what ClearNudgeHold takes
+		hold  func()          // puts the hold on it
+		typed func() []string // what was typed into its pane
+		want  string          // the line that is due
+	}
+	// The runner may be asked on a worker's goroutine, so these fail the
+	// test with Error alone.
+	holdCrew := func(t *testing.T, s store.API) func() {
+		return func() {
+			r, err := s.GetCrew(ctx, "yardmaster")
+			if err == nil {
+				r.Handle[store.NudgeStalled] = "held"
+				err = s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle)
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	holdSession := func(t *testing.T, s store.API, id string) func() {
+		return func() {
+			sess, err := s.GetSession(ctx, id)
+			if err == nil {
+				sess.Handle[store.NudgeStalled] = "held"
+				err = s.SetHandle(ctx, id, sess.Handle)
+			}
+			if err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	// A person's half line is in the input of each pane that can say so, or
+	// the yard would lift the hold itself.
+	const theirs = "half a line"
+	racedCrew := func(f *crewRunner, meanwhile func()) dispatch.Runner {
+		f.input = theirs
+		return &fencedCrewRunner{crewRunner: f, onNudge: func(context.Context) error { meanwhile(); return nil }}
+	}
+	note := func(up bool) func(*testing.T, func()) yard {
+		return func(t *testing.T, meanwhile func()) yard {
+			s, f, d := noteSetup(t)
+			b, err := s.CreateBead(ctx, store.NewBead{Title: "x", Stage: "new"}, "me")
+			must(t, err)
+			must(t, d.Reconcile(ctx))
+			id := liveSession(t, s, b.ID)
+			f.screen(up, true)
+			f.input = theirs
+			d.Runners["note"] = racedNoteRunner{f, meanwhile}
+			_, err = s.AddNotedAs(ctx, b.ID, "x", "yardmaster", "")
+			must(t, err)
+			return yard{s, d, id, holdSession(t, s, id), func() []string { return append(f.told(), f.submitted()...) }, "a note (note"}
+		}
+	}
+	for name, setup := range map[string]func(t *testing.T, meanwhile func()) yard{
+		"a crew member's inbox nudge": func(t *testing.T, meanwhile func()) yard {
+			s, f, d := crewSetup(t, store.CrewMember{})
+			must(t, d.Reconcile(ctx))
+			must(t, s.Mail(ctx, "yardmaster", "deploy freeze", "chris"))
+			d.Runners["fake"] = racedCrew(f, meanwhile)
+			return yard{s, d, "yardmaster", holdCrew(t, s), func() []string { return f.nudges }, "deploy freeze"}
+		},
+		"a crew member's first prompt": func(t *testing.T, meanwhile func()) yard {
+			s, f, d := crewSetup(t, store.CrewMember{})
+			f.blocked = true
+			must(t, d.Reconcile(ctx))
+			f.set(agentOf(t, s), "idle")
+			d.Runners["fake"] = racedCrew(f, meanwhile)
+			return yard{s, d, "yardmaster", holdCrew(t, s), func() []string { return f.nudges }, "prime yourself"}
+		},
+		"a bead's note, typed":         note(true),
+		"a bead's note, through herdr": note(false),
+		"a bead's first prompt": func(t *testing.T, meanwhile func()) yard {
+			s := storetest.New(t)
+			r := &nudgeRunner{fakeRunner: &fakeRunner{dead: map[string]bool{}}, status: "blocked"}
+			d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": r}, PromptSettle: -1, PromptWait: -1}
+			must(t, s.PutGroup(ctx, store.Group{Name: "g", Runner: "fake"}, "me"))
+			_, err := s.AddRoute(ctx, store.Route{Stage: "new", Group: "g"}, "me")
+			must(t, err)
+			b, err := s.CreateBead(ctx, store.NewBead{Title: "x"}, "me")
+			must(t, err)
+			must(t, d.Reconcile(ctx)) // started, at a question
+			id := liveSession(t, s, b.ID)
+			r.status = "idle"
+			d.Runners["fake"] = racedNudgeRunner{r, meanwhile}
+			return yard{s, d, id, holdSession(t, s, id), func() []string { return r.nudges }, "read your brief"}
+		},
+		"a first prompt given again at capacity": func(t *testing.T, meanwhile func()) yard {
+			s, r, d, b, at := retrySetup(t, atCapacity)
+			id := liveSession(t, s, b.ID)
+			at(5*time.Minute + time.Second)
+			d.Runners["fake"] = racedRetryRunner{r, meanwhile}
+			return yard{s, d, id, holdSession(t, s, id), func() []string { return r.nudges }, "Read brief.md"}
+		},
+		"the prompt after a usage limit's reset": func(t *testing.T, meanwhile func()) yard {
+			s, r, d, b, p, now := resetYard(t, nil)
+			id := liveSession(t, s, b.ID)
+			p.say(kimiUsed(now.Add(42 * time.Minute)))
+			primeLimits(t, d, "kimi", "", nil)
+			r.show("idle", kimiLimit)
+			must(t, d.Reconcile(ctx))
+			p.say(kimiOpen)
+			*now = now.Add(44 * time.Minute)
+			primeLimits(t, d, "kimi", "", nil)
+			d.Runners["fake"] = racedRetryRunner{r, meanwhile}
+			return yard{s, d, id, holdSession(t, s, id), func() []string { return r.nudges }, "usage limit"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var y yard
+			asked := 0
+			y = setup(t, func() {
+				if asked++; asked == 1 {
+					y.hold()
+				}
+			})
+			must(t, y.d.Reconcile(ctx))
+			must(t, y.d.Reconcile(ctx))
+			if got := y.typed(); asked == 0 || len(got) != 0 {
+				t.Fatalf("under a hold set before the typing: the runner was asked %d times and typed %q; want it asked and nothing typed", asked, got)
+			}
+			must(t, y.s.SetSetting(ctx, store.OperatorSetting, "chris", "chris"))
+			if lifted, err := y.s.ClearNudgeHold(ctx, y.name); err != nil || !lifted {
+				t.Fatalf("ClearNudgeHold = %v, %v; want the hold still there to lift", lifted, err)
+			}
+			must(t, y.d.Reconcile(ctx))
+			if got := y.typed(); len(got) != 1 || !strings.Contains(got[0], y.want) {
+				t.Fatalf("after the hold was lifted: typed %q; want the line with %q once", got, y.want)
+			}
+		})
+	}
+}
+
 // The dispatcher's delivery of a pending first prompt goes the same way. One
 // for an agent at a dialog is not typed, not counted as a delivery and not
 // called lost. One that stalls and is not in the input (the agent took it

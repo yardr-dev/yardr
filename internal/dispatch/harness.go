@@ -485,7 +485,7 @@ func (d *Dispatcher) harnessRetry(ctx context.Context, r Runner, s *store.Sessio
 			return true
 		}
 		var err error
-		if stalled, err = typeText(ctx, r.(Nudger), s.Handle, prompt); err != nil {
+		if stalled, err = typeText(d.holdCheck(ctx, beadSession{s}), r.(Nudger), s.Handle, prompt); err != nil {
 			d.Log.Warn("give a session at capacity its first prompt again", "session", s.ID, "err", err)
 			return true // try again next pass
 		}

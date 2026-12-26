@@ -373,6 +373,25 @@ func (d *Dispatcher) stallHeld(key string, h map[string]any) bool {
 	return set.m[key] != nil && set.m[key].hold != nil
 }
 
+// holdCheck is ctx for a line about to be typed into s: the runner asks it
+// right before it types (see CheckSendFence), and it refuses when a hold has
+// been put on the session since the pass read its handle. The reads of the
+// pane, the pre-nudge gate and herdr's own start lie between the two, so what
+// the handle said may be out of date by then. A read that fails refuses too:
+// a later pass tries again.
+func (d *Dispatcher) holdCheck(ctx context.Context, s supervised) context.Context {
+	return withHoldCheck(ctx, func(ctx context.Context) error {
+		h, err := s.stored(ctx, d.Store)
+		if err != nil {
+			return err
+		}
+		if h[store.NudgeStalled] != nil {
+			return errors.New("a hold was put on the session")
+		}
+		return nil
+	})
+}
+
 // stalledOnce settles the stall the session of key just had, whose hold
 // the store took unless err; hold is nil for one whose handle the caller
 // writes, and tell says it.

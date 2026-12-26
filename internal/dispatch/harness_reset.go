@@ -229,7 +229,7 @@ func (d *Dispatcher) harnessReset(ctx context.Context, r Runner, s *store.Sessio
 	if d.stallHeld(s.ID, s.Handle) {
 		return // a stalled send holds the session: try again next pass
 	}
-	stalled, err := typeText(ctx, r.(Nudger), s.Handle, prompt)
+	stalled, err := typeText(d.holdCheck(ctx, beadSession{s}), r.(Nudger), s.Handle, prompt)
 	if err != nil {
 		d.Log.Warn("prompt a session whose usage limit has reset", "session", s.ID, "err", err)
 		return // try again next pass

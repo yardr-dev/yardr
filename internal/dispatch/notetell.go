@@ -150,15 +150,16 @@ func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Sessio
 		}
 		return false, "", nil
 	}
-	stalled, err := typeText(ctx, n, s.Handle, text)
+	stalled, err := typeText(d.holdCheck(ctx, beadSession{s}), n, s.Handle, text)
 	if errors.Is(err, ErrAgentBlocked) {
 		d.holdSessionNudge(ctx, s, key)
 		return false, "", nil
 	}
 	if err != nil {
-		if IsRuntime(err) {
-			// herdr itself is down: the telling waits, like every
-			// other delivery, and is not marked untold for it.
+		if IsRuntime(err) || errors.Is(err, ErrSendFenced) {
+			// herdr itself is down, or a hold came as it was about to type:
+			// the telling waits, like every other delivery, and is not
+			// marked untold for it.
 			return false, "", nil
 		}
 		return false, "", err
@@ -186,17 +187,18 @@ func (d *Dispatcher) nudgeSession(ctx context.Context, r Runner, s *store.Sessio
 // with it, as for a pane that shows one.
 func (d *Dispatcher) nudgeDirect(ctx context.Context, r Runner, s *store.Session, text string) (told bool, delivery string, err error) {
 	var stalled bool
+	send := d.holdCheck(ctx, beadSession{s})
 	if dn, ok := r.(DirectNudger); ok {
-		err = dn.NudgeDirect(ctx, s.Handle, text)
+		err = dn.NudgeDirect(send, s.Handle, text)
 	} else {
 		n, _ := r.(Nudger)
-		stalled, err = typeText(ctx, n, s.Handle, text)
+		stalled, err = typeText(send, n, s.Handle, text)
 	}
 	if errors.Is(err, ErrAgentBlocked) {
 		d.holdSessionNudge(ctx, s, s.ID)
 		return false, "", nil
 	} else if err != nil {
-		if IsRuntime(err) {
+		if IsRuntime(err) || errors.Is(err, ErrSendFenced) {
 			return false, "", nil
 		}
 		return false, "", err
