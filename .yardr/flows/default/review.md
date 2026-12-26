@@ -23,7 +23,13 @@ If there is no such line, or the script says it cannot compare with that commit,
 .yardr/test`, from your session's base). The landing run is not the review's:
 it runs once, on what lands. Run any build, baseline or burn that runs longer
 than a few seconds as `yardr compute -- <command>`: the depot's gate takes its
-own ticket, so do not wrap it again. One note on the bead says how the review
+own ticket, so do not wrap it again. A container (`docker run`,
+`docker build`), an emulator and a simulator count too, however short. The
+ticket goes back when the command exits, so put the whole job in one command
+under one `yardr compute --`: start it, use it, read the result, stop it (a
+script, or `sh -ec '...'`), never detached and left running. Run several one
+after another, not side by side. Where the depot's text says how its emulator
+or simulator is run, that holds. One note on the bead says how the review
 ended.
 Outcomes:
 

@@ -302,6 +302,7 @@ func TestTemplatesAreGeneric(t *testing.T) {
 			"Run the depot's test command before you hand on, after your last commit.",
 			"Your brief prints it as `test:` under the bead's depot",
 			"Run any build, baseline or burn that runs longer than a few seconds as\n   `yardr compute -- <command>`: the depot's gate takes its own ticket, so\n   do not wrap it again.",
+			"A container (`docker run`, `docker build`), an emulator and a simulator\n   count too, however short.",
 			"That run sets\n   `YARDR_LANDING=1`",
 			"Run it so\n   yourself only when your change is of a kind your own run cannot see",
 			"cross-package behaviour or tests in packages it skips",
@@ -309,6 +310,7 @@ func TestTemplatesAreGeneric(t *testing.T) {
 		},
 		"starter/roles/reviewer.md": {
 			"Run any build, baseline or burn that runs longer than a few\n   seconds as `yardr compute -- <command>`: the depot's gate takes its own\n   ticket, so do not wrap it again.",
+			"A container (`docker run`,\n   `docker build`), an emulator and a simulator count too, however short.",
 			"Where the `codegraph` binary is on PATH",
 			"a third-party tool, not a\n   yardr dependency",
 			"`codegraph sync <depot path>`, then `codegraph",
@@ -348,7 +350,8 @@ func TestTemplatesAreGeneric(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const computeRule = "Run any build, baseline or burn that runs longer than a few seconds as `yardr compute -- <command>`: the depot's gate takes its own ticket, so do not wrap it again."
+	const computeRule = "Run any build, baseline or burn that runs longer than a few seconds as `yardr compute -- <command>`: the depot's gate takes its own ticket, so do not wrap it again. " +
+		"A container (`docker run`, `docker build`), an emulator and a simulator count too, however short."
 	if !strings.Contains(strings.Join(strings.Fields(string(reviewFlow)), " "), computeRule) {
 		t.Errorf(".yardr/flows/default/review.md lacks %q", computeRule)
 	}

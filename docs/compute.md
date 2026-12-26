@@ -84,7 +84,8 @@ or not ([below](#which-runs-take-a-ticket)).
 The starter builder and reviewer roles require running any other build,
 baseline or burn that runs longer than a few seconds as
 `yardr compute -- <command>`, with group build caps kept as the backstop for
-commands run outside the queue.
+commands run outside the queue. They count a container, an emulator and a
+simulator too, however short, the whole job under one ticket.
 
 A script stage (`exec` group) wraps a heavy build or test step of its own the
 same way, passing `--class` where the script knows its class (`landing`,

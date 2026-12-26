@@ -64,10 +64,16 @@ only reporting it. `<base>` below is the depot's base (`yardr depot list`).
 4. Try the change: run what the bead says now works, and the tests of what
    you doubt. Run any build, baseline or burn that runs longer than a few
    seconds as `yardr compute -- <command>`: the depot's gate takes its own
-   ticket, so do not wrap it again. Do not run the whole suite as a matter of
-   course: the bead is tested once more where it lands, on exactly what
-   lands. The builder's note ends with a test line (the command, the commit,
-   the result).
+   ticket, so do not wrap it again. A container (`docker run`,
+   `docker build`), an emulator and a simulator count too, however short.
+   The ticket goes back when the command exits, so put the whole job in one
+   command under one `yardr compute --`: start it, use it, read the result,
+   stop it (a script, or `sh -ec '...'`), never detached and left running.
+   Run several one after another, not side by side. Where the depot's text
+   says how its emulator or simulator is run, that holds.
+   Do not run the whole suite as a matter of course: the bead is tested once
+   more where it lands, on exactly what lands. The builder's note ends with a
+   test line (the command, the commit, the result).
    When it names the commit you were handed and you
    committed nothing, do not run the depot's test command again. When you
    committed, or the line is missing or names an older commit, run it in
