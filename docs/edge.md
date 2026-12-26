@@ -224,10 +224,9 @@ line, which is no event and which a client skips
 ([api.md](api.md#the-stream-of-a-device)). `GET /user/screen`, a session's
 pane as it changes, stays open too, by the line the yard writes every 5
 seconds ([api.md](api.md#a-sessions-pane-live)). From a plain device the edge
-reads every frame of it, all that the pane shows, and cuts it at the 16 MiB
-below, after which the device opens it again. From a sealed device it sees
+reads every frame of it, all that the pane shows. From a sealed device it sees
 that a call stays open and how much crosses when, and not that it is a screen,
-of which session, or what it shows; that one has no bound of 16 MiB.
+of which session, or what it shows.
 An answer larger than one frame of the link, such as a blob download,
 crosses as a stream — the head, then the body in pieces — up to the
 edge's 16 MiB bound; past it the edge cuts the response.
@@ -256,10 +255,10 @@ also cut the phone off at the edge, whose gate is your
 account's session. On another device, sign in at the edge, open `/ready` and
 sign the phone out in the list of the other places the account is signed in.
 The edge then refuses the phone's next call to every yard behind it, hosted
-or connected, within about a minute, and ends an event stream the phone holds
-open within about two minutes. The phone's token stays valid, so a yard the
-phone reaches without the edge, at the yard's own listener, still answers it
-until `yardr user device rm` removes it.
+or connected, within about a minute, and ends an event stream or a pane
+stream the phone holds open within about two minutes. The phone's token
+stays valid, so a yard the phone reaches without the edge, at the yard's own
+listener, still answers it until `yardr user device rm` removes it.
 
 Approvals cross the link: `ApproveAsk` is taken from a paired device of the
 operator down the link, as from the yard's own machine — pairing is the grant, and `yardr user device rm` is the revoke.

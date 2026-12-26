@@ -1143,7 +1143,8 @@ other yards and your own panes are in it.
 - A crew member is asked for its handoff (`yardr crew handoff`) and stopped
   once it wrote one, or after `--handoff-wait` (default 2m; `0` asks for
   none). It stays enabled, so the daemon of the next `up` starts it, from
-  that handoff.
+  that handoff. One whose session is held after a stalled send is not asked
+  and is not waited for, since a person's words may be in its input.
 - A manual group's claim is a person's turn and a peer group's a wait on
   another yard: neither is an agent, and both stay.
 

@@ -1041,9 +1041,9 @@ func agentState(ctx context.Context, r dispatch.Runner, handle map[string]any, d
 }
 
 // handoffs asks each crew member among agents for its handoff and waits up
-// to wait, for all of them together, until each has written one or is
-// gone. One that could not be asked (it is at a dialog, its runner types
-// nothing) is not waited for. A wait of 0 asks for none.
+// to wait, for all of them together, until each has written one or is gone.
+// One that could not be asked (held after a stalled send, at a dialog, or its
+// runner types nothing) is not waited for. A wait of 0 asks for none.
 func (a *app) handoffs(warn io.Writer, ctx context.Context, st store.API, runners map[string]dispatch.Runner, agents []yardAgent, wait time.Duration) {
 	if wait <= 0 {
 		return
@@ -1051,7 +1051,7 @@ func (a *app) handoffs(warn io.Writer, ctx context.Context, st store.API, runner
 	asked := map[string]time.Time{}
 	for _, g := range agents {
 		n, ok := runners[g.runner].(dispatch.Nudger)
-		if g.Kind != "crew" || !ok || g.State == agentGone || g.State == agentUnknown {
+		if g.Kind != "crew" || !ok || g.State == agentGone || g.State == agentUnknown || g.handle[store.NudgeStalled] != nil {
 			continue
 		}
 		at := time.Now()

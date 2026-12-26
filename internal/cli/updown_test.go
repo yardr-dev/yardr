@@ -454,6 +454,41 @@ func TestDownStopsCrewConversationSessions(t *testing.T) {
 	if r.Live() || r.Session("hal").Live() {
 		t.Errorf("crew sessions still running after down: line=%+v hal=%+v", r.CrewSession, r.Session("hal"))
 	}
+
+	// Then with hal's conversation held after a stalled send, where a person's
+	// words may stand in its input: down types the ask to the line alone, waits
+	// for it alone and stops both. The wait is only a fuse, since the line
+	// writes its handoff as it is asked.
+	panes.status = map[string]string{"yardmaster": "idle", "conversation": "idle"}
+	panes.stopped = nil
+	panes.onNudge = func(agent, _ string) {
+		if agent != "yardmaster" {
+			return
+		}
+		if _, err := st.Journal(ctx, agent, store.NoteHandoff, "stopping", agent); err != nil {
+			t.Error(err)
+		}
+	}
+	for user, handle := range map[string]map[string]any{
+		"":    {"agent": "yardmaster", "tab": "w1:t1"},
+		"hal": {"agent": "conversation", "tab": "w2:t1", store.NudgeStalled: "2026-12-26T12:00:00Z"},
+	} {
+		if err := st.CrewStartedFor(ctx, "yardmaster", user, handle); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := a(false).rootCmd()
+	var warn bytes.Buffer
+	cmd.SetErr(&warn)
+	if out, err = run(t, cmd, "down", "--yes", "--handoff-wait", "5s"); err != nil {
+		t.Fatalf("down with a held session: %v\n%s%s", err, out, warn.String())
+	}
+	wantText(t, warn.String(), "waiting up to 5s for the handoff of yardmaster\n")
+	wantText(t, out, "2 crew sessions (1 wrote a handoff)")
+	slices.Sort(panes.stopped)
+	if !slices.Equal(panes.nudged, []string{"yardmaster"}) || !slices.Equal(panes.stopped, []string{"conversation", "yardmaster"}) {
+		t.Errorf("nudged %v, stopped %v: want the line asked alone and both stopped", panes.nudged, panes.stopped)
+	}
 }
 
 // Three downs do not hold a bead: each ends its session as one the runtime
