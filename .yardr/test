@@ -1777,7 +1777,7 @@ sleepbudget() {
 filesizes='
 internal/cli/beads.go 1026 the bead show, list and history commands and their printing
 internal/cli/crew.go 1754 the crew, inbox, mail and memory commands
-internal/cli/doctor.go 1163 the doctor examinations and its report
+internal/cli/doctor.go 1157 the doctor examinations and its report
 internal/cli/init.go 1504 yard init, onboarding and settings
 internal/cli/ops.go 1585 the server, daemon, depot, group, route and session commands
 internal/cli/pack.go 1261 pack loading, import planning and its question rounds

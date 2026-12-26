@@ -17,28 +17,29 @@ import (
 	"yardr.dev/yardr/internal/yardkey"
 )
 
-// The yard opens envelopes where its link hands it calls (docs/design/
-// 2026-11-05-yardr-device-e2e.md, section 3.2, candidate 2B): a device
-// that paired by QR holds a channel session with the yard, founded by
-// a Noise_IK handshake to the yard's channel key, and sends each of
-// its calls as one whole inner call — method, path, headers and body —
-// sealed in records (internal/yardkey, ChannelSession) inside one
-// outer call on the fixed path E2EPath. The yard opens the envelope
-// after the link's frame check (internal/edgelink), serves the inner
-// call exactly as its listener serves it, and seals the whole answer
-// the same way: the outer head the link carries back shows only the
-// envelope's own status (200 when the yard sealed an answer, whatever
-// the inner answer holds) and headers that name the envelope and the
-// call, never the inner status or an inner header.
+// The yard opens the envelopes its link and its listener hand it
+// (docs/design/2026-11-05-yardr-device-e2e.md, section 3.2, candidate
+// 2B): a device that paired by QR holds a channel session with the yard,
+// founded by a Noise_IK handshake to the yard's channel key, and sends
+// each of its calls as one whole inner call — method, path, headers and
+// body — sealed in records (internal/yardkey, ChannelSession) inside one
+// outer call on the fixed path E2EPath. The yard opens the envelope,
+// after the link's frame check where it came down the link
+// (internal/edgelink), serves the inner call exactly as its listener
+// serves it, and seals the whole answer the same way: the outer head
+// carried back shows only the envelope's own status (200 when the yard
+// sealed an answer, whatever the inner answer holds) and headers that
+// name the envelope and the call, never the inner status or an inner
+// header.
 //
 // The channel key, not the token, authenticates an enveloped call: no
 // Authorization is read here, the handshake proved the device's pinned
 // static key, and each new call's first record re-reads the device
 // record its session names, so a call is judged against the device
-// list as it stands when the call begins. Enveloped calls are taken
-// only down the link (RemoteAddr is the link's): at the yard's own
-// listener /user/e2e is what it was before, answered as any path under
-// /user/ is, so the socket API and the LAN behaviour are unchanged.
+// list as it stands when the call begins. A device that reaches the yard
+// directly seals its calls as one behind the edge does, and the
+// transport rule judges what it sends as it judges a plain call
+// (inTheClear).
 //
 // Whole calls were E2E 2a's (yardr-j2nm) scope; E2E 2b seals streamed
 // answers — the events stream among them — record by record as they
@@ -285,10 +286,9 @@ func (u *UserServer) routes() *http.ServeMux {
 	return mux
 }
 
-// e2e serves one outer call that came down the link: a channel
+// e2e serves one outer call, down the link or at the listener: a channel
 // handshake when it names no call, an enveloped whole call when it
-// does. It is answered before any token is looked at, and only for a
-// request whose RemoteAddr is the link's, which Handler checks.
+// does. It is answered before any token is looked at.
 func (u *UserServer) e2e(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxE2EBody))
 	if err != nil {
@@ -564,9 +564,9 @@ func splitE2EHead(plain []byte) (head, body []byte, err error) {
 // serveInner serves one opened inner call by the listener's own mux,
 // as the caller its channel resolved, into w: the sealed answer's
 // writer, which seals whole or record by record as the handler
-// flushes. The inner request is served from the link's address, as
-// the outer one came, so what a call may do down the link is judged
-// as the listener judges it.
+// flushes. The inner request is served from the address the outer one
+// came from, so what a call may do is judged by how it travelled, as a
+// plain one's is (inTheClear).
 func (u *UserServer) serveInner(w http.ResponseWriter, outer *http.Request, session *e2eSession, head e2eRequestHead, body []byte) {
 	answer := func(status int, header http.Header, answerBody []byte) {
 		for name, values := range header {
@@ -604,6 +604,14 @@ func (u *UserServer) serveInner(w http.ResponseWriter, outer *http.Request, sess
 		for _, v := range values {
 			inner.Header.Add(name, v)
 		}
+	}
+	// At the listener inTheClear judges a sealed call as it judges a plain
+	// one, by what the proxy before it, or the yard's router, says of the
+	// request that arrived, which is the outer one: what a device sealed has
+	// no say. The link's rules know a sealed call by its session and take
+	// nothing from its envelope's headers.
+	if outer.RemoteAddr != linkRemoteAddr {
+		inner.Header["X-Forwarded-Proto"] = outer.Header.Values("X-Forwarded-Proto")
 	}
 	caller := &Caller{User: session.user, SaidBy: session.device, device: true}
 	inner = inner.WithContext(context.WithValue(inner.Context(), callerKey{}, caller))

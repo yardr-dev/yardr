@@ -2052,6 +2052,11 @@ device is added and no second token answered. A yard with no channel
 key file, or one its server was told nothing of, serves the plain form
 alone and answers a sealed body 400.
 
+A device that pins the key may seal the calls it makes from then on, to the
+yard's own address as well as through the edge
+([api.md](api.md#a-sealed-call)): a laptop that reaches the yard directly
+seals them too, and sends no token with them.
+
 **By a typed code, through a PAKE.** A code that is typed or read
 aloud took no key from a QR, so the device and the yard agree on one
 from the code itself: they run SPAKE2 (RFC 9382) with the code as

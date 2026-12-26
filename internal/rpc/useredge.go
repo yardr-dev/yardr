@@ -37,15 +37,14 @@ const EdgeEnrolPath = "/user/call/" + EdgeEnrolMethod
 const maxEdgeEnrol = 4 << 10
 
 // uncredentialed serves the paths that take no credential, and reports
-// whether it served: an enveloped call down the link, a pairing's
-// redemption while one is open, and the edge's enrolment of a
-// connection. Anything it does not serve is as any other path here:
-// with no device in the yard it is not there, and without a credential
-// that resolves it is refused.
+// whether it served: an enveloped call, a pairing's redemption while one
+// is open, and the edge's enrolment of a connection. Anything it does not
+// serve is as any other path here: with no device in the yard it is not
+// there, and without a credential that resolves it is refused.
 func (u *UserServer) uncredentialed(w http.ResponseWriter, r *http.Request) bool {
-	// An enveloped call down the link is opened by its channel, not
-	// by a token, and only from the link's address (usere2e.go).
-	if r.Method == http.MethodPost && r.URL.Path == E2EPath && r.RemoteAddr == linkRemoteAddr {
+	// An enveloped call is opened by its channel, not by a token, whether
+	// it came down the link or to the yard's own listener (usere2e.go).
+	if r.Method == http.MethodPost && r.URL.Path == E2EPath {
 		u.e2e(w, r)
 		return true
 	}

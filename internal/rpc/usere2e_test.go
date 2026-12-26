@@ -2,14 +2,18 @@ package rpc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -1403,16 +1407,173 @@ func TestE2EUserRemovalPurgesSessions(t *testing.T) {
 	}
 }
 
-// At the yard's own listener /user/e2e is what it was: without a
-// credential 401, with one 404, since no token authenticates there and
-// the path was never served on the LAN.
-func TestE2EPathUnchangedOnTheLAN(t *testing.T) {
-	_, u, token := userYard(t)
-	h := u.Handler()
-	if w := ask(h, http.MethodPost, E2EPath, "", strings.NewReader("x")); w.Code != http.StatusUnauthorized {
-		t.Errorf("POST %s on the LAN with no credential = %d, want 401", E2EPath, w.Code)
+// overListener carries a stand-in device's call to the listener at base and
+// the answer back as it comes, so the helpers that drive a handler reach the
+// yard over TCP, from loopback.
+func overListener(t *testing.T, base string) http.Handler {
+	t.Helper()
+	yard, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if w := ask(h, http.MethodPost, E2EPath, token, strings.NewReader("x")); w.Code != http.StatusNotFound {
-		t.Errorf("POST %s on the LAN with a token = %d, want 404", E2EPath, w.Code)
+	return &httputil.ReverseProxy{FlushInterval: -1, Rewrite: func(p *httputil.ProxyRequest) { p.SetURL(yard) }}
+}
+
+// fromAddress is h as a caller at addr reaches it, with header on the request
+// that arrives: what a proxy or the router says of how it came.
+func fromAddress(h http.Handler, addr string, header http.Header) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.RemoteAddr = addr
+		maps.Copy(r.Header, header)
+		h.ServeHTTP(w, r)
+	})
+}
+
+// At the yard's own listener a sealed call is taken as it is down the link: a
+// device paired by the sealed form opens a channel over the address it reaches
+// the yard on, makes calls, reads a screen and holds the events stream open for
+// longer than the listener lets a request take; a key no device pins founds no
+// session; and a removed device is refused at its next call and has its stream
+// ended.
+func TestE2ESealedCallsAtTheListener(t *testing.T) {
+	y, pane, _ := screenYard(t, time.Hour)
+	pane.userScreenReader = "the yardmaster's pane"
+	ctx := context.Background()
+
+	// Bytes that are no handshake are answered by the channel, not by the
+	// token check, on a yard with no device yet too.
+	if status, body := y.post(t, E2EPath, "", "x"); status != http.StatusBadRequest {
+		t.Errorf("POST %s with no handshake and no device = %d %s, want 400", E2EPath, status, body)
+	}
+
+	d := newE2EDevice(t, y, "jo", "laptop")
+	d.handler = overListener(t, y.base)
+	d = d.rehandshake(t)
+	plain := bindFor("", false)
+	outer, _, status, _, body := d.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain)
+	if outer != http.StatusOK || status != http.StatusOK || !strings.Contains(string(body), `"user":"jo","said_by":"laptop"`) {
+		t.Fatalf("GET /user/me outer %d, inner %d (%s)", outer, status, body)
+	}
+	if _, from := lastUse(t, y, "jo", "laptop"); from != "127.0.0.1" {
+		t.Errorf("the sealed call was recorded as coming from %q, want the loopback address", from)
+	}
+	outer, _, status, _, body = d.call(t, http.MethodPost, "/user/call/SessionScreen", nil, []byte(`{"session":"yardmaster"}`), plain, plain)
+	if outer != http.StatusOK || status != http.StatusOK || !strings.Contains(string(body), "the yardmaster's pane") {
+		t.Errorf("SessionScreen outer %d, inner %d (%s)", outer, status, body)
+	}
+
+	stranger, err := yardkey.GenerateChannelKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := yardkey.StartChannelHandshake(stranger, y.channel.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := d.post(t, first, "", nil); w.Code != http.StatusUnauthorized {
+		t.Errorf("a handshake from a key no device pins = %d, want 401", w.Code)
+	}
+
+	head, err := y.st.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quick := *d
+	quick.handler = overListener(t, listen(t, y.u, 400*time.Millisecond))
+	marked := bindFor(E2EStreamLongLived, true)
+	s, _, cancel, finished := quick.openStream(t, http.MethodGet, "/user/events?after="+strconv.FormatUint(head, 10), marked, marked)
+	defer cancel()
+	if status, _ := s.readHead(); status != http.StatusOK {
+		t.Fatalf("the events stream's head = %d", status)
+	}
+	// Quiet for longer than the listener gives a request to be written.
+	time.Sleep(500 * time.Millisecond)
+	if err := y.st.LogEvent(ctx, "", "noted", "jo", map[string]any{"bead": "yardr-33vh"}); err != nil {
+		t.Fatal(err)
+	}
+	s.readUntil(`"kind":"noted"`)
+
+	if _, err := y.st.RemoveDevice(ctx, "jo", "laptop", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if outer, _, _, _, _ := d.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusUnauthorized {
+		t.Errorf("a call after the device was removed = %d, want 401", outer)
+	}
+	for {
+		msg, err := s.reader.ReadMessage()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.opener.Open(msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-finished
+	if err := s.opener.Close(); !errors.Is(err, yardkey.ErrTruncated) {
+		t.Errorf("the removed device's stream closed with %v, want no final record", err)
+	}
+}
+
+// Where a call may come from is judged the same whether it came sealed or
+// plain, and said in the same words: its address, and what the proxy before the
+// listener or the yard's router says of the request that arrived. What a device
+// seals inside its call has no say there. Down the link a sealed call is judged
+// as before, whatever the edge says of the envelope.
+func TestE2ESealedCallJudgedAsPlainAtTheListener(t *testing.T) {
+	y, pane, _ := screenYard(t, time.Hour)
+	pane.userScreenReader = "the yardmaster's pane"
+	ctx := context.Background()
+	if err := y.st.SetSetting(ctx, store.RouterAddrSetting, "192.0.2.15", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	desk, err := y.st.AddDevice(ctx, "jo", "desk", "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := newE2EDevice(t, y, "jo", "laptop")
+	const screen = `{"session":"yardmaster"}`
+	plain := bindFor("", false)
+	sealedScreen := func(t *testing.T, yard http.Handler, header http.Header) string {
+		t.Helper()
+		at := *d
+		at.handler = yard
+		_, _, _, _, body := at.call(t, http.MethodPost, "/user/call/SessionScreen", header, []byte(screen), plain, plain)
+		return string(body)
+	}
+	for _, c := range []struct {
+		name, from, proto, sealedProto, refused string
+	}{
+		{name: "this machine", from: "127.0.0.1:40000"},
+		{name: "another machine", from: "203.0.113.9:40000", refused: "in plain HTTP from another machine"},
+		{name: "a proxy here that says plain", from: "127.0.0.1:40000", proto: "http", refused: "came to it in plain HTTP"},
+		{name: "the router over https", from: "192.0.2.15:40000", proto: "https"},
+		{name: "the router silent, the device saying https", from: "192.0.2.15:40000", sealedProto: "https", refused: "in plain HTTP from another machine"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			header := http.Header{}
+			if c.proto != "" {
+				header.Set("X-Forwarded-Proto", c.proto)
+			}
+			sealedHeader := http.Header{}
+			if c.sealedProto != "" {
+				sealedHeader.Set("X-Forwarded-Proto", c.sealedProto)
+			}
+			yard := fromAddress(y.u.Handler(), c.from, header)
+			want := ask(yard, http.MethodPost, "/user/call/SessionScreen", desk.Token, strings.NewReader(screen)).Body.String()
+			got := sealedScreen(t, yard, sealedHeader)
+			if got != want {
+				t.Errorf("sealed is answered %q, plain %q", got, want)
+			}
+			if word := cmp.Or(c.refused, "the yardmaster's pane"); !strings.Contains(got, word) {
+				t.Errorf("the call is answered %q, want %q in it", got, word)
+			}
+		})
+	}
+	link := fromAddress(y.u.Handler(), linkRemoteAddr, http.Header{"X-Forwarded-Proto": {"http"}})
+	if got := sealedScreen(t, link, nil); !strings.Contains(got, "the yardmaster's pane") {
+		t.Errorf("a sealed call down the link whose envelope the edge says came in plain is answered %q, want the screen", got)
 	}
 }

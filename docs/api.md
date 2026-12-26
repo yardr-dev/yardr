@@ -883,6 +883,9 @@ curl -H "Authorization: Bearer $(cat ~/.config/footplate/mac.token)" \
   -X POST https://mac.example.net/user/call/UserAsks -d '{}'
 ```
 
+A device that pins the yard's channel key may send the same calls sealed,
+with no token ([A sealed call](#a-sealed-call)).
+
 A call, its reply, its errors, the stream and a file are as this page
 says they are on the socket, so a client changes how it connects and
 nothing else. What is not the same:
@@ -1151,11 +1154,13 @@ store failed, it answers 500 `Internal Server Error`; that is a yard
 fault, not a token to replace.
 
 A yard with no device at all has no `/user/`: every path there is 404, with
-a token or without.
+a token or without, but for [a sealed call](#a-sealed-call), which its
+channel answers.
 
-The one request that is let in without a token is `POST /user/pair` while
-the operator has a pairing open for a device ([A token for a
-code](#a-token-for-a-code)): there a code is what is asked for.
+Two requests are let in without a token. `POST /user/pair`, while the
+operator has a pairing open for a device ([A token for a
+code](#a-token-for-a-code)): there a code is what is asked for. And [a
+sealed call](#a-sealed-call), whose channel key proves the device.
 
 The yard does not slow or refuse by the address a request comes from, and
 never answers 429: behind a proxy every caller has the proxy's address, and
@@ -1294,6 +1299,41 @@ Refused, with the record unchanged, each as a call's error:
 
 A token of no device is 401 before any call, as for every path under
 `/user/`.
+
+### A sealed call
+
+A device that pins the yard's channel key, from its pairing (the QR's key
+or a typed code's PAKE) or in place, may seal each call it makes: method,
+path, headers and body go whole to one path, and the answer comes back
+sealed ([the end-to-end design](design/2026-11-05-yardr-device-e2e.md),
+section 3.2, has the records):
+
+```
+POST <url>/user/e2e
+X-Edge-E2E-Call: <base64url of the call's 16-byte id>
+```
+
+A request with no `X-Edge-E2E-Call` is the handshake that opens a session.
+The yard takes it down the link from the edge and on its own listener alike,
+so a device that reaches the yard directly seals its calls as one behind
+the edge does, on the same session. It reads no `Authorization`: the channel
+key proves the device, which it looks up again for each call and each record
+of a stream, so a removed device is refused at its next call. It keeps one
+session a device, in memory alone: a restart, a day unused or a newer
+handshake ends it, and the device handshakes again. A device marks the
+events and a screen `X-Edge-E2E-Stream: long-lived`, as the relay needs, and
+the yard refuses the mark on any other call. A request is 1 MiB at most and
+an answer 16 MiB, but for the events and a screen.
+
+An answer the yard sealed is 200, and the call's own status is inside, a 403
+or a 404 among them. What it cannot open or does not know it answers in the
+clear, on a yard with no device too: 400 for bytes that are no handshake to
+this yard's key or no records of the session, 401 for a key no device pins
+and for a session it does not hold or whose device is gone, and 413 for a
+body past the bound. The call inside is held to the transport rule as a
+plain one from the same address is ([TLS is
+yours](#tls-is-yours-and-the-clients-rule)): a call for the operator alone
+is refused from another machine in plain HTTP, sealed or not.
 
 ### A registration voucher
 
