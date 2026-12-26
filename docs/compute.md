@@ -41,6 +41,51 @@ for [session limits](configuration.md#session-limits-and-outages).
 Overlapping waits count once. Each wait ends when the command gets its
 ticket or gives up its place. Time running the command counts toward age.
 
+## Pausing work across yards
+
+```sh
+yardr compute standby --reason battery
+yardr compute list
+yardr compute drain --reason battery --timeout 20m
+yardr compute resume --if-reason battery
+```
+
+Standby pauses new claims, crew starts and quiet runs in every yard
+sharing your `HOME`. You can still use `yardr crew disable`. Crew also
+stop for requested restarts and handoffs. The upgrade gate still defers
+those stops. Running sessions can finish, take tickets for their last
+tests and return branches to peers. The ticket count and its load and
+memory limits stay in effect. You can still run commands through
+`yardr compute`.
+
+For `standby` and `drain`, `--reason` accepts only `manual` (the default),
+`busy`, `battery` and `maintenance`. Each call keeps the original
+start time. These are the only two fields in `~/.yardr/compute/standby`.
+`yardr compute list`, `yardr compute status` and `yardr status` show both
+while standby is active. Standby survives daemon restarts.
+
+`drain` enters standby and waits for all **held** tickets and queued
+waiters across your yards to clear. It also waits for this yard's claims
+in progress and quiet runs, and asks this yard's server about starting
+and running agents and scripts. It skips the session check if no server
+is listening and never starts one. Manual and peer claims and always-on
+crew don't count. For a second yard's sessions, run `drain` with that
+yard's `--home` too. Run it from a shell outside the work you're waiting
+for.
+
+Success means held tickets, queued waiters and pending intake were all
+clear at the time. A command that asks afterwards can still take a
+ticket. With no timeout or `--timeout 0`, the wait has no deadline. A
+timeout exits nonzero. Neither completion nor timeout stops processes or
+lifts standby.
+
+`resume` clears standby even if the yard server is down. Use
+`--if-reason` to clear only a matching pause. Both human and `--json`
+output report `resumed` when the marker was removed and `unchanged`
+when no marker existed or the reason differed. Each daemon can
+claim work on its next pass. Group pauses stay in place. A quiet run
+that's due can start on the next quiet event.
+
 ## Choosing the count
 
 ```sh

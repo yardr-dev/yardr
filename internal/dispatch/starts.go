@@ -271,6 +271,16 @@ func (d *Dispatcher) startCrew(ctx context.Context, cj crewJob) (apply func(cont
 		}
 	}
 	if err == nil {
+		// Standby may have begun during GetCrew. Undo the reservation
+		// without counting a start failure or scheduling a retry.
+		if d.Compute.Standby() {
+			err := d.Store.CrewStartingFor(ctx, def.Name, s.user, s.st.Starting)
+			return func(context.Context) {
+				if err != nil {
+					d.Log.Error("clear crew start", "crew", def.Name, "session", s.label(), "err", err)
+				}
+			}
+		}
 		handle, err = cj.starter.StartCrew(ctx, def, s.user)
 	}
 	d.noteHomeStarted(startedCrewHome(def.Name, s.user, def.Runner, handle), err)

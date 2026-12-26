@@ -148,7 +148,7 @@ func (d *Dispatcher) crew(ctx context.Context, paused bool) error {
 		// member order that asked for one gets it, and the rest are
 		// left to a later pass.
 		name := job.session.member.Name
-		if _, in := d.crewStarts.inFlight[name]; out.clone.crewStart != nil && !in {
+		if _, in := d.crewStarts.inFlight[name]; out.clone.crewStart != nil && !in && !d.Compute.Standby() {
 			d.crewStarts.hand(ctx, name, key, func(ctx context.Context) func(context.Context) { return d.startCrew(ctx, *out.clone.crewStart) })
 		}
 		if out.err != nil {
@@ -377,10 +377,10 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 			return nil
 		}
 	}
-	if paused {
-		// The upgrade gate: start nothing. Not a failed start:
-		// nothing is counted and no wait is set.
-		d.Log.Info("would start, paused by the upgrade gate", "crew", def.Name, "session", s.label())
+	if paused || d.Compute.Standby() {
+		// Choosing a fallback tells the operator a start is underway.
+		// Defer that notice along with the start.
+		d.Log.Info("would start, intake paused", "crew", def.Name, "session", s.label())
 		return nil
 	}
 	// Ask for the start and go on: the pass hands it over in member order

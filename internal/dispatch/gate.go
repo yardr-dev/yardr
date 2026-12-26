@@ -1,10 +1,12 @@
 package dispatch
 
 import (
+	"context"
 	"os"
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/peer"
+	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/version"
 )
 
@@ -57,4 +59,17 @@ func (d *Dispatcher) stampPass() {
 	if err := config.WritePassStamp(d.Home, s); err != nil {
 		d.Log.Warn("pass stamp", "err", err)
 	}
+}
+
+// Standby can begin mid-pass. Hold intake until the new session is visible
+// to drain, or return no session if standby won the race.
+func (d *Dispatcher) claim(ctx context.Context, bead, group, stage, actor string, via store.Routed) (*store.Session, error) {
+	release, err := d.Compute.BeginIntake()
+	if err != nil || release == nil {
+		return nil, err
+	}
+	defer release()
+	// Time the whole claim, including reads of the blockers' repository flows.
+	defer d.timing.call("claim")()
+	return d.Store.Claim(ctx, bead, group, stage, actor, via)
 }

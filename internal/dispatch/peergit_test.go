@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
@@ -157,6 +158,10 @@ func TestPeerCodeComesBack(t *testing.T) {
 	if gitIn(t, bRepo, "rev-parse", commit+"^") != base {
 		t.Fatal("b's work does not start from the commit a named")
 	}
+	// Standby on the builder must still let it push and return the branch.
+	b.d.Compute = compute.New(t.TempDir(), nil)
+	_, err = b.d.Compute.EnterStandby(t.Context(), "maintenance")
+	must(t, err)
 	b.done(t, theirs.ID)
 	if ret := b.beadEvents(t, theirs.ID, "peer_bead_returned"); len(ret) != 1 || ret[0].Data["branch"] != store.Branch(theirs.ID) || ret[0].Data["commit"] != commit {
 		t.Fatalf("b's peer_bead_returned = %+v", ret)

@@ -19,6 +19,7 @@ import (
 
 type Pool struct {
 	dir        string
+	yard       string
 	read       func(context.Context, string) (Reading, error)
 	now        func() time.Time
 	beforeLock func() // Tests can stop a creator in the gap before flock.
@@ -32,6 +33,12 @@ func New(home string, read func(context.Context, string) (Reading, error)) *Pool
 		p.dir = filepath.Join(home, ".yardr", "compute")
 	}
 	return p
+}
+
+// ForYard selects a yard's intake lock while keeping the shared ticket pool.
+func (p Pool) ForYard(home string) *Pool {
+	p.yard = home
+	return &p
 }
 
 type Request struct {
@@ -65,6 +72,7 @@ func (t Ticket) key() string {
 
 type List struct {
 	Count
+	Standby *Standby `json:"standby,omitempty"`
 	At      int64    `json:"at"`
 	Held    []Ticket `json:"held"`
 	Waiting []Ticket `json:"waiting"`
@@ -168,13 +176,18 @@ func (p *Pool) List(ctx context.Context) (List, error) {
 		return List{}, err
 	}
 	defer lock.Close()
-	return p.scan(ctx)
+	l, err := p.scan(ctx)
+	if err == nil {
+		l.Standby, err = p.readStandby()
+	}
+	return l, err
 }
 
 type Status struct {
 	Count
-	Held    int `json:"held"`
-	Waiting int `json:"waiting"`
+	Standby *Standby `json:"standby,omitempty"`
+	Held    int      `json:"held"`
+	Waiting int      `json:"waiting"`
 }
 
 // Status leaves an unused pool uncreated and dead tickets for the next
@@ -191,12 +204,17 @@ func (p *Pool) Status(ctx context.Context) (Status, error) {
 	for _, name := range []string{"grant.lock", "log.lock"} {
 		lock, err := p.openLock(ctx, name, os.O_RDONLY)
 		if errors.Is(err, os.ErrNotExist) {
-			return s, nil
+			s.Standby, err = p.readStandby()
+			return s, err
 		}
 		if err != nil {
 			return s, err
 		}
 		defer lock.Close()
+	}
+	s.Standby, err = p.readStandby()
+	if err != nil {
+		return s, err
 	}
 	held, err := p.live("held", false)
 	if err != nil {
