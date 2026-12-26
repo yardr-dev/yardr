@@ -190,6 +190,12 @@ func CutTitle(title string) string {
 // with a capital where an error string would not.
 func ownRefusal(format string, a ...any) error { return fmt.Errorf(format, a...) }
 
+// ownClosed refuses a finished or withdrawn request, to whoever filed it and
+// to an operator alike.
+func ownClosed() error {
+	return ownRefusal("That one is finished or withdrawn already, so there is nothing to change")
+}
+
 // ownFiled is the request actor means: the piece of work bead names, when
 // they filed it and it is still open, read under the write it is checked
 // for. A name that matches nothing, one that matches several and one that
@@ -208,7 +214,7 @@ func ownFiled(tx *bolt.Tx, bead, actor string) (*beadRow, error) {
 		return nil, ownRefusal("I can't find that among the requests you filed, so nothing was changed. This only works on a request you filed yourself; for anyone else's, write to the yardmaster")
 	}
 	if row.Status == "closed" {
-		return nil, ownRefusal("That one is finished or withdrawn already, so there is nothing to change")
+		return nil, ownClosed()
 	}
 	return row, nil
 }
@@ -282,27 +288,41 @@ func (s *Store) WithdrawBead(ctx context.Context, bead, reason, actor string) (*
 	return out, err
 }
 
-// RewordBead replaces the title, the body or both of a request the actor
-// filed themselves with the words given, and nothing else about it
-// changes. A blank title or body is one not given, so a client that
-// sends "" for what it leaves out cannot wipe a body; both blank, and a
-// title of more than one line, are refused as the adapters refuse them,
-// in the same words, since the yard is the authority behind their early
-// refusal. A long title is cut as filing cuts it (CutTitle).
+// ActRewordAny is rewording a bead whoever filed it, one a session holds
+// too: an operator's, and nobody's in a yard with none, so that each caller
+// there keeps to their own filing (RewordBead). It stands here rather than in
+// policy.go's list because that file is at its size ceiling.
+const ActRewordAny Action = "reword any bead"
+
+func init() { coreRules[ActRewordAny] = ruleOperatorRequired }
+
+// RewordBead replaces the title, the body or both of a bead with the words
+// given, and nothing else about it changes. A blank title or body is one
+// not given, so a client that sends "" for what it leaves out cannot wipe a
+// body; both blank, and a title of more than one line, are refused as the
+// adapters refuse them, in the same words, since the yard is the authority
+// behind their early refusal. A long title is cut as filing cuts it
+// (CutTitle).
 //
-// It reaches a request the person filed (Bead.CreatedBy) and no other,
-// told as WithdrawBead tells one it does not reach, and a request
-// finished or withdrawn already is refused too. It is refused while any
-// session holds the request: a builder at work would be judged against
-// words it never read.
+// It reaches a request the person filed (Bead.CreatedBy) and no other, told
+// as WithdrawBead tells one it does not reach, and it is refused while any
+// session holds the request: a builder at work would be judged against words
+// it never read. Whom the policy lets reword any bead (ActRewordAny, the
+// operator) reaches every open one, held ones too, and the session holding
+// one is told as UpdateBead tells it. A finished or withdrawn bead is refused
+// for both.
+//
+// over is the body the caller wrote over: one that is no longer the bead's is
+// refused with ErrConflict and nothing changes. It is the whole text and no
+// revision, which moves with every note and claim and would refuse a save for
+// a change that is not the text's. Left out, nothing is checked.
 //
 // The rules are checked in the write they guard, so a claim that lands
-// between the caller's read and this call is seen: one a session holds
-// is refused in those words, not reworded under it. From a session's or
-// a crew member's pane the write is recorded as that session's actor or
-// that crew member, whatever actor says; from anywhere else, as given
-// (paneAuthor).
-func (s *Store) RewordBead(ctx context.Context, bead, title, body, actor string) (*RewordedBead, error) {
+// between the caller's read and this call is seen: one a session holds is
+// refused in those words, not reworded under it. From a session's or a crew
+// member's pane the write is recorded as that session's actor or that crew
+// member, whatever actor says; from anywhere else, as given (paneAuthor).
+func (s *Store) RewordBead(ctx context.Context, bead, title, body, actor string, over *string) (*RewordedBead, error) {
 	bead, title, body = strings.TrimSpace(bead), strings.TrimSpace(title), strings.TrimSpace(body)
 	switch {
 	case bead == "":
@@ -320,16 +340,26 @@ func (s *Store) RewordBead(ctx context.Context, bead, title, body, actor string)
 			return err
 		}
 		actor = resolved
-		// The row the rules judge is read under this write, so a claim
-		// that landed since the caller read is seen. changeBead loads it
-		// again for the write; resolving the UUID it names loads the same
-		// row.
-		row, err := ownFiled(w.Tx, bead, actor)
+		// The row the rules judge is read under this write, so a claim or a
+		// reword that landed since the caller read is seen. changeBead loads
+		// it again for the write; resolving the UUID it names loads the same
+		// row. The policy's refusal is never the call's: a caller it turns
+		// down is answered as ownFiled answers anyone.
+		anyBead := w.may(ctx, actor, ActRewordAny, Object{Kind: KindBead, Name: bead}) == nil
+		var row *beadRow
+		if !anyBead {
+			row, err = ownFiled(w.Tx, bead, actor)
+		} else if row, err = w.loadBead(bead); err == nil && row.Status == "closed" {
+			err = ownClosed()
+		}
 		if err != nil {
 			return err
 		}
-		if row.Session != nil {
+		if !anyBead && row.Session != nil {
 			return ownRefusal("Someone is working on it right now, and changing the request under them would leave their work checked against words they never read. Nothing was changed. Write to the yardmaster (ask_the_yardmaster) if the request has to change")
+		}
+		if over != nil && *over != row.Body {
+			return fmt.Errorf("%w: the bead's text changed since you read it", ErrConflict)
 		}
 		var titleChanged, bodyChanged bool
 		b, err := w.changeBead(row.UUID, actor, func(_ *wtx, b *beadRow) (string, map[string]any, error) {
@@ -361,10 +391,45 @@ func (s *Store) RewordBead(ctx context.Context, bead, title, body, actor string)
 		if err != nil {
 			return err
 		}
+		if b, err = w.tellRewritten(ctx, b, Expect{}, actor, titleChanged, bodyChanged); err != nil {
+			return err
+		}
 		out = &RewordedBead{Bead: b, Changed: titleChanged || bodyChanged}
 		return nil
 	})
 	return out, err
+}
+
+// tellRewritten leaves the live session holding b the note that its bead's
+// words changed under it, saying what changed and never the new text, unless
+// that session wrote them itself (exp and the caller's pane say who writes).
+// It answers the bead to hand back: b, or the bead as the note left it, with
+// Notify naming the session told.
+func (w *wtx) tellRewritten(ctx context.Context, b *Bead, exp Expect, actor string, titleChanged, bodyChanged bool) (*Bead, error) {
+	if !titleChanged && !bodyChanged {
+		return b, nil
+	}
+	row, err := w.loadBead(b.ID)
+	if err != nil || row.Session == nil {
+		return b, err
+	}
+	sess, err := w.callerSession(ctx, exp, row)
+	if err != nil || sess != nil && sess.ID == *row.Session {
+		return b, err
+	}
+	what := "body and title"
+	switch {
+	case !titleChanged:
+		what = "body"
+	case !bodyChanged:
+		what = "title"
+	}
+	text := fmt.Sprintf("%s changed: read the bead again (yardr bead show %s)", what, row.ID)
+	if _, err := w.addNotedNotify(row, NoteNote, text, actor, *row.Session, nil); err != nil {
+		return b, err
+	}
+	row.Notify = *row.Session
+	return &row.Bead, nil
 }
 
 // OwnBeads lists user's own work alone: the beads whose originator is

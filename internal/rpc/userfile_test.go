@@ -99,8 +99,9 @@ func TestUserDeviceFilesItsPersonsWork(t *testing.T) {
 
 // A device withdraws and rewords a request its user filed, served as
 // its user with the actor left out, under the same rules as the MCP
-// tools. Another's request and a name that matches nothing are refused
-// alike, in the blind words with the code error, never not-found.
+// tools, and an operator's device rewords any open bead. Another's request
+// and a name that matches nothing are refused alike, in the blind words
+// with the code error, never not-found.
 func TestUserDeviceWithdrawsAndRewordsItsPersonsFiling(t *testing.T) {
 	st, u, token := userYard(t)
 	ctx := context.Background()
@@ -123,27 +124,69 @@ func TestUserDeviceWithdrawsAndRewordsItsPersonsFiling(t *testing.T) {
 	if b, err := st.GetBead(ctx, filed.ID); err != nil || b.Status != "closed" {
 		t.Fatalf("the withdrawn request is %+v, %v", b, err)
 	}
-	// Another's and a name that matches nothing are refused alike, in
-	// the blind words with the code error.
+	// The operator's device rewords what the yardmaster filed. The body it
+	// says it wrote over must be the bead's: one that is not is a conflict.
+	got = call(t, h, token, "RewordBead", `{"bead":"yd-shed","body":"Two coats."}`)
+	if !strings.Contains(got, `"body":"Two coats."`) {
+		t.Fatalf("RewordBead of the yardmaster's bead = %s", got)
+	}
+	stale := refusal(t, call(t, h, token, "RewordBead", `{"bead":"yd-shed","body":"Three coats.","over":"One coat."}`))
+	if stale != "conflict\nstale: the bead's text changed since you read it" {
+		t.Errorf("rewording over a body the bead does not have was answered %q", stale)
+	}
+	got = call(t, h, token, "RewordBead", `{"bead":"yd-shed","body":"Three coats.","over":"Two coats."}`)
+	if !strings.Contains(got, `"body":"Three coats."`) {
+		t.Errorf("RewordBead over the bead's body = %s", got)
+	}
+	empty, err := st.CreateBead(ctx, store.NewBead{Title: "Blank body", Depot: "yard", Stage: "new", For: "jo"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled := "Someone added details."
+	if _, err := st.UpdateBead(ctx, empty.ID, store.BeadPatch{Body: &filled}, store.Expect{}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	blank := refusal(t, call(t, h, token, "RewordBead", `{"bead":"`+empty.ID+`","title":"A stale title","over":""}`))
+	if blank != "conflict\nstale: the bead's text changed since you read it" {
+		t.Errorf("rewording over a changed empty body was answered %q", blank)
+	}
+	// On the socket the operator is named by actor, and it goes the same way.
+	sock := socket(t)
+	serve(t, sock, Handler(st, nil).ServeHTTP)
+	got = string(post(t, overSocket(sock), "RewordBead", `{"bead":"yd-shed","title":"Paint the shed red","actor":"jo"}`))
+	if !strings.Contains(got, `"title":"Paint the shed red"`) {
+		t.Errorf("RewordBead on the socket = %s", got)
+	}
+	// Another's and a name that matches nothing are refused alike, in the
+	// blind words with the code error: to a user who is no operator, and to
+	// anyone withdrawing.
 	sams, err := st.CreateBead(ctx, store.NewBead{Title: "Sam's errand", For: "sam"}, "sam")
 	if err != nil {
 		t.Fatal(err)
 	}
-	missing := refusal(t, call(t, h, token, "RewordBead", `{"bead":"yardr-nosuch","title":"A new title"}`))
+	tablet, err := st.AddDevice(ctx, "sam", "tablet", "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := refusal(t, call(t, h, tablet.Token, "RewordBead", `{"bead":"yardr-nosuch","title":"A new title"}`))
 	if !strings.HasPrefix(missing, "error\nI can't find that among the requests you filed") {
 		t.Fatalf("a name that matches nothing was answered %q", missing)
 	}
-	for _, c := range []struct{ method, body string }{
-		{"RewordBead", `{"bead":"` + sams.ID + `","title":"A new title"}`},
-		{"WithdrawBead", `{"bead":"` + sams.ID + `","reason":"no longer wanted"}`},
-		{"WithdrawBead", `{"bead":"yardr-nosuch","reason":"no longer wanted"}`},
+	for _, c := range []struct{ token, method, body string }{
+		{tablet.Token, "RewordBead", `{"bead":"yd-shed","title":"A new title"}`},
+		{tablet.Token, "RewordBead", `{"bead":"` + filed.ID + `","title":"A new title"}`},
+		{token, "WithdrawBead", `{"bead":"` + sams.ID + `","reason":"no longer wanted"}`},
+		{token, "WithdrawBead", `{"bead":"yardr-nosuch","reason":"no longer wanted"}`},
 	} {
-		if got := refusal(t, call(t, h, token, c.method, c.body)); got != missing {
+		if got := refusal(t, call(t, h, c.token, c.method, c.body)); got != missing {
 			t.Errorf("%s %s = %q, want the words for a name that matches nothing: %q", c.method, c.body, got, missing)
 		}
 	}
 	if b, err := st.GetBead(ctx, sams.ID); err != nil || b.Status != "open" || b.Title != "Sam's errand" {
 		t.Errorf("sam's request after the refusals is %+v, %v", b, err)
+	}
+	if b, err := st.GetBead(ctx, "yd-shed"); err != nil || b.Title != "Paint the shed red" || b.Body != "Three coats." {
+		t.Errorf("the shed after the refusals is %+v, %v", b, err)
 	}
 }
 

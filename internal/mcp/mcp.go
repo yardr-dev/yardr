@@ -13,7 +13,8 @@
 // not a new permission.
 //
 // The design's seven tools live here, and five it does not name:
-// reword and withdraw, the person's own say over a request they filed,
+// reword and withdraw, the person's own say over a request they filed
+// (an operator rewords any open one),
 // reply_to_mail, which answers one mail by its number, and
 // take_this_work, which takes a piece waiting for the person to work it
 // on their own machine (design yardr-w0wz), and wait_until, which waits
@@ -378,14 +379,15 @@ func Tools() []ToolDef {
 			Annotations: ToolAnnotations{
 				DestructiveHint: true,
 			},
-			Description: "Change the words of a request this person filed: its title, its details, or both. " +
-				"Only a request they filed themselves can be reworded, and only while nobody is working on it: once someone is, write to the yardmaster instead. " +
+			Description: "Change the words of a request: its title, its details, or both. " +
+				"A person who is an operator of the yard can reword any open request, whoever filed it and even while someone is working on it, who is told to read it again. " +
+				"Anyone else can reword only a request they filed themselves, and only while nobody is working on it: once someone is, write to the yardmaster instead. " +
 				"What you send replaces the old words as it stands, so send the whole new text, and leave out what stays as it is. At least one of title and body is needed. " +
 				"work is the work name from an earlier answer.",
 			InputSchema: schema(`{
 				"type": "object",
 				"properties": {
-					"work": {"type": "string", "description": "the work name from an earlier answer, of a request this person filed"},
+					"work": {"type": "string", "description": "the work name from an earlier answer"},
 					"title": {"type": "string", "description": "the new title: one line naming the thing wanted"},
 					"body": {"type": "string", "description": "the new details: what done looks like, and anything it is not"}
 				},
@@ -521,7 +523,7 @@ type Yard interface {
 	FileBead(ctx context.Context, title, body, project, actor string) (*store.Bead, error)
 	AddNote(ctx context.Context, id, text, actor string, files ...store.BlobFile) error
 	WithdrawBead(ctx context.Context, bead, reason, actor string) (*store.WithdrawnBead, error)
-	RewordBead(ctx context.Context, bead, title, body, actor string) (*store.RewordedBead, error)
+	RewordBead(ctx context.Context, bead, title, body, actor string, over *string) (*store.RewordedBead, error)
 	ListBeads(ctx context.Context, f store.BeadFilter) ([]store.Bead, error)
 	GetBead(ctx context.Context, id string) (*store.Bead, error)
 	Bead(ctx context.Context, id string, viewer ...string) (*store.BeadView, error)

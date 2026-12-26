@@ -136,9 +136,10 @@ the build of yardr that serves, and `X-Yardr-Pid`, its process.
 | code | what it says |
 |---|---|
 | `not-found` | the yard has no such user, crew member, peer |
-| `conflict` | a guarded write was drawn from a read that is stale: [`AnswerAskExpected`](#answeraskexpected), [`DeferAskExpected`](#deferaskexpected) and [`DeclineAskExpected`](#declineaskexpected) wrote nothing; read again |
+| `conflict` | a guarded write was drawn from a read that is stale: [`AnswerAskExpected`](#answeraskexpected), [`DeferAskExpected`](#deferaskexpected), [`DeclineAskExpected`](#declineaskexpected) and [`RewordBead`](#rewordbead) given `over` wrote nothing; read again |
 | `device-taken` | the user has a device of the name already: [`DevicePairOpen`](#devicepairopen) opened nothing, and the edge's enrolment enrolled nothing; remove it first or choose another name |
-| `taken`, `at-limit`, `ambiguous` | none of the calls below answers these today |
+| `ambiguous` | the name given for a bead matches several, as a short prefix can: say the whole name |
+| `taken`, `at-limit` | none of the calls below answers these today |
 | `replacing` | the server is about to start a newer build of itself, and did not run the call: see [Builds](#builds) |
 | `error` | anything else: an argument that cannot be read, a call the yard refuses |
 
@@ -210,13 +211,22 @@ POST /call/FileBead
 {"error":{"code":"error","message":"I don't know which of your projects this belongs to. Your projects are: drafts, kit, linegit, notes, press, web, yard. Tell me which one you mean, and I'll file it there"}}
 ```
 
-A request the caller did not file (nothing is changed, and the refusal says nothing of whether such work exists):
+A request a user who is no operator did not file (nothing is changed, and the refusal says nothing of whether such work exists):
 
 ```
 POST /call/RewordBead
-{"bead":"yd-shed","title":"A new title","actor":"jo"}
+{"bead":"yd-shed","title":"A new title","actor":"sam"}
 
 {"error":{"code":"error","message":"I can't find that among the requests you filed, so nothing was changed. This only works on a request you filed yourself; for anyone else's, write to the yardmaster"}}
+```
+
+A reword written over a body the bead no longer has (nothing is changed; read the bead again):
+
+```
+POST /call/RewordBead
+{"bead":"yd-shed","body":"The shed, and the gate.","over":"The shed alone.","actor":"jo"}
+
+{"error":{"code":"conflict","message":"stale: the bead's text changed since you read it"}}
 ```
 
 A number that is no mail of theirs (nothing is sent, and missing, another's and what is not mail are refused alike):
@@ -404,13 +414,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 403,
+  "seq": 406,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 401
+    "through": 404
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -432,13 +442,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 402,
+  "seq": 405,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 401
+    "through": 404
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -7816,14 +7826,15 @@ The bead is filed for the actor through the same path every filing takes: from a
 
 ### `RewordBead`
 
-Replaces the title, the body or both of a request the caller filed themselves with the words given, and nothing else about it changes. A blank title or body is one not given, so a client that sends `""` for what it leaves out cannot wipe a body; both blank, and a title of more than one line, are refused, and a long title is cut as filing cuts it. It reaches a request the caller filed and no other, told as [`WithdrawBead`](#withdrawbead) tells one it does not reach, and it is refused while any session holds the request: a builder at work would be judged against words it never read.
+Replaces the title, the body or both of a bead with the words given, and nothing else about it changes. A blank title or body is one not given, so a client that sends `""` for what it leaves out cannot wipe a body; both blank, and a title of more than one line, are refused, and a long title is cut as filing cuts it. For a user who is no operator it reaches a request they filed themselves and no other, told as [`WithdrawBead`](#withdrawbead) tells one it does not reach, and it is refused while any session holds the request: a builder at work would be judged against words it never read. An operator reaches any open bead, whoever filed it. One a session holds is changed too, and that session is left a note saying the title, the body or both changed, never the new words, so that it reads the bead again (unless it wrote them itself). A finished or withdrawn bead is refused to everyone. With `over`, the bead's body must still be the one the caller read, or the call is refused with `conflict` and nothing changes.
 
 | argument | type | |
 |---|---|---|
-| `bead` | string | the request: the work name of an earlier answer |
+| `bead` | string | the bead: the work name of an earlier answer |
 | `title` | string | the new title; left out or blank, the title stands. A title of more than one line is refused, and a long one is cut as filing cuts it |
 | `body` | string | the new details; left out or blank, the details stand |
-| `actor` | string | who rewords: the user's name, whose filing it is |
+| `actor` | string | who rewords: the user's name, the filer of the request or an operator |
+| `over` | string, may be absent | the body as the caller read it, to the byte: where the bead's body is no longer that one, the call is refused with `conflict`, even when the body read was empty. Left out, nothing is checked |
 
 ```
 POST /call/RewordBead
@@ -7876,25 +7887,78 @@ POST /call/RewordBead
 }
 ```
 
+```
+POST /call/RewordBead
+{"bead":"yd-bench","body":"Two slats are loose.","over":"The slats are loose.","actor":"jo"}
+
+{
+  "result": {
+    "bead": {
+      "id": "yd-bench",
+      "title": "Mend the bench",
+      "body": "Two slats are loose.",
+      "type": "task",
+      "stage": "new",
+      "status": "open",
+      "priority": 2,
+      "depot": "yard",
+      "labels": [],
+      "created_at": "2026-10-08T09:30:00Z",
+      "updated_at": "2026-10-08T09:30:00Z",
+      "created_by": "jo",
+      "originator": "jo"
+    },
+    "changed": true
+  }
+}
+```
+
+```
+POST /call/RewordBead
+{"bead":"yd-lantern","title":"Light the porch lantern","actor":"jo"}
+
+{
+  "result": {
+    "bead": {
+      "id": "yd-lantern",
+      "title": "Light the porch lantern",
+      "type": "task",
+      "stage": "new",
+      "status": "open",
+      "priority": 2,
+      "depot": "yard",
+      "labels": [],
+      "created_at": "2026-10-08T09:30:00Z",
+      "updated_at": "2026-10-08T09:30:00Z",
+      "created_by": "jo",
+      "originator": "jo",
+      "notify": "4n7k2qfz9m3x8v1c5b6t"
+    },
+    "changed": true
+  }
+}
+```
+
 | field of the result | type | |
 |---|---|---|
 | `bead` | object | the bead after the write |
 | `bead.id` | string | the reworded work's handle |
 | `bead.title` | string | the bead's title after the write |
-| `bead.body` | string | the bead's body after the write |
-| `bead.type` | string | `task` |
+| `bead.body` | string, may be absent | the bead's body after the write; absent where it has none |
+| `bead.type` | string | the bead's type |
 | `bead.stage` | string | the bead's stage: a reword moves no stage |
 | `bead.status` | string | `open` |
 | `bead.priority` | number | the bead's priority |
-| `bead.depot` | string | the project it was filed in |
+| `bead.depot` | string, may be absent | the project it was filed in; absent where it names none |
 | `bead.labels` | array of string | the bead's labels |
-| `bead.originator` | string | who it is for: who filed it |
+| `bead.originator` | string, may be absent | who it is for; absent where it names nobody |
 | `bead.created_by` | string | who filed it |
 | `bead.created_at` | time | when it was filed |
 | `bead.updated_at` | time | when it last changed |
+| `bead.notify` | string, may be absent | the session told that the words changed under it; absent where no session holds the bead, where nothing changed, and where the session wrote them itself |
 | `changed` | bool, may be absent | whether the write changed the title or the body; absent where it changed neither, and then nothing was written and no event was logged |
 
-Over the network `actor` is the device's user: left out it is filled in, and one naming anyone else is refused with no call made and nothing changed; on the socket it is the caller's word, as for [`AddNote`](#addnote). A reword that changed the words is then an `updated` event in the stream: read [`Bead`](#bead) again on it. A reword the bead already says answers the bead with no `changed`: the second request above is one.
+Over the network `actor` is the device's user: left out it is filled in, and one naming anyone else is refused with no call made and nothing changed; on the socket it is the caller's word, as for [`AddNote`](#addnote). A reword that changed the words is then an `updated` event in the stream: read [`Bead`](#bead) again on it. A reword the bead already says answers the bead with no `changed`: the second request above is one. The third names the body it was written over, which is still the bead's, so it saves. The last is an operator's, of a bead a session holds: `bead.notify` names the session told. An operator's name that matches no bead, or several, is answered `not-found` or `ambiguous`, not in the words for a filing of one's own.
 
 ### `WithdrawBead`
 
@@ -7941,7 +8005,7 @@ POST /call/WithdrawBead
   "result": {
     "bead": {
       "id": "yd-lantern",
-      "title": "Light the lantern",
+      "title": "Light the porch lantern",
       "type": "task",
       "stage": "new",
       "status": "closed",
@@ -7969,7 +8033,7 @@ POST /call/WithdrawBead
     "bead": {
       "id": "yd-bench",
       "title": "Mend the bench",
-      "body": "The slats are loose.",
+      "body": "Two slats are loose.",
       "type": "task",
       "stage": "new",
       "status": "closed",
@@ -8086,7 +8150,7 @@ POST /call/MailExchange
         ]
       },
       {
-        "seq": 293,
+        "seq": 296,
         "at": "2026-10-08T09:30:00Z",
         "from": "jo",
         "to": "yardmaster",
@@ -11096,7 +11160,7 @@ POST /call/UninviteTeammate
 {
   "result": {
     "bead": "yd-uninvite",
-    "ask": 113
+    "ask": 114
   }
 }
 ```
@@ -11139,7 +11203,7 @@ POST /call/InviteTeammate
 {
   "result": {
     "bead": "yd-invite",
-    "ask": 114
+    "ask": 115
   }
 }
 ```
@@ -12281,7 +12345,7 @@ Reads the messages a mapping card holds: the bodies of the deliveries of a sende
 
 ```
 POST /call/IdentityHeldPayloads
-{"bead":"yd-held","ask":115,"actor":"jo"}
+{"bead":"yd-held","ask":116,"actor":"jo"}
 
 {
   "result": ["{\"channel\":\"C1\",\"sender\":\"U222\",\"text\":\"Is the shed still free on Monday?\"}"]
@@ -12817,7 +12881,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 399
+    "head": 402
   }
 }
 ```
@@ -12865,7 +12929,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 399
+    "head": 402
   }
 }
 ```
@@ -12908,7 +12972,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 399
+    "head": 402
   }
 }
 ```

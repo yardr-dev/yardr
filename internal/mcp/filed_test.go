@@ -86,9 +86,9 @@ func (y *beforeWriteYard) WithdrawBead(ctx context.Context, bead, reason, actor 
 	return y.Yard.WithdrawBead(ctx, bead, reason, actor)
 }
 
-func (y *beforeWriteYard) RewordBead(ctx context.Context, bead, title, body, actor string) (*store.RewordedBead, error) {
+func (y *beforeWriteYard) RewordBead(ctx context.Context, bead, title, body, actor string, over *string) (*store.RewordedBead, error) {
 	y.once()
-	return y.Yard.RewordBead(ctx, bead, title, body, actor)
+	return y.Yard.RewordBead(ctx, bead, title, body, actor, over)
 }
 
 // shown is a piece of work as a failure message reads it.
@@ -98,11 +98,11 @@ func shown(b *store.Bead) string {
 }
 
 // refusesOthers holds a tool, called through try with a work name, to the
-// rule both tools share: work that is not a request the person filed
-// (another person's, the crew's filing for them, a name that matches
-// nothing, a prefix that matches several) is refused in one set of words,
-// which say nothing of whether such work exists, and is left as it was.
-func refusesOthers(t *testing.T, y *yard, try func(work string) error) {
+// rule both tools share: work that is not a request user filed (another
+// person's, the crew's filing for them, a name that matches nothing, a
+// prefix that matches several) is refused in one set of words, which say
+// nothing of whether such work exists, and is left as it was.
+func refusesOthers(t *testing.T, y *yard, user string, try func(work string) error) {
 	t.Helper()
 	bob := &mcp.Service{Yard: y.st, User: "bob", Now: time.Now}
 	for _, id := range []string{"bobs-abcd1", "bobs-abcd2"} {
@@ -112,7 +112,7 @@ func refusesOthers(t *testing.T, y *yard, try func(work string) error) {
 	}
 	others := map[string]string{
 		"another person's":           y.filed(t, bob, "Bob's request"),
-		"filed by the crew for them": y.work(t, "Filed for ada by the crew", "yardr", "ada"),
+		"filed by the crew for them": y.work(t, "Filed for "+user+" by the crew", "yardr", user),
 		"a prefix matching several":  "bobs-abcd",
 	}
 	nothing := try("yardr-nosuch")
@@ -185,7 +185,7 @@ func TestWithdraw(t *testing.T) {
 	}
 
 	// Another's request and a name that matches nothing are refused alike.
-	refusesOthers(t, y, func(work string) error {
+	refusesOthers(t, y, "ada", func(work string) error {
 		_, err := s.Withdraw(y.ctx, work, "no longer wanted")
 		return err
 	})
@@ -387,7 +387,7 @@ func TestReword(t *testing.T) {
 		{own, "One line\nand another", ""},
 	} {
 		_, adapterErr := s.Reword(y.ctx, c.work, c.title, c.body)
-		_, storeErr := y.st.RewordBead(y.ctx, c.work, c.title, c.body, "ada")
+		_, storeErr := y.st.RewordBead(y.ctx, c.work, c.title, c.body, "ada", nil)
 		if adapterErr == nil || storeErr == nil || adapterErr.Error() != storeErr.Error() {
 			t.Errorf("Reword(%q, %q, %q): adapter %v, store %v, want the same words", c.work, c.title, c.body, adapterErr, storeErr)
 		}
@@ -413,11 +413,16 @@ func TestReword(t *testing.T) {
 		}
 	}
 
-	// Once a session holds it, the words are not changed under it.
-	building := y.own(t, store.NewBead{Title: "Under a builder", Depot: "yardr", Stage: "new"})
+	// Once a session holds it, the words are not changed under it by anyone
+	// but an operator: cal is a user who is none.
+	if _, err := y.st.AddUser(y.ctx, "cal", "ada"); err != nil {
+		t.Fatal(err)
+	}
+	cal := &mcp.Service{Yard: y.st, User: "cal", Now: time.Now}
+	building := y.filed(t, cal, "Under a builder")
 	sess := y.held(t, building, "yardr-builders")
 	held := y.get(t, building)
-	if _, err := s.Reword(y.ctx, building, "A new title", ""); err == nil || !strings.Contains(err.Error(), "Someone is working on it right now") ||
+	if _, err := cal.Reword(y.ctx, building, "A new title", ""); err == nil || !strings.Contains(err.Error(), "Someone is working on it right now") ||
 		!strings.Contains(err.Error(), "Write to the yardmaster") {
 		t.Errorf("rewording a request a session holds = %v", err)
 	} else {
@@ -430,8 +435,8 @@ func TestReword(t *testing.T) {
 	// The rules are checked in the write they guard: one a session
 	// claimed since the person read it is refused in those words, not
 	// reworded under the builder that has just begun.
-	raced := y.filed(t, s, "Raced by a builder")
-	racing := &mcp.Service{Yard: &beforeWriteYard{Yard: y.st, hook: func() { y.held(t, raced, "yardr-builders") }}, User: "ada", Now: time.Now}
+	raced := y.filed(t, cal, "Raced by a builder")
+	racing := &mcp.Service{Yard: &beforeWriteYard{Yard: y.st, hook: func() { y.held(t, raced, "yardr-builders") }}, User: "cal", Now: time.Now}
 	if _, err := racing.Reword(y.ctx, raced, "Changed under the builder", ""); err == nil || !strings.Contains(err.Error(), "Someone is working on it right now") {
 		t.Errorf("rewording a request that changed under the call = %v", err)
 	} else {
@@ -453,8 +458,22 @@ func TestReword(t *testing.T) {
 	if got := y.get(t, gone); got.Title != "Withdrawn before long" {
 		t.Errorf("a closed request was reworded: %s", shown(got))
 	}
-	refusesOthers(t, y, func(work string) error {
-		_, err := s.Reword(y.ctx, work, "A new title", "")
+	refusesOthers(t, y, "cal", func(work string) error {
+		_, err := cal.Reword(y.ctx, work, "A new title", "")
 		return err
 	})
+
+	// ada is the operator, who rewords any open request: one another filed,
+	// and one a session holds.
+	res, err = s.Reword(y.ctx, building, "The operator's title", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain(t, res.Text)
+	if want := `Reworded: it is now "The operator's title".`; res.Text != want {
+		t.Errorf("the operator's reword = %q, want %q", res.Text, want)
+	}
+	if got := y.get(t, building); got.Title != "The operator's title" || got.Session == nil || *got.Session != sess.ID {
+		t.Errorf("the request the operator reworded under a session is %s", shown(got))
+	}
 }

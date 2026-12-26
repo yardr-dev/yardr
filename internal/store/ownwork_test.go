@@ -439,12 +439,34 @@ func ownHeld(t *testing.T, api store.API, ctx context.Context, bead, group strin
 	}
 }
 
+// ownPane runs a session of a bead's agent, whose actor is pane-new, and
+// answers the context of a call from its pane.
+func ownPane(t *testing.T, api store.API, ctx context.Context) context.Context {
+	t.Helper()
+	if err := api.PutGroup(ctx, store.Group{Name: "g", Runner: "fake"}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	b, err := api.CreateBead(ctx, store.NewBead{Title: "the pane's bead", For: "bob"}, "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := api.Claim(ctx, b.ID, "g", "new", "yard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const panePID = 1 << 30
+	if err := api.MarkRunning(ctx, sess.ID, map[string]any{"agent": "pane-new", "shell_pid": panePID}); err != nil {
+		t.Fatal(err)
+	}
+	return store.WithCaller(ctx, panePID)
+}
+
 // ownBlind holds a call to the rule both own-work writes share: work that
-// is not a request the person filed (another person's, the crew's filing
-// for them, a name that matches nothing, a prefix that matches several)
-// is refused in one set of words, which say nothing of whether such work
+// is not a request user filed (another person's, the crew's filing for
+// them, a name that matches nothing, a prefix that matches several) is
+// refused in one set of words, which say nothing of whether such work
 // exists, wrap no sentinel, and leave the work as it was.
-func ownBlind(t *testing.T, api store.API, ctx context.Context, try func(work string) error) {
+func ownBlind(t *testing.T, api store.API, ctx context.Context, user string, try func(work string) error) {
 	t.Helper()
 	for _, id := range []string{"bobs-abcd1", "bobs-abcd2"} {
 		if _, err := api.CreateBead(ctx, store.NewBead{ID: id, Title: "Bob's " + id, Type: "task", Depot: "yardr", For: "bob"}, "bob"); err != nil {
@@ -455,7 +477,7 @@ func ownBlind(t *testing.T, api store.API, ctx context.Context, try func(work st
 	if err != nil {
 		t.Fatal(err)
 	}
-	crews, err := api.CreateBead(ctx, store.NewBead{Title: "Filed for ada by the crew", Depot: "yardr", For: "ada"}, "yardmaster")
+	crews, err := api.CreateBead(ctx, store.NewBead{Title: "Filed for " + user + " by the crew", Depot: "yardr", For: user}, "yardmaster")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,7 +556,7 @@ func TestWithdrawBead(t *testing.T) {
 		t.Fatalf("the close reason after a second withdrawal is %+v, %v", again, err)
 	}
 	// Another's request and a name that matches nothing are refused alike.
-	ownBlind(t, api, ctx, func(work string) error {
+	ownBlind(t, api, ctx, "ada", func(work string) error {
 		_, err := api.WithdrawBead(ctx, work, "no longer wanted", "ada")
 		return err
 	})
@@ -645,22 +667,7 @@ func TestWithdrawBead(t *testing.T) {
 	}
 	// From a bead agent's pane the call reaches what the agent filed
 	// itself and no other: the pane's author is who the filer check judges.
-	if err := api.PutGroup(ctx, store.Group{Name: "g", Runner: "fake"}, "ada"); err != nil {
-		t.Fatal(err)
-	}
-	pane, err := api.CreateBead(ctx, store.NewBead{Title: "the pane's bead", For: "bob"}, "ada")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sess, err := api.Claim(ctx, pane.ID, "g", "new", "yard")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const panePID = 1 << 30
-	if err := api.MarkRunning(ctx, sess.ID, map[string]any{"agent": "pane-new", "shell_pid": panePID}); err != nil {
-		t.Fatal(err)
-	}
-	paneCtx := store.WithCaller(ctx, panePID)
+	paneCtx := ownPane(t, api, ctx)
 	followup, err := owned.CreateBead(paneCtx, store.NewBead{Title: "the agent's follow-up"}, "pane-new")
 	if err != nil {
 		t.Fatal(err)
@@ -674,9 +681,9 @@ func TestWithdrawBead(t *testing.T) {
 	}
 }
 
-// Rewording replaces the title, the body or both of a request the person
-// filed, and nothing else about it changes. It is refused while a session
-// holds the request.
+// Rewording replaces the title, the body or both of a bead, and nothing else
+// about it changes. A person rewords what they filed, and not while a session
+// holds it; an operator rewords any open bead, whose session is told.
 func TestRewordBead(t *testing.T) {
 	api, owned, ctx := ownSetup(t)
 	ownDepot(t, api, ctx, "yardr")
@@ -695,7 +702,7 @@ func TestRewordBead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reworded, err := api.RewordBead(ctx, own, " Write the annual report ", "What done looks like: a page and a chart.\n\nNot a slide deck.\n", "ada")
+	reworded, err := api.RewordBead(ctx, own, " Write the annual report ", "What done looks like: a page and a chart.\n\nNot a slide deck.\n", "ada", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -734,13 +741,13 @@ func TestRewordBead(t *testing.T) {
 	}
 	// A title alone leaves the details as they are, and the details alone
 	// leave the title.
-	if _, err := api.RewordBead(ctx, own, "Write the yearly report", "", "ada"); err != nil {
+	if _, err := api.RewordBead(ctx, own, "Write the yearly report", "", "ada", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := api.GetBead(ctx, own); err != nil || got.Title != "Write the yearly report" || got.Body != after.Body {
 		t.Fatalf("after the title alone: %+v, %v", got, err)
 	}
-	if _, err := api.RewordBead(ctx, own, "", "Just a page.", "ada"); err != nil {
+	if _, err := api.RewordBead(ctx, own, "", "Just a page.", "ada", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := api.GetBead(ctx, own); err != nil || got.Title != "Write the yearly report" || got.Body != "Just a page." {
@@ -756,7 +763,7 @@ func TestRewordBead(t *testing.T) {
 		return len(evs)
 	}
 	events := logged()
-	reworded, err = api.RewordBead(ctx, own, "Write the yearly report", "Just a page.", "ada")
+	reworded, err = api.RewordBead(ctx, own, "Write the yearly report", "Just a page.", "ada", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -775,16 +782,16 @@ func TestRewordBead(t *testing.T) {
 		{"  ", "\n", "say the new title, the new details, or both, in your words"},
 		{"One line\nand another", "", "title: say it as one line, and put the rest in the details"},
 	} {
-		if _, err := api.RewordBead(ctx, own, c.title, c.body, "ada"); err == nil || err.Error() != c.want {
+		if _, err := api.RewordBead(ctx, own, c.title, c.body, "ada", nil); err == nil || err.Error() != c.want {
 			t.Errorf("RewordBead(%q, %q) = %v, want %q", c.title, c.body, err, c.want)
 		}
 	}
-	if _, err := api.RewordBead(ctx, " ", "A title", "", "ada"); err == nil ||
+	if _, err := api.RewordBead(ctx, " ", "A title", "", "ada", nil); err == nil ||
 		err.Error() != "say which piece of work: its work name, from an earlier answer" {
 		t.Errorf("rewording no work = %v", err)
 	}
 	long := strings.Repeat("word ", 40) + "end"
-	reworded, err = api.RewordBead(ctx, own, long, "", "ada")
+	reworded, err = api.RewordBead(ctx, own, long, "", "ada", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -794,32 +801,51 @@ func TestRewordBead(t *testing.T) {
 	if got := reworded.Bead.Title; !strings.HasSuffix(got, "…") || utf8.RuneCountInString(got) > 161 || !strings.HasPrefix(long, strings.TrimSuffix(got, "…")) {
 		t.Fatalf("a long title was kept as %q, want 160 runes with an ellipsis", got)
 	}
-	// Another's request and a name that matches nothing are refused alike.
-	ownBlind(t, api, ctx, func(work string) error {
-		_, err := api.RewordBead(ctx, work, "A new title", "", "ada")
-		return err
-	})
-	// A request finished or withdrawn already is refused, and is left as
-	// it was.
-	gone := ownFile(t, api, ctx, "Withdrawn before long", "new")
-	if _, err := api.WithdrawBead(ctx, gone, "no longer wanted", "ada"); err != nil {
+	// To a user who is no operator, another's request and a name that
+	// matches nothing are refused alike. cal is that user: ada is the
+	// operator, whom the yard holds to no filing of their own (below).
+	if _, err := api.AddUser(ctx, "cal", "ada"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := api.RewordBead(ctx, gone, "Back again", "", "ada"); err == nil ||
-		err.Error() != "That one is finished or withdrawn already, so there is nothing to change" {
-		t.Fatalf("rewording a closed request = %v", err)
+	ownBlind(t, api, ctx, "cal", func(work string) error {
+		_, err := api.RewordBead(ctx, work, "A new title", "", "cal", nil)
+		return err
+	})
+	// calFiles is cal's own filing, as ownFile is ada's.
+	calFiles := func(title string) string {
+		t.Helper()
+		b, err := api.CreateBead(ctx, store.NewBead{Title: title, Depot: "yardr", Stage: "new", For: "cal"}, "cal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.ID
 	}
-	if got, err := api.GetBead(ctx, gone); err != nil || got.Title != "Withdrawn before long" {
-		t.Fatalf("a closed request was reworded: %+v, %v", got, err)
+	// A request finished or withdrawn already is refused, to its filer and
+	// to the operator alike, and is left as it was.
+	for actor, gone := range map[string]string{
+		"ada": ownFile(t, api, ctx, "Withdrawn before long", "new"),
+		"cal": calFiles("Withdrawn before long"),
+	} {
+		if _, err := api.WithdrawBead(ctx, gone, "no longer wanted", actor); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := api.RewordBead(ctx, gone, "Back again", "", actor, nil); err == nil ||
+			err.Error() != "That one is finished or withdrawn already, so there is nothing to change" {
+			t.Fatalf("%s rewording a closed request = %v", actor, err)
+		}
+		if got, err := api.GetBead(ctx, gone); err != nil || got.Title != "Withdrawn before long" {
+			t.Fatalf("a closed request was reworded: %+v, %v", got, err)
+		}
 	}
-	// Once a session holds it, the words are not changed under it.
-	building := ownFile(t, api, ctx, "Under a builder", "new")
+	// Once a session holds it, the words are not changed under it by anyone
+	// but the operator.
+	building := calFiles("Under a builder")
 	ownHeld(t, api, ctx, building, "yardr-builders")
 	held, err := api.GetBead(ctx, building)
 	if err != nil || held.Session == nil {
 		t.Fatal("the builder holds nothing")
 	}
-	_, err = api.RewordBead(ctx, building, "A new title", "", "ada")
+	_, err = api.RewordBead(ctx, building, "A new title", "", "cal", nil)
 	if err == nil || !strings.Contains(err.Error(), "Someone is working on it right now") ||
 		!strings.Contains(err.Error(), "Write to the yardmaster") {
 		t.Fatalf("rewording a request a session holds = %v", err)
@@ -833,13 +859,13 @@ func TestRewordBead(t *testing.T) {
 	// crosses the call to carry the standing. A claim that lands after
 	// the write instead lands on the new words: the write and the claim
 	// each stand.
-	raced := ownFile(t, api, ctx, "Raced by a builder", "new")
+	raced := calFiles("Raced by a builder")
 	read, err := api.GetBead(ctx, raced)
 	if err != nil || read.Session != nil {
 		t.Fatal("the raced request is held already")
 	}
 	ownHeld(t, api, ctx, raced, "yardr-builders")
-	if _, err := api.RewordBead(ctx, raced, "Changed under the builder", "", "ada"); err == nil ||
+	if _, err := api.RewordBead(ctx, raced, "Changed under the builder", "", "cal", nil); err == nil ||
 		!strings.Contains(err.Error(), "Someone is working on it right now") {
 		t.Errorf("rewording a request claimed under the call = %v", err)
 	}
@@ -847,7 +873,7 @@ func TestRewordBead(t *testing.T) {
 		t.Errorf("the request after the refused reword is %+v, %v", got, err)
 	}
 	first := ownFile(t, api, ctx, "Reworded, then claimed", "new")
-	if _, err := api.RewordBead(ctx, first, "The new words", "", "ada"); err != nil {
+	if _, err := api.RewordBead(ctx, first, "The new words", "", "ada", nil); err != nil {
 		t.Fatal(err)
 	}
 	ownHeld(t, api, ctx, first, "yardr-builders")
@@ -859,7 +885,7 @@ func TestRewordBead(t *testing.T) {
 	// statement on the call's context, which the socket client does not
 	// carry, so the call is the owner's.
 	away := ownFile(t, api, ctx, "Reworded away from the yard", "new")
-	if _, err := owned.RewordBead(store.WithVia(ctx, "ada", "phone"), away, "Reworded from the train", "", "ada"); err != nil {
+	if _, err := owned.RewordBead(store.WithVia(ctx, "ada", "phone"), away, "Reworded from the train", "", "ada", nil); err != nil {
 		t.Fatal(err)
 	}
 	evs, err = api.Events(ctx, away, 5)
@@ -874,5 +900,97 @@ func TestRewordBead(t *testing.T) {
 	}
 	if via != "phone" {
 		t.Errorf("the reword through the device is via %q, want phone", via)
+	}
+	// The operator rewords any open bead, whoever filed it. The body they
+	// say they wrote over is the one the bead has, byte for byte, so it
+	// saves; one that is no longer it changes nothing.
+	oldBody, newBody := "The old words.\n", "The operator's words."
+	crews, err := api.CreateBead(ctx, store.NewBead{Title: "Filed by the crew", Body: oldBody, Depot: "yardr", Stage: "new", For: "cal"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reworded, err = api.RewordBead(ctx, crews.ID, "Reworded by the operator", newBody, "ada", &oldBody)
+	if err != nil || !reworded.Changed || reworded.Bead.Body != newBody || reworded.Bead.Notify != "" {
+		t.Fatalf("the operator's reword of the crew's filing = %+v, %v", reworded, err)
+	}
+	stale, err := api.GetBead(ctx, crews.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.RewordBead(ctx, crews.ID, "Over stale words", "Newer words.", "ada", &oldBody); !errors.Is(err, store.ErrConflict) ||
+		!strings.Contains(err.Error(), "the bead's text changed since you read it") {
+		t.Errorf("rewording over a body the bead no longer has = %v, want the conflict", err)
+	}
+	if got, err := api.GetBead(ctx, crews.ID); err != nil || got.Revision != stale.Revision {
+		t.Errorf("a stale reword changed the bead: %+v, %v", got, err)
+	}
+	// An empty body is still a body the caller can name. Once it has text,
+	// over="" must be stale rather than indistinguishable from leaving over out.
+	empty, err := api.CreateBead(ctx, store.NewBead{Title: "Blank body", Depot: "yardr", Stage: "new", For: "cal"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	filled := "Someone added details."
+	if _, err := api.UpdateBead(ctx, empty.ID, store.BeadPatch{Body: &filled}, store.Expect{}, "yardmaster"); err != nil {
+		t.Fatal(err)
+	}
+	blank := ""
+	beforeBlankGuard, err := api.GetBead(ctx, empty.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := api.RewordBead(ctx, empty.ID, "A stale title", "", "ada", &blank); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("rewording over an empty body that changed = %v, want conflict", err)
+	}
+	if got, err := api.GetBead(ctx, empty.ID); err != nil || got.Revision != beforeBlankGuard.Revision || got.Title != "Blank body" {
+		t.Errorf("rewording over the stale empty body changed the bead: %+v, %v", got, err)
+	}
+	// A note and a claim move the revision and not the text, so the save
+	// still goes through, and the session holding it is told once that the
+	// body changed, never the new words.
+	if err := api.AddNote(ctx, crews.ID, "a remark", "cal"); err != nil {
+		t.Fatal(err)
+	}
+	ownHeld(t, api, ctx, crews.ID, "yardr-builders")
+	held, err = api.GetBead(ctx, crews.ID)
+	if err != nil || held.Session == nil || held.Revision == stale.Revision {
+		t.Fatalf("the held bead is %+v, %v", held, err)
+	}
+	reworded, err = api.RewordBead(ctx, crews.ID, "", "Held and reworded.", "ada", &newBody)
+	if err != nil || !reworded.Changed || reworded.Bead.Notify != *held.Session {
+		t.Fatalf("the operator's reword of a held bead = %+v, %v", reworded, err)
+	}
+	notes, err := api.Notes(ctx, crews.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := slices.DeleteFunc(notes, func(n store.Note) bool { return n.Notify != *held.Session })
+	if len(told) != 1 || told[0].Author != "ada" ||
+		told[0].Text != "body changed: read the bead again (yardr bead show "+crews.ID+")" {
+		t.Errorf("the session was told %+v, want one note that the body changed", told)
+	}
+	// A call from a bead agent's pane is judged as the pane's own author,
+	// whatever name it gives, and that is no operator.
+	before, err = api.GetBead(ctx, crews.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owned.RewordBead(ownPane(t, api, ctx), crews.ID, "Taken over", "", "ada", nil); err == nil ||
+		!strings.Contains(err.Error(), "I can't find that among the requests you filed") {
+		t.Errorf("rewording from a pane that names the operator = %v", err)
+	}
+	if got, err := api.GetBead(ctx, crews.ID); err != nil || got.Revision != before.Revision {
+		t.Errorf("the pane changed the bead: %+v, %v", got, err)
+	}
+	// A yard with no operator has none to reach another's bead: each keeps
+	// to their own filing.
+	bare := storetest.New(t)
+	nobodys, err := bare.CreateBead(ctx, store.NewBead{Title: "The crew's"}, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bare.RewordBead(ctx, nobodys.ID, "Mine now", "", "cal", nil); err == nil ||
+		!strings.Contains(err.Error(), "I can't find that among the requests you filed") {
+		t.Errorf("rewording another's bead in a yard with no operator = %v", err)
 	}
 }

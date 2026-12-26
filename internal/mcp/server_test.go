@@ -45,7 +45,7 @@ func (f *fakeYard) AddNote(context.Context, string, string, string, ...store.Blo
 func (f *fakeYard) WithdrawBead(context.Context, string, string, string) (*store.WithdrawnBead, error) {
 	return nil, errors.New("fakeYard withdraws nothing")
 }
-func (f *fakeYard) RewordBead(context.Context, string, string, string, string) (*store.RewordedBead, error) {
+func (f *fakeYard) RewordBead(context.Context, string, string, string, string, *string) (*store.RewordedBead, error) {
 	return nil, errors.New("fakeYard rewords nothing")
 }
 func (f *fakeYard) ListBeads(context.Context, store.BeadFilter) ([]store.Bead, error) {

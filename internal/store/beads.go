@@ -1426,41 +1426,8 @@ func (s *Store) UpdateBead(ctx context.Context, id string, p BeadPatch, exp Expe
 		if err != nil {
 			return err
 		}
-		if !titleChanged && !bodyChanged {
-			return nil
-		}
-		row, err := w.loadBead(id)
-		if err != nil {
-			return err
-		}
-		if row.Session == nil {
-			return nil
-		}
-		sess, err := w.callerSession(ctx, exp, row)
-		if err != nil {
-			return err
-		}
-		writer := ""
-		if sess != nil {
-			writer = sess.ID
-		}
-		if writer == *row.Session {
-			return nil
-		}
-		what := "body and title"
-		switch {
-		case bodyChanged && !titleChanged:
-			what = "body"
-		case titleChanged && !bodyChanged:
-			what = "title"
-		}
-		text := fmt.Sprintf("%s changed: read the bead again (yardr bead show %s)", what, row.ID)
-		if _, err := w.addNotedNotify(row, NoteNote, text, actor, *row.Session, nil); err != nil {
-			return err
-		}
-		result = &row.Bead
-		result.Notify = *row.Session
-		return nil
+		result, err = w.tellRewritten(ctx, result, exp, actor, titleChanged, bodyChanged)
+		return err
 	})
 	return result, err
 }

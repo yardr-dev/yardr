@@ -1194,33 +1194,37 @@ var apiCalls = []apiCall{
 	},
 	{
 		method: "RewordBead",
-		says:   "Replaces the title, the body or both of a request the caller filed themselves with the words given, and nothing else about it changes. A blank title or body is one not given, so a client that sends `\"\"` for what it leaves out cannot wipe a body; both blank, and a title of more than one line, are refused, and a long title is cut as filing cuts it. It reaches a request the caller filed and no other, told as [`WithdrawBead`](#withdrawbead) tells one it does not reach, and it is refused while any session holds the request: a builder at work would be judged against words it never read.",
+		says:   "Replaces the title, the body or both of a bead with the words given, and nothing else about it changes. A blank title or body is one not given, so a client that sends `\"\"` for what it leaves out cannot wipe a body; both blank, and a title of more than one line, are refused, and a long title is cut as filing cuts it. For a user who is no operator it reaches a request they filed themselves and no other, told as [`WithdrawBead`](#withdrawbead) tells one it does not reach, and it is refused while any session holds the request: a builder at work would be judged against words it never read. An operator reaches any open bead, whoever filed it. One a session holds is changed too, and that session is left a note saying the title, the body or both changed, never the new words, so that it reads the bead again (unless it wrote them itself). A finished or withdrawn bead is refused to everyone. With `over`, the bead's body must still be the one the caller read, or the call is refused with `conflict` and nothing changes.",
 		args: []field{
-			{"bead", "string", "the request: the work name of an earlier answer"},
+			{"bead", "string", "the bead: the work name of an earlier answer"},
 			{"title", "string", "the new title; left out or blank, the title stands. A title of more than one line is refused, and a long one is cut as filing cuts it"},
 			{"body", "string", "the new details; left out or blank, the details stand"},
-			{"actor", "string", "who rewords: the user's name, whose filing it is"},
+			{"actor", "string", "who rewords: the user's name, the filer of the request or an operator"},
+			{"over", "string?", "the body as the caller read it, to the byte: where the bead's body is no longer that one, the call is refused with `conflict`, even when the body read was empty. Left out, nothing is checked"},
 		},
 		requests: []string{`{"bead":"yd-bench","title":"Mend the bench","actor":"jo"}`,
-			`{"bead":"yd-bench","body":"The slats are loose.","actor":"jo"}`},
+			`{"bead":"yd-bench","body":"The slats are loose.","actor":"jo"}`,
+			`{"bead":"yd-bench","body":"Two slats are loose.","over":"The slats are loose.","actor":"jo"}`,
+			`{"bead":"yd-lantern","title":"Light the porch lantern","actor":"jo"}`},
 		fields: []field{
 			{"bead", "object", "the bead after the write"},
 			{"bead.id", "string", "the reworded work's handle"},
 			{"bead.title", "string", "the bead's title after the write"},
-			{"bead.body", "string", "the bead's body after the write"},
-			{"bead.type", "string", "`task`"},
+			{"bead.body", "string?", "the bead's body after the write; absent where it has none"},
+			{"bead.type", "string", "the bead's type"},
 			{"bead.stage", "string", "the bead's stage: a reword moves no stage"},
 			{"bead.status", "string", "`open`"},
 			{"bead.priority", "number", "the bead's priority"},
-			{"bead.depot", "string", "the project it was filed in"},
+			{"bead.depot", "string?", "the project it was filed in; absent where it names none"},
 			{"bead.labels", "array of string", "the bead's labels"},
-			{"bead.originator", "string", "who it is for: who filed it"},
+			{"bead.originator", "string?", "who it is for; absent where it names nobody"},
 			{"bead.created_by", "string", "who filed it"},
 			{"bead.created_at", "time", "when it was filed"},
 			{"bead.updated_at", "time", "when it last changed"},
+			{"bead.notify", "string?", "the session told that the words changed under it; absent where no session holds the bead, where nothing changed, and where the session wrote them itself"},
 			{"changed", "bool?", "whether the write changed the title or the body; absent where it changed neither, and then nothing was written and no event was logged"},
 		},
-		after: "Over the network `actor` is the device's user: left out it is filled in, and one naming anyone else is refused with no call made and nothing changed; on the socket it is the caller's word, as for [`AddNote`](#addnote). A reword that changed the words is then an `updated` event in the stream: read [`Bead`](#bead) again on it. A reword the bead already says answers the bead with no `changed`: the second request above is one.",
+		after: "Over the network `actor` is the device's user: left out it is filled in, and one naming anyone else is refused with no call made and nothing changed; on the socket it is the caller's word, as for [`AddNote`](#addnote). A reword that changed the words is then an `updated` event in the stream: read [`Bead`](#bead) again on it. A reword the bead already says answers the bead with no `changed`: the second request above is one. The third names the body it was written over, which is still the bead's, so it saves. The last is an operator's, of a bead a session holds: `bead.notify` names the session told. An operator's name that matches no bead, or several, is answered `not-found` or `ambiguous`, not in the words for a filing of one's own.",
 	},
 	{
 		method: "WithdrawBead",
@@ -2634,7 +2638,8 @@ var apiErrors = []struct{ method, request, says string }{
 	{"AnswerAskExpected", `{"bead":"yd-links","ask":3,"turn":0,"option":2,"actor":"jo"}`, "A guarded write drawn from a read that is stale (here the ask `AnswerAsk` answered above):"},
 	{"AnswerAsk", `{"bead":"yd-links","ask":3,"turn":1,"option":2,"actor":"jo"}`, "A turn sent to the unguarded call, which has none:"},
 	{"FileBead", `{"title":"Water the allotment","project":"storage","actor":"jo"}`, "A project that names no depot (nothing is filed, and the refusal lists the person's projects):"},
-	{"RewordBead", `{"bead":"yd-shed","title":"A new title","actor":"jo"}`, "A request the caller did not file (nothing is changed, and the refusal says nothing of whether such work exists):"},
+	{"RewordBead", `{"bead":"yd-shed","title":"A new title","actor":"sam"}`, "A request a user who is no operator did not file (nothing is changed, and the refusal says nothing of whether such work exists):"},
+	{"RewordBead", `{"bead":"yd-shed","body":"The shed, and the gate.","over":"The shed alone.","actor":"jo"}`, "A reword written over a body the bead no longer has (nothing is changed; read the bead again):"},
 	{"ReplyMail", `{"mail":999999,"message":"Friday.","actor":"jo"}`, "A number that is no mail of theirs (nothing is sent, and missing, another's and what is not mail are refused alike):"},
 	{"MailExchange", `{"user":"jo","seq":999999,"actor":"jo"}`, "A number that is no mail of theirs (nothing is read, and missing, another's and what is not mail are refused alike):"},
 }
@@ -5168,6 +5173,12 @@ var beadRevision = regexp.MustCompile(`"revision": "[0-9A-Z]{26}"`)
 // beadRevisionCompact is a revision in a request as sent, without a space.
 var beadRevisionCompact = regexp.MustCompile(`"revision":"[0-9A-Z]{26}"`)
 
+// exampleSession stands for a session's id in the doc, which is random: the
+// one a reword under a session says it told.
+const exampleSession = "4n7k2qfz9m3x8v1c5b6t"
+
+var toldSession = regexp.MustCompile(`"notify": "[a-z0-9]{20}"`)
+
 // exampleUUIDs stand for the batch's event uuids in the doc, in order:
 // each is derived from the sending day, so the doc is the same on every
 // run. The example's batch holds three events, a daily and two crew days.
@@ -5309,6 +5320,7 @@ func callsDoc(run *apiRun, calls []apiCall) []string {
 			shown = pairQRCode.ReplaceAllString(shown, `#`+examplePairCode+`#`)
 			shown = pairQREnd.ReplaceAllString(shown, `#`+examplePairCode+`"`)
 			shown = pairingUntil.ReplaceAllString(shown, "good until 09:30:00")
+			shown = toldSession.ReplaceAllString(shown, `"notify": "`+exampleSession+`"`)
 			shown = limitEnd.ReplaceAllString(shown, "until Thu 8 Oct 09:30)")
 			shown = beadRevision.ReplaceAllString(shown, `"revision": "`+exampleRevision+`"`)
 			shown = scrubUUIDs(shown)

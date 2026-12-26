@@ -803,7 +803,9 @@ func TestUserCallsAreMadeAsTheUser(t *testing.T) {
 		{"FileBead", `{"title":"Filed as sam","actor":"sam"}`, `this device calls as jo: \"actor\" is jo or left out, not sam`},
 		{"WithdrawBead", `{"bead":"yd-shed","reason":"gone","actor":"sam"}`, `this device calls as jo: \"actor\" is jo or left out, not sam`},
 		{"RewordBead", `{"bead":"yd-shed","title":"Shed","actor":"sam"}`, `this device calls as jo: \"actor\" is jo or left out, not sam`},
-		{"RewordBead", `{"bead":"yd-shed","title":"Shed"}`, `I can't find that among the requests you filed`},
+		// jo is the operator, so their name is answered as the store answers
+		// them, not in the words for a user who filed nothing.
+		{"RewordBead", `{"bead":"yd-nosuch","title":"Shed"}`, `bead yd-nosuch: not found`},
 		{"ReplyMail", `{"mail":999999,"message":"Friday.","actor":"sam"}`, `this device calls as jo: \"actor\" is jo or left out, not sam`},
 		{"ReplyMail", `{"mail":999999,"message":"Friday."}`, `I can't find message 999999 among your mail`},
 		{"MailExchange", `{"user":"sam","seq":1}`, `this device calls as jo: \"user\" is jo or left out, not sam`},

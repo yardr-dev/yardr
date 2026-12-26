@@ -67,14 +67,16 @@ func (s *Service) Withdraw(ctx context.Context, work, reason string) (*Result, e
 }
 
 // Reword is reword: the title, the body or both of a request the person
-// filed are replaced with the words they give, and nothing else about it
-// changes (the patch carries a title and a body and no other field). A
-// blank title or body is one not given, so a client that sends "" for
-// what it leaves out cannot wipe a body. It is refused while any session
-// holds the request: a builder at work would be judged against words it
-// never read. The rules are the store's (RewordBead), checked in the
-// write they guard, so a request a session claimed since the person read
-// it is refused in those words, not reworded under it.
+// filed, or of any open one for an operator, are replaced with the words
+// they give, and nothing else about it changes (the patch carries a title
+// and a body and no other field). A blank title or body is one not given,
+// so a client that sends "" for what it leaves out cannot wipe a body.
+// Anyone but an operator is refused while any session holds the request: a
+// builder at work would be judged against words it never read. The rules
+// are the store's (RewordBead), checked in the write they guard, so a
+// request a session claimed since the person read it is refused in those
+// words, not reworded under it. It gives no text it was written over, so
+// it checks none.
 func (s *Service) Reword(ctx context.Context, work, title, body string) (*Result, error) {
 	if err := s.requireUser(); err != nil {
 		return nil, err
@@ -96,7 +98,7 @@ func (s *Service) Reword(ctx context.Context, work, title, body string) (*Result
 	if body != "" {
 		wantBody = true
 	}
-	reworded, err := s.Yard.RewordBead(ctx, work, title, body, s.User)
+	reworded, err := s.Yard.RewordBead(ctx, work, title, body, s.User, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -33,13 +33,14 @@ func (a *app) mcpCmd() *cobra.Command {
 started this process with, so that client (Claude Code, Claude Desktop,
 or any other MCP client) works the yard as you: what is happening with
 your work, filing a request, adding a note to a piece of work,
-rewording or withdrawing a request you filed, the questions
-waiting for you and your answers to them, writing to the
-yardmaster, reading your mail, and answering one message by
-number with mail to its sender. You can wait for mail or for a piece
-of work to reach a stage (wait_until). It is one more window like
-the browser view and yardr chat: every call is made as the one user
-named below, and the yard's own rules decide each one.
+rewording or withdrawing a request you filed (an operator can reword
+any open one), the questions waiting for you and your answers to
+them, writing to the yardmaster, reading your mail, and
+answering one message by number with mail to its sender. You can wait
+for mail or for a piece of work to reach a stage (wait_until). It is
+one more window like the browser view and yardr chat: every call is
+made as the one user named below, and the yard's own rules decide each
+one.
 
 Who it acts as is who this run acts as, resolved as every yardr
 command resolves it: --actor where that flag is given, else

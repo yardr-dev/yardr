@@ -84,7 +84,7 @@ var Calls = map[string][]string{
 	"FileBead":             {"title", "body", "project", "actor"},
 	"OwnBeads":             {"user", "since", "actor"},
 	"WithdrawBead":         {"bead", "reason", "actor"},
-	"RewordBead":           {"bead", "title", "body", "actor"},
+	"RewordBead":           {"bead", "title", "body", "actor", "over"},
 	"MoveBead":             {"bead", "outcome", "to", "note", "revision", "actor"},
 	"Bead":                 {"bead", "viewer"},
 	"Pages":                {"viewer"},
