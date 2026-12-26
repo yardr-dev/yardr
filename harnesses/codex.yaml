@@ -373,10 +373,17 @@ dialogs:
     pattern: '^Switch to gpt-6-luna for lower credit usage\?'
     esc: declines the offer to switch models with Esc
 
-# Codex has no list command: the model its config uses is offered.
+# The models the installed Codex offers, read from `codex debug models` on
+# 26 Dec 2026, codex-cli 0.177.3: the catalogue as JSON, without a prompt.
+# Each model names its slug, the effort levels it takes in brackets, then its
+# visibility, and the pattern takes exactly one bracketed list between the two,
+# so a model whose visibility is `hide` is not listed and cannot lend its id to
+# the next. `debug` is not a promised interface: if its form changes the
+# pattern finds fewer models or none, and with none the list is empty and a
+# client shows `offers`.
 models:
-  file: ~/.codex/config.toml
-  pick: '(?m)^[ \t]*model[ \t]*=[ \t]*"([^"]+)"'
+  run: [codex, debug, models]
+  pick: '"slug":"([^"]+)"[^\[\]]*\[[^\[\]]*\][^\[\]{}]*?"visibility":"list"'
 
 # Codex keeps its own memory in ~/.codex/memories, behind the memories
 # feature (stable, off unless enabled); `codex --help` (0.160.1) documents

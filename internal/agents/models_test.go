@@ -45,8 +45,11 @@ anthropic       claude-haiku-4-5            200K     64K      yes       yes
 {"model_id":"muse-spark-1.3","visibility":"visible"},
 {"model_id":"muse-image-1.0","visibility":"hidden"},
 {"model_id":"","visibility":"visible"}]}`, []string{"muse-wonder-1.0", "muse-spark-1.3"}},
-		"codex": {"model = \"gpt-6.1-codex\"\nmodel_reasoning_effort = \"high\"\n\n[profiles.fast]\n  model = \"gpt-6.1-mini\"\n", []string{"gpt-6.1-codex", "gpt-6.1-mini"}},
-		"kimi":  {"default_model = \"kimi-code/k3\"\n\n[models.\"kimi-code/k3\"]\nprovider = \"kimi\"\n\n[models.\"kimi-code/k3-turbo\"]\n\n[thinking]\nenabled = true\n", []string{"kimi-code/k3", "kimi-code/k3-turbo"}},
+		"codex": {`{"models":[
+{"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high","description":"Deep"}],"shell_type":"unified_exec","visibility":"list"},
+{"slug":"gpt-reserve","display_name":"GPT-Reserve","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high","description":"Deep"}],"shell_type":"unified_exec","visibility":"hide"},
+{"slug":"gpt-6-luna","display_name":"GPT-6-Luna","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high","description":"Deep"}],"shell_type":"unified_exec","visibility":"list"}]}`, []string{"gpt-6.3-astra", "gpt-6-luna"}},
+		"kimi": {"default_model = \"kimi-code/k3\"\n\n[models.\"kimi-code/k3\"]\nprovider = \"kimi\"\n\n[models.\"kimi-code/k3-turbo\"]\n\n[thinking]\nenabled = true\n", []string{"kimi-code/k3", "kimi-code/k3-turbo"}},
 	} {
 		h, _ := Lookup(kind)
 		if h.Models == nil {
