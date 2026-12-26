@@ -5,6 +5,12 @@ label: pi
 
 flags:
   model: --model
+  # `pi --help` (0.84.3, 26 Dec 2026): "--thinking <level>  Set thinking level:
+  # off, minimal, low, medium, high, xhigh, max". A group's effort= becomes
+  # these words after its own arguments.
+  effort:
+    args: [--thinking, "{level}"]
+    levels: [off, minimal, low, medium, high, xhigh, max]
   version: [--version]
   one_shot: [-p]
 

@@ -159,14 +159,14 @@ func TestGroupSetRefuses(t *testing.T) {
 	// setting the effort is one write, and unsetting returns to the harness's
 	// own.
 	mustAs(t, st, "jo", "group", "add", "agents", "--runner", "herdr", "--set", "kind=codex", "--set", `args=["-c","model_reasoning_effort=low"]`)
-	mustAs(t, st, "jo", "group", "add", "plain", "--runner", "herdr", "--set", "kind=pi")
+	mustAs(t, st, "jo", "group", "add", "plain", "--runner", "herdr", "--set", "kind=kimi")
 	agents, plain := group(t, st, "agents"), group(t, st, "plain")
 	for want, args := range map[string][]string{
-		`effort "turbo" is no level codex takes (it takes: low, medium, high, xhigh, max, ultra)`:          {"agents", "effort=turbo"},
-		`its args already pass "model_reasoning_effort=low", which effort sets: remove it from args first`: {"agents", "effort=max"},
-		"effort is for the kinds that take one (agy, claude, codex, muse), and pi is not":                  {"plain", "effort=max"},
-		`group tick: unknown config key "effort"`:                                                          {"tick", "effort=max"},
-		`group agents: herdr runner needs config.effort as a string, got the JSON number 5`:                {"agents", "effort=5"},
+		`effort "turbo" is no level codex takes (it takes: low, medium, high, xhigh, max, ultra, persistent)`: {"agents", "effort=turbo"},
+		`its args already pass "model_reasoning_effort=low", which effort sets: remove it from args first`:    {"agents", "effort=max"},
+		"effort is for the kinds that take one (agy, claude, codex, copilot, muse, pi), and kimi is not":      {"plain", "effort=max"},
+		`group tick: unknown config key "effort"`:                                                             {"tick", "effort=max"},
+		`group agents: herdr runner needs config.effort as a string, got the JSON number 5`:                   {"agents", "effort=5"},
 	} {
 		refusedAs(t, st, "jo", want, append([]string{"group", "set"}, args...)...)
 	}

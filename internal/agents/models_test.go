@@ -28,7 +28,7 @@ func TestModelsWords(t *testing.T) {
   --name <name>                         Set a display name ('n')
 `, []string{"fable", "opus", "sonnet", "claude-x"}},
 		"agy":      {"Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-xhigh\tGemini 4 Neon (XHigh)\ngemini-4-neon-high\tGemini 4 Neon (High)\n", []string{"gemini-4-neon-high", "gemini-4-neon-xhigh"}},
-		"grok":     {"You are not authenticated.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n    grok-4.7-mini\n", []string{"grok-4.7", "grok-4.7-mini"}},
+		"grok":     {"You are not authenticated.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.7-build-fast\n    grok-4.7-mini\n", []string{"grok-4.7", "grok-4.7-build-fast", "grok-4.7-mini"}},
 		"opencode": {"opencode/big-pickle\nopencode/hy3-free\n\nsome banner text\n", []string{"opencode/big-pickle", "opencode/hy3-free"}},
 		"pi": {`provider        model                       context  max-out  thinking  images
 anthropic       claude-fable-5              1M       128K     yes       yes

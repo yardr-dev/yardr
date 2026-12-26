@@ -109,7 +109,10 @@ onboarding:
     answers: ["ok enter"]
     cursor: ""
 
-# opencode lists one provider/model id per line.
+# opencode lists one provider/model id per line. It is asked with --standalone,
+# the flag a session starts with (see `always`): without it the command asks
+# the background service, which keeps the environment it was started with, so
+# the list would not be what a session of the yard finds.
 models:
-  run: [opencode, models]
+  run: [opencode, models, --standalone]
   pick: '(?m)^[ \t]*(\S*/\S*)[ \t]*$'

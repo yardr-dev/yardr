@@ -9241,7 +9241,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
-        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
         "presets": [
           {
             "label": "approve for me",
@@ -9275,7 +9275,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
-        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
         "presets": [
           {
             "label": "always approve",
@@ -9299,7 +9299,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
-        "efforts": [],
+        "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": ["auto", "fusion"]
       },
@@ -9394,7 +9394,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
-        "efforts": [],
+        "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": []
       },
@@ -9563,7 +9563,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
-        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"],
+        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
         "presets": [
           {
             "label": "approve for me",
@@ -9597,7 +9597,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
-        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
         "presets": [
           {
             "label": "always approve",
@@ -9621,7 +9621,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
-        "efforts": [],
+        "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": ["auto", "fusion"]
       },
@@ -9716,7 +9716,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
-        "efforts": [],
+        "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": []
       },

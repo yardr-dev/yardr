@@ -122,13 +122,15 @@ flags:
   # which -c sets for one run over ~/.codex/config.toml. It checks no level
   # itself: `codex exec -c model_reasoning_effort=bogus` (codex-cli 0.160.1,
   # 10 Nov 2026) starts, prints "reasoning effort: bogus" and fails at its
-  # first request. The levels are the ones `codex debug models` lists, read
-  # the same day: the union over its models, of which some take low to ultra
-  # and others low to max. A level the group's model does not take fails at
-  # the session's first request, as a model the account may not use does.
+  # first request. The levels are the ones `codex debug models` lists
+  # (codex-cli 0.177.3, 26 Dec 2026): the union over its models, of which some
+  # take low to ultra and others low to max, and gpt-6.3-astra alone takes
+  # persistent ("Keep working on long-running tasks"). A level the group's
+  # model does not take fails at the session's first request, as a model the
+  # account may not use does.
   effort:
     args: [-c, "model_reasoning_effort={level}"]
-    levels: [low, medium, high, xhigh, max, ultra]
+    levels: [low, medium, high, xhigh, max, ultra, persistent]
   unattended: [--dangerously-bypass-approvals-and-sandbox]
   version: [--version]
   # What the real one says, as for claude: run on 2 Nov 2026, codex-cli

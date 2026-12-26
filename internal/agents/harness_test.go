@@ -60,6 +60,12 @@ func TestHarnessFiles(t *testing.T) {
 			if want := (store.Marks{Input: "┃", Message: "┃", Error: "⚠"}); !reflect.DeepEqual(h.Marks, want) {
 				t.Errorf("opencode marks %+v, want %+v", h.Marks, want)
 			}
+			// Its models are listed as a session finds them, with the flag a
+			// session starts with: without it the list is the background
+			// service's.
+			if want := []string{"opencode", "models", "--standalone"}; h.Models == nil || !slices.Equal(h.Models.Run, want) {
+				t.Errorf("opencode models %+v, want run %q", h.Models, want)
+			}
 		} else if h.Flags.ModelEnv != nil {
 			t.Errorf("%s names a model environment %+v, want none", h.Kind, h.Flags.ModelEnv)
 		}
@@ -80,14 +86,16 @@ func TestHarnessFiles(t *testing.T) {
 			t.Errorf("%s is a first agent with no fetch or no login a program leads", h.Kind)
 		}
 	}
-	// How each kind takes an effort, as its file says it: Claude Code and Muse
-	// by a flag, Codex as the setting its -c sets. A kind with no entry takes
-	// none, and a group of it refuses the key.
+	// How each kind takes an effort, as its file says it: by a flag, but Codex
+	// as the setting its -c sets. A kind with no entry takes none, and a group
+	// of it refuses the key.
 	wantEffort := map[string]string{
-		"agy":    "--effort {level} (low medium high xhigh max)",
-		"claude": "--effort {level} (low medium high xhigh max)",
-		"codex":  "-c model_reasoning_effort={level} (low medium high xhigh max ultra)",
-		"muse":   "--reasoning-effort {level} (none minimal low medium high xhigh max ultra)",
+		"agy":     "--effort {level} (none low medium high xhigh max)",
+		"claude":  "--effort {level} (low medium high xhigh max)",
+		"codex":   "-c model_reasoning_effort={level} (low medium high xhigh max ultra persistent)",
+		"copilot": "--reasoning-effort {level} (none minimal low medium high xhigh max)",
+		"muse":    "--reasoning-effort {level} (none minimal low medium high xhigh max ultra)",
+		"pi":      "--thinking {level} (off minimal low medium high xhigh max)",
 	}
 	for _, h := range Harnesses {
 		got := ""

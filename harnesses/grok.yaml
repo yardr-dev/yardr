@@ -27,12 +27,13 @@ flags:
       description: auto-approves all tool executions
       strong: true
 
-# grok prints "Available models:" and then one "  * id (default)" or "  id"
-# line for each.
+# grok prints "Available models:" and then a line for each model: the default
+# as "  * id (default)" and the others as "  - id" (`grok models`, 1.0.116).
+# A line with no mark, "  id", is taken too.
 models:
   run: [grok, models]
   from: 'Available models'
-  pick: '(?m)^[ \t]*(?:\* )?([^\s(]+)(?: \(.*)?[ \t]*$'
+  pick: '(?m)^[ \t]*(?:[*-] )?([^\s(]+)(?: \(.*)?[ \t]*$'
 
 # Grok's update stream names its model on user message chunks. Its path
 # holds the percent-encoded working directory, so the first timestamped

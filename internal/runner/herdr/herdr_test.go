@@ -291,7 +291,7 @@ func TestAgentArgsModel(t *testing.T) {
 			[]string{"--permission-mode", "auto", "--effort", "low"}},
 		{"muse effort", job(map[string]any{"kind": "muse", "args": []any{"--yolo"}, "model": "muse-spark-1.3", "effort": "xhigh"}, nil),
 			[]string{"--yolo", "--model", "muse-spark-1.3", "--reasoning-effort", "xhigh"}},
-		{"a kind that takes none", job(map[string]any{"kind": "pi", "effort": "max"}, nil), nil},
+		{"a kind that takes none", job(map[string]any{"kind": "kimi", "effort": "max"}, nil), nil},
 		{"an effort that is no string", job(map[string]any{"kind": "claude", "effort": 5}, nil), nil},
 	}
 	for _, c := range cases {

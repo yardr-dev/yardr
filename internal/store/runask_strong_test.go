@@ -637,7 +637,7 @@ func TestRunAskStrongSetRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range []Group{
-		{Name: "plain", Runner: "herdr", Config: map[string]any{"kind": "pi"}},
+		{Name: "plain", Runner: "herdr", Config: map[string]any{"kind": "kimi"}},
 		{Name: "heavy", Runner: "herdr", Config: map[string]any{"kind": "codex", "args": []any{"-c", "model_reasoning_effort=high"}}},
 	} {
 		if err := y.PutGroup(y.ctx, g, "mckean"); err != nil {
@@ -660,12 +660,12 @@ func TestRunAskStrongSetRefusals(t *testing.T) {
 		{"group set reviewers cmd=./x.sh", "cmd"},
 		// An effort is a level of the group's kind, for a kind that takes
 		// one, which its args do not pass already, on a runner that reads it.
-		{"group set reviewers effort=turbo", `effort "turbo" is no level codex takes (it takes: low, medium, high, xhigh, max, ultra)`},
+		{"group set reviewers effort=turbo", `effort "turbo" is no level codex takes (it takes: low, medium, high, xhigh, max, ultra, persistent)`},
 		{"group set reviewers effort=", "effort needs its value"},
 		{"group set reviewers effort=5", "effort=5 reads as JSON"},
 		{"group set reviewers effort=max effort=low", "effort is set twice"},
 		{"group set builders effort=max", `unknown config key "effort": nothing reads it. A group of the exec runner takes:`},
-		{"group set plain effort=max", "effort is for the kinds that take one (agy, claude, codex, muse), and pi is not"},
+		{"group set plain effort=max", "effort is for the kinds that take one (agy, claude, codex, copilot, muse, pi), and kimi is not"},
 		{"group set heavy effort=max", `its args already pass "model_reasoning_effort=high", which effort sets: remove it from args first`},
 		// The word default returns the effort to the harness's own, so the
 		// group must set one to return, beside another change too.

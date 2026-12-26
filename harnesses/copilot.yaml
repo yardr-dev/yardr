@@ -148,6 +148,13 @@ marks:
 
 flags:
   model: --model
+  # `copilot --help` (1.0.129, 26 Dec 2026): "--reasoning-effort <level>  Set
+  # the reasoning effort level; supported levels depend on the model [possible
+  # values: none, minimal, low, medium, high, xhigh, max]". A group's effort=
+  # becomes these words after its own arguments.
+  effort:
+    args: [--reasoning-effort, "{level}"]
+    levels: [none, minimal, low, medium, high, xhigh, max]
   unattended: [--allow-all]
   version: [-v, --version]
   # Copilot CLI 1.0.117 (`copilot --version`) prints

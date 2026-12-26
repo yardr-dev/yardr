@@ -34,7 +34,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"muse      Muse Code    v1    pane marks, error lines, login screen, background work, reported model, context use, token count, trust dialog, unattended flags,",
 		"kimi      Kimi         v1    pane marks, error lines, dialogs told of, hints, trust dialog, trust environment, unattended flags,",
 		"agy       Antigravity  v1    pane marks, error lines, dialogs told of, login screen, context use, trust dialog, onboarding screens answered, unattended flags, model flag, effort flag, permission presets, version flag, one-shot call, where to get it, a fetch for a Mac, a login a program leads",
-		"pi        pi           v1    error lines, reported model, context use, model flag, version flag, one-shot call\n",
+		"pi        pi           v1    error lines, reported model, context use, model flag, effort flag, version flag, one-shot call\n",
 		"opencode  opencode     v1    pane marks, dialogs told of, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
 		"No file, so started as herdr starts it and nothing more known: gemini, cursor,")
 	var listed struct {
@@ -51,7 +51,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"trust: yardr answers its folder-trust dialog", "input begins with:    ›", "a message it took:    ›",
 		"unattended: --dangerously-bypass-approvals-and-sandbox", "always:     --no-daemon",
 		"model flag: --model",
-		"effort:     -c model_reasoning_effort={level}  (a group's effort=<level>; levels: low, medium, high, xhigh, max, ultra)",
+		"effort:     -c model_reasoning_effort={level}  (a group's effort=<level>; levels: low, medium, high, xhigh, max, ultra, persistent)",
 		"one shot:   exec --skip-git-repo-check <prompt>", `permission "approve for me": --approve-for-me  (automatic review`,
 		"~/.codex (or $CODEX_HOME)/sessions/*/*/*/rollout-*-{session}.jsonl: payload.model of the first line of type turn_context",
 		"The context its agent holds: a crew member is asked for a handoff at its --context-handoff percent of the window\n"+
@@ -197,7 +197,7 @@ func TestHarnessListAndShow(t *testing.T) {
 	wantText(t, ask(0, "harness", "show", "agy"), "agy  Antigravity, by Google  (harnesses/agy.yaml, version 1)",
 		"trust: yardr answers its folder-trust dialog", "input begins with:    >", "a message it took:    >",
 		"before an error line: any of └┃", "unattended: --dangerously-skip-permissions", "model flag: --model",
-		"effort:     --effort {level}  (a group's effort=<level>; levels: low, medium, high, xhigh, max)",
+		"effort:     --effort {level}  (a group's effort=<level>; levels: none, low, medium, high, xhigh, max)",
 		"one shot:   -p <prompt>",
 		`permission "always approve": --dangerously-skip-permissions`,
 		"gemini-helium-high (Gemini Helium), recommended for a yardmaster",
@@ -225,7 +225,8 @@ func TestHarnessListAndShow(t *testing.T) {
 		"Edit: Editing and the base name of file_path", "ToolSearch: passed over", "any other tool: Working")
 	wantText(t, ask(0, "harness", "show", "codex"), "line whose payload.type is custom_tool_call or function_call",
 		"exec: Running a script\n", `tools\.write_stdin\b: Waiting for a command`)
-	wantText(t, ask(0, "harness", "show", "pi"), "effort:     none: a group of this kind takes no effort=", "Models it offers", "none named: --model takes any id",
+	wantText(t, ask(0, "harness", "show", "pi"), "effort:     --thinking {level}  (a group's effort=<level>; levels: off, minimal, low, medium, high, xhigh, max)",
+		"Models it offers", "none named: --model takes any id",
 		"pi  pi  (harnesses/pi.yaml, version 1)", `other   ^Error: Retry failed after \d+ attempts`)
 	wantText(t, ask(0, "harness", "show", "opencode"), "opencode  opencode  (harnesses/opencode.yaml, version 1)",
 		`model flag: none; model environment: OPENCODE_CONFIG_CONTENT={"model":"{model}"} (a group's model= is put there)`, "effort:     none: a group of this kind takes no effort=",

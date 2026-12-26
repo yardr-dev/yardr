@@ -107,14 +107,14 @@ func TestEffortProblems(t *testing.T) {
 		cfg, old map[string]any
 		want     string
 	}{
-		{"no effort", map[string]any{"kind": "pi"}, nil, ""},
+		{"no effort", map[string]any{"kind": "kimi"}, nil, ""},
 		{"a level", map[string]any{"kind": "codex", "effort": "ultra"}, nil, ""},
 		{"no kind is claude's", map[string]any{"effort": "max"}, nil, ""},
 		{"no level", map[string]any{"kind": "claude", "effort": ""}, nil, "effort is empty: name a level, or unset it"},
 		// Where group set takes it the word is the key unset, so a config
 		// that holds it was written whole, and says so before the kind's levels.
 		{"the word that returns to the harness's own", map[string]any{"kind": "codex", "effort": EffortDefault}, nil, "effort default is no level: it is the word group set takes to return a group to its harness's own, and is never stored"},
-		{"the word of a kind with none", map[string]any{"kind": "pi", "effort": EffortDefault}, nil, "effort default is no level"},
+		{"the word of a kind with none", map[string]any{"kind": "kimi", "effort": EffortDefault}, nil, "effort default is no level"},
 		{"no kind is claude's levels", map[string]any{"effort": "ultra"}, nil, `effort "ultra" is no level claude takes`},
 		{"a kind with none", map[string]any{"kind": "kimi", "effort": "low"}, nil, "and kimi is not"},
 		{"a kind with no file", map[string]any{"kind": "gemini", "effort": "low"}, nil, "and gemini is not"},
@@ -122,9 +122,9 @@ func TestEffortProblems(t *testing.T) {
 		{"setting text in another option", map[string]any{"kind": "codex", "effort": "max", "args": []any{"--label=model_reasoning_effort=high"}}, nil, ""},
 		{"args as a list", map[string]any{"kind": "claude", "effort": "low", "args": []any{"--yolo"}}, nil, ""},
 		// Stored as it is: nothing it changes, so nothing to refuse.
-		{"a level that was valid", map[string]any{"kind": "pi", "effort": "low", "idle": "5m"}, map[string]any{"kind": "pi", "effort": "low"}, ""},
-		{"the kind changed", map[string]any{"kind": "pi", "effort": "low"}, map[string]any{"kind": "claude", "effort": "low"}, "and pi is not"},
-		{"the effort changed", map[string]any{"kind": "pi", "effort": "high"}, map[string]any{"kind": "pi", "effort": "low"}, "and pi is not"},
+		{"a level that was valid", map[string]any{"kind": "kimi", "effort": "low", "idle": "5m"}, map[string]any{"kind": "kimi", "effort": "low"}, ""},
+		{"the kind changed", map[string]any{"kind": "kimi", "effort": "low"}, map[string]any{"kind": "claude", "effort": "low"}, "and kimi is not"},
+		{"the effort changed", map[string]any{"kind": "kimi", "effort": "high"}, map[string]any{"kind": "kimi", "effort": "low"}, "and kimi is not"},
 		{"the args changed", map[string]any{"kind": "claude", "effort": "low", "args": []any{"--effort", "max"}}, map[string]any{"kind": "claude", "effort": "low"}, `its args already pass "--effort"`},
 	} {
 		got := effortProblems(cat, GroupConfig, "group g", c.cfg, c.old)

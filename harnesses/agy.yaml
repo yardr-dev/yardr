@@ -310,12 +310,12 @@ errors:
 
 flags:
   model: --model
-  # `agy --help` (1.5.14, 21 Nov 2026): "--effort  Reasoning effort for
-  # the current session (low|medium|high|xhigh|max)". A group's effort=
+  # `agy --help` (1.6.4, 26 Dec 2026): "--effort  Reasoning effort for the
+  # current CLI session (none|low|medium|high|xhigh|max)". A group's effort=
   # becomes these words after its own arguments.
   effort:
     args: [--effort, "{level}"]
-    levels: [low, medium, high, xhigh, max]
+    levels: [none, low, medium, high, xhigh, max]
   # agy's default auto mode approves edits and the commands it takes for safe,
   # and asks for the rest, and an agent that asks stops where nobody watches.
   # Its other modes (--mode accept-edits|auto|plan) ask too, so what runs
