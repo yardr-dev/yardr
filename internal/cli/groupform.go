@@ -212,7 +212,7 @@ func (a *app) askGroup(w io.Writer, ctx context.Context, st store.API, groups []
 	oldRunner := ans.Runner
 
 	if err := ask(huh.NewSelect[string]().Title("Runner").Value(&ans.Runner).Options(
-		huh.NewOption("herdr   — a coding agent in its own worktree", "herdr"),
+		huh.NewOption("herdr   — an agent in its own worktree", "herdr"),
 		huh.NewOption("exec    — a shell command (checks, merges)", "exec"),
 		huh.NewOption("manual  — a human; nothing is started", "manual"),
 		huh.NewOption("peer    — a linked yard works the bead and returns its outcome", store.PeerRunner),

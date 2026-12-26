@@ -2,7 +2,7 @@
 <p align="center"><a href="https://github.com/yardr-dev/yardr/actions/workflows/ci.yml"><img alt="ci status" src="https://github.com/yardr-dev/yardr/actions/workflows/ci.yml/badge.svg?branch=main"></a>
 <a href="https://signalbox.yardr.dev"><img alt="yard status" src="https://img.shields.io/endpoint?url=https://signalbox.yardr.dev/api/badge"></a></p>
 
-Your coding agents' changes, reviewed, tested and merged.
+Leave your agents to it. yardr asks when it's your call.
 Why it exists: [I made fire: the rise of the 0x human](https://yardr.dev/why).
 
 yardr carries each change through the review and tests your depot configures. The tests run on exactly what will merge, on your machine, with your logins.

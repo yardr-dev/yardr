@@ -6039,9 +6039,9 @@ func gateIgnorerKilled(t *testing.T, fake string, pg int, stderr fmt.Stringer) {
 
 // yardTestProbe pulls the budget checks out of .yardr/test: the three
 // allow-lists, the three functions that judge them, and what they call
-// (took, follow, runlogged, machineload and loadedmachine, and for the file size
-// budget sizelines, generatedfiles and filesizeview, which it shares with the
-// sizes run),
+// (gatephase, took, follow, runlogged, machineload and loadedmachine, and for
+// the file size budget sizelines, generatedfiles and filesizeview, which it
+// shares with the sizes run),
 // sizewaits, which reads the same load for the race leg's wait factor, and
 // gatepar and legflag, which turn it into the race leg's -p. The other
 // whole-tree checks come with them, the tell sites, the redaction marker scan,
@@ -6069,6 +6069,7 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 		}
 		return start + mid + end
 	}
+	phasefn := cut("\ngatephase() {\n", "\n}\n")
 	took := cut("\ntook() {", "}\n")
 	followfn := cut("\nfollow() {\n", "\n}\n")
 	runlogfn := cut("\nrunlogged() {", "}\n")
@@ -6140,7 +6141,7 @@ func yardTestProbe(t *testing.T) (probe string, overDirs []string, sleepSites in
 	for _, n := range keys {
 		sites += n
 	}
-	return took + followfn + runlogfn + over + machinefn + loadfn + sizefn + eitherfn + gatefn + legfn + pkgfn + long + sleepfn + sizes + sizelinefn + genfn + viewfn + warnfn + filesizefn + markfn + hostfn + shellfn + tellfn + "\n\"$@\"\n", overDirs, sites, sizeRows
+	return phasefn + took + followfn + runlogfn + over + machinefn + loadfn + sizefn + eitherfn + gatefn + legfn + pkgfn + long + sleepfn + sizes + sizelinefn + genfn + viewfn + warnfn + filesizefn + markfn + hostfn + shellfn + tellfn + "\n\"$@\"\n", overDirs, sites, sizeRows
 }
 
 // A test that leaves an orphan holding stdout open must still let go
@@ -6444,7 +6445,13 @@ func TestYardTestBudgets(t *testing.T) {
 	// load cannot break, and the fake's record proves they never overlap.
 	runEnv := func(t *testing.T, dir string, env []string, args ...string) (string, int) {
 		t.Helper()
-		return runProbe(t, probePath, dir, os.Environ(), env, args...)
+		out, code := runProbe(t, probePath, dir, os.Environ(), env, args...)
+		// A function the budgets call and the probe lacks fails nothing
+		// without set -e: only its line in the output says so.
+		if strings.Contains(out, "gatephase") {
+			t.Errorf("output %q, want nothing of gatephase: move the probe with the script", out)
+		}
+		return out, code
 	}
 	run := func(t *testing.T, dir string, args ...string) (string, int) {
 		t.Helper()

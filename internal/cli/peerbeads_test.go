@@ -157,7 +157,7 @@ func TestPeerIntakeCommand(t *testing.T) {
 			"which people work: a member of the group arrivals (jo, yardmaster) moves each on (yardr bead done) or closes it", ""},
 		{[]string{"lookers", "--runner", "manual", "--members", "jo"},
 			"which people work: a member of the group lookers (jo) moves each on (yardr bead done) or closes it",
-			"nobody is told of a bead that waits there: yardr group set lookers wait=1d"},
+			"nobody is told of a bead that waits there: yardr group set lookers wait=1d, then yardr subscribe <name> yardr --where kind=waited"},
 		{[]string{"anyone", "--runner", "manual", "--set", "wait=2h"},
 			"which people work: the group anyone names no members, so anyone of this yard may move one on, a crew member too", ""},
 		{[]string{"makers", "--runner", "herdr", "--set", "kind=claude"},
@@ -195,7 +195,7 @@ func TestPeerIntakeCommand(t *testing.T) {
 	mustAs(t, st, "jo", "route", "add", "--stage", "arrived", "--group", "lookers", "--type", "bug", "--label", "from-north")
 	if out := mustAs(t, st, "jo", "peer", "show", "north"); !strings.Contains(out, "its beads arrive in the stage arrived, by their type: a task or a feature, which agents of the group makers work: WORK STARTS ON EACH UNSEEN, on the other yard's text; "+
 		"a bug, which people work: a member of the group lookers (jo) moves each on (yardr bead done) or closes it; at most 10 open, 0 now\n") ||
-		!strings.Contains(out, "nobody is told of a bead that waits there: yardr group set lookers wait=1d") {
+		!strings.Contains(out, "nobody is told of a bead that waits there: yardr group set lookers wait=1d, then yardr subscribe <name> yardr --where kind=waited\n") {
 		t.Fatalf("peer show with types routed apart:\n%s", out)
 	}
 	// Doctor notes each first stage nobody this yard named looks at: the

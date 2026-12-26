@@ -1069,13 +1069,13 @@ func landingNotes(ctx context.Context, st store.API) ([]string, error) {
 	return notes, nil
 }
 
-// untoldLines say, for each group of people that works a bead of the peer
-// as it arrives and has no wait set, that nobody is told of a bead that
-// waits there, and how to set one: no clock sends such a bead back.
+// untoldLines say, for each group of people working a peer's bead as it
+// arrives with no wait, that nobody is told of one waiting there (no clock
+// sends it back): being told takes both a wait and a subscriber to waited.
 func untoldLines(p store.Peer) []string {
 	var lines []string
 	for _, g := range p.Untold() {
-		lines = append(lines, fmt.Sprintf("nobody is told of a bead that waits there: yardr group set %s wait=1d", g))
+		lines = append(lines, fmt.Sprintf("nobody is told of a bead that waits there: yardr group set %s wait=1d, then yardr subscribe <name> yardr --where kind=waited", g))
 	}
 	return lines
 }

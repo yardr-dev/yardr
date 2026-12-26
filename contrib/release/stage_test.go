@@ -1637,6 +1637,8 @@ func TestStagePublishFilesTheSyncBead(t *testing.T) {
 			s.mustContain(got, "https://github.com/yardr-dev/yardr/releases/tag/v1.2.3")
 			s.mustContain(got, "built from "+at)
 			s.mustContain(got, "scripts/sync-release yardr v1.2.3")
+			s.mustContain(got, "https://yardr.dev/releases/latest.json names v1.2.3, the version https://yardr.dev/install.sh installs.")
+			s.mustLack(got, "the page offers it")
 			s.mustContain(got, "yardr bead advance yardr.dev-s9nc --to new")
 			s.mustContain(got, "publish: filed yardr.dev-s9nc")
 			s.mustContain(got, "released from its draft")

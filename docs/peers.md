@@ -2333,11 +2333,14 @@ Nothing sends a bead back by a clock. A bead in a stage of people waits
 there until someone moves it on or closes it, and the sender's bead waits
 with it.
 
-- **This yard is told** when the stage's group has `wait`: a bead that has
-  been in a stage of the group that long raises one `waited` event
+- **This yard is told** when the stage's group has `wait` and someone
+  subscribes to `waited`: a bead that has been in a stage of the group that
+  long raises one `waited` event, which reaches only the crew members and
+  users that subscribe to it by name
   ([groups.md](groups.md#a-bead-that-waits-long)). For a manual group
-  without it, `peer intake` and `peer show` add `nobody is told of a bead
-  that waits there: yardr group set arrivals wait=1d`.
+  without `wait`, `peer intake` and `peer show` add `nobody is told of a
+  bead that waits there: yardr group set arrivals wait=1d, then yardr
+  subscribe <name> yardr --where kind=waited`.
 - **The other yard is told** by its own peer group's `max_age`: one
   `session_aged`, after a day unless set
   ([above](#the-sending-side-a-stage-worked-by-a-linked-yard)). Over a link
