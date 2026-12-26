@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -14,6 +16,7 @@ import (
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/rpc"
+	"yardr.dev/yardr/internal/store"
 )
 
 func computePool() *compute.Pool {
@@ -97,7 +100,7 @@ for the count and order.`,
 	cmd.Flags().StringVar(&r.Class, "class", "build", "override the group's queue class (landing, review or build)")
 	cmd.Flags().StringVar(&r.Command, "why", "", "show this text in the queue and log in place of the command's first words")
 	cmd.AddCommand(&cobra.Command{
-		Use: "list", Short: "Show holders and waiters in queue order", Args: cobra.NoArgs,
+		Use: "list", Aliases: []string{"status"}, Short: "Show holders and waiters in queue order", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error { return a.showCompute(c, true) },
 	}, &cobra.Command{
 		Use: "tickets [N|off|auto]", Short: "Show or set the ticket count for all your yards", Args: cobra.MaximumNArgs(1),
@@ -110,7 +113,92 @@ for the count and order.`,
 			return a.showCompute(c, false)
 		},
 	})
+	var reason string
+	var timeout time.Duration
+	standby := &cobra.Command{
+		Use: "standby", Short: "Pause new claims and quiet runs across your yards", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			s, err := computePool().EnterStandby(c.Context(), reason)
+			if err != nil {
+				return err
+			}
+			return a.out(c.OutOrStdout(), s, func(w io.Writer) { fmt.Fprintln(w, s) })
+		},
+	}
+	drain := &cobra.Command{
+		Use: "drain", Short: "Enter standby and wait for held tickets and this yard's work to finish", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			if timeout < 0 {
+				return fmt.Errorf("drain timeout cannot be negative")
+			}
+			ctx := c.Context()
+			if timeout > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, timeout)
+				defer cancel()
+			}
+			if err := a.drainCompute(ctx, reason); err != nil {
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					return fmt.Errorf("compute drain timed out after %s", timeout)
+				}
+				return err
+			}
+			return a.out(c.OutOrStdout(), "drained", func(w io.Writer) { fmt.Fprintln(w, "drained") })
+		},
+	}
+	for _, sub := range []*cobra.Command{standby, drain} {
+		sub.Flags().StringVar(&reason, "reason", "manual", "standby reason ("+compute.StandbyReasons+")")
+	}
+	drain.Flags().DurationVar(&timeout, "timeout", 0, "how long to wait (0 waits indefinitely)")
+	var ifReason string
+	resume := &cobra.Command{
+		Use: "resume", Short: "Lift compute standby across your yards", Args: cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			var match *string
+			if c.Flags().Changed("if-reason") {
+				match = &ifReason
+			}
+			cleared, err := computePool().ResumeStandby(c.Context(), match)
+			if err != nil {
+				return err
+			}
+			result := "unchanged"
+			if cleared {
+				result = "resumed"
+			}
+			return a.out(c.OutOrStdout(), result, func(w io.Writer) { fmt.Fprintln(w, result) })
+		},
+	}
+	resume.Flags().StringVar(&ifReason, "if-reason", "", "resume only this standby reason")
+	cmd.AddCommand(standby, drain, resume)
 	return cmd
+}
+
+// Never start a server to drain. Only a missing listener means tickets
+// alone suffice. Once a server answered, losing it cannot prove work ended.
+func (a *app) drainCompute(ctx context.Context, reason string) error {
+	cfg, err := a.configReadOnly()
+	if err != nil {
+		return err
+	}
+	pool := computePool().ForYard(cfg.Home)
+	if _, err := pool.EnterStandby(ctx, reason); err != nil {
+		return err
+	}
+	client := rpc.NewClient(cfg.Socket())
+	defer client.Close(ctx)
+	client.Retry = 0
+	return pool.WaitDrained(ctx, func(ctx context.Context) (bool, error) {
+		live, err := client.ListSessions(ctx, store.SessionFilter{Running: true, Limit: 1})
+		if client.Retry == 0 && (errors.Is(err, syscall.ENOENT) || errors.Is(err, syscall.ECONNREFUSED)) {
+			return false, nil
+		}
+		if err != nil || live == nil {
+			return false, fmt.Errorf("cannot read live sessions for compute drain")
+		}
+		client.Retry = rpc.ReplaceRetry
+		return len(live) > 0, nil
+	})
 }
 
 func (a *app) showCompute(c *cobra.Command, all bool) error {

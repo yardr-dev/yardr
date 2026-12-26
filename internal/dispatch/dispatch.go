@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/telemetry"
@@ -108,6 +109,7 @@ type Dispatcher struct {
 	Interval time.Duration
 	// MaxAttempts failures or deaths in one stage hold the bead for a human (default 3).
 	MaxAttempts int
+	Compute     *compute.Pool
 	// Queued reports the time to take off a session's age for compute waits.
 	Queued func(ctx context.Context, session string, now time.Time) (time.Duration, error)
 	// Backoff before re-dispatching a bead whose session failed (default
@@ -229,8 +231,7 @@ type Dispatcher struct {
 
 	stalls stallsUntaken // the stalled sends the store has not taken all of (stall.go)
 
-	quietMu      sync.Mutex
-	quietRunning bool // a quiet whole-suite run is in flight (quiet.go)
+	quietRunning atomic.Bool // a quiet whole-suite run is in flight (quiet.go)
 
 	ruleCursor uint64 // the last event put to its hook's table (rules.go)
 	// madeTo is hook -> the seq of the last event its table of what its
@@ -878,8 +879,7 @@ func (d *Dispatcher) Reconcile(ctx context.Context) error {
 	// By the same clock: a hook gone quiet tells the yardmaster once.
 	pass.step("quiet_hooks")
 	d.quietHooks(ctx)
-	// While the upgrade gate pauses dispatch the pass still reconciles,
-	// and still stamps, but the crew and the route below start nothing.
+	// Only the upgrade gate defers crew stops.
 	pass.step("gate")
 	paused := d.gatePaused()
 	pass.step("crew")
@@ -909,7 +909,7 @@ func (d *Dispatcher) Reconcile(ctx context.Context) error {
 	pass.step("bases")
 	d.bases(ctx)
 	pass.step("route")
-	if err := d.route(ctx, byName, active, paused); err != nil {
+	if err := d.route(ctx, byName, active, paused || d.Compute.Standby()); err != nil {
 		return err
 	}
 	// A pass run alone settles the starts it just handed over (starts.go),
@@ -1194,19 +1194,15 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 		}
 
 		if paused {
-			// The upgrade gate: say what would be dispatched, and
-			// claim nothing.
-			d.Log.Info("would dispatch, paused by the upgrade gate",
+			d.Log.Info("would dispatch, intake paused",
 				"bead", b.ID, "stage", b.Stage, "group", g.Name)
 			continue
 		}
-		// Timed whole, its write included: the repository flows of the
-		// bead's blockers are read inside it, before the write, and the
-		// store does not say how long they took.
-		done := d.timing.call("claim")
-		sess, err := d.Store.Claim(ctx, b.ID, g.Name, b.Stage, actor,
+		sess, err := d.claim(ctx, b.ID, g.Name, b.Stage, actor,
 			path.Routed(store.Routed{Route: r.ID, Passed: choice.Passed, Held: choice.Held, Unknown: choice.Unknown}))
-		done()
+		if sess == nil && err == nil {
+			continue
+		}
 		if errors.Is(err, store.ErrTaken) || errors.Is(err, store.ErrAtLimit) {
 			// ErrAtLimit: another dispatcher, or a session this pass could
 			// not see, holds the group's last slot.

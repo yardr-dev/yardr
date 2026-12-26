@@ -92,6 +92,158 @@ func TestCompute(t *testing.T) {
 		}
 		return out, err.String()
 	}
+	t.Run("standby", func(t *testing.T) {
+		for _, sub := range []string{"standby", "drain"} {
+			out, diag := run(yardA, 1, sub, "--reason", "private-canary")
+			if strings.Contains(out+diag, "canary") || computePool().Standby() {
+				t.Fatal("invalid standby reason exposed or accepted")
+			}
+		}
+		run(yardA, 1, "drain", "--timeout=-1s")
+		run(yardA, 1, "resume", "--if-reason=")
+		for _, jsonOutput := range []bool{false, true} {
+			resume := func(want string, flags ...string) {
+				t.Helper()
+				args := append([]string{"resume"}, flags...)
+				if jsonOutput {
+					args = append(args, "--json")
+					want = `"` + want + `"`
+				}
+				if got, _ := run(yardA, 0, args...); strings.TrimSpace(got) != want {
+					t.Fatalf("compute %v: got %q, want %q", args, got, want)
+				}
+			}
+			run(yardB, 0, "standby", "--reason", "busy")
+			resume("unchanged", "--if-reason", "maintenance")
+			if s, err := computePool().Status(t.Context()); err != nil || s.Standby == nil || s.Standby.Reason != "busy" {
+				t.Fatal(s, err)
+			}
+			resume("resumed")
+			resume("unchanged")
+			run(yardB, 0, "standby", "--reason", "maintenance")
+			resume("resumed", "--if-reason", "maintenance")
+			if computePool().Standby() {
+				t.Fatal("maintenance not cleared")
+			}
+			resume("unchanged", "--if-reason", "maintenance")
+		}
+
+		out, _ := run(yardA, 0, "standby")
+		if !strings.Contains(out, "standby (manual, since ") {
+			t.Fatal(out)
+		}
+		run(yardA, 0, "standby", "--reason", "battery")
+		out, _ = run(yardB, 0, "list")
+		if !strings.Contains(out, "standby (battery, since ") {
+			t.Fatal(out)
+		}
+		out, _ = run(yardB, 0, "status", "--json")
+		var l compute.List
+		if err := json.Unmarshal([]byte(out), &l); err != nil || l.Standby == nil || l.Standby.Reason != "battery" || l.Effective < 1 {
+			t.Fatal(out, err)
+		}
+		run(yardB, 0, "--", "true")
+		p := computePool().ForYard(yardB)
+		_, release, err := p.TakeAll(t.Context(), "gate")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, diag := run(yardA, 1, "drain", "--timeout=100ms")
+		if !strings.Contains(diag, "timed out") || !p.Standby() {
+			t.Fatal(diag)
+		}
+		if s, err := p.Status(t.Context()); err != nil || s.Held != 1 {
+			t.Fatal("drain dropped a live holder", s, err)
+		}
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+		run(yardA, 0, "drain", "--timeout=10s")
+		run(yardB, 0, "resume")
+		run(yardA, 0, "resume")
+		if p.Standby() {
+			t.Fatal("standby after resume")
+		}
+	})
+	t.Run("drain", func(t *testing.T) {
+		yard := shortDir(t, "yd")
+		st, own, ctx := reviewYardOwned(t, yard)
+		claim := func(stage, group string) string {
+			t.Helper()
+			b, err := st.CreateBead(ctx, store.NewBead{Title: stage, Depot: "yard", Stage: stage}, "me")
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, err := st.Claim(ctx, b.ID, group, stage, "yard")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s.ID
+		}
+		claim("approved", "approved") // A manual claim is no work on this host.
+		id := claim("new", "builders")
+		ln, err := net.Listen("unix", config.At(yard).Socket())
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := make(chan struct{}, 1)
+		handler := rpc.Handler(own, nil)
+		srv := &http.Server{ConnContext: rpc.ConnContext, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler.ServeHTTP(w, r)
+			select {
+			case seen <- struct{}{}:
+			default:
+			}
+		})}
+		go srv.Serve(ln)
+		defer srv.Close()
+		release, err := computePool().ForYard(yard).BeginIntake()
+		if err != nil || release == nil {
+			t.Fatalf("quiet intake: %v", err)
+		}
+		if _, diag := run(yard, 1, "drain", "--timeout=100ms"); !strings.Contains(diag, "timed out") {
+			t.Fatal("drain missed quiet work before its ticket", diag)
+		}
+		select {
+		case <-seen:
+			t.Fatal("read sessions before pending intake settled")
+		default:
+		}
+		release()
+		if _, diag := run(yard, 1, "drain", "--timeout=100ms"); !strings.Contains(diag, "timed out") {
+			t.Fatal("drain ignored a starting session", diag)
+		}
+		if err := st.MarkRunning(ctx, id, map[string]any{"agent": "a"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, diag := run(yard, 1, "drain", "--timeout=100ms"); !strings.Contains(diag, "timed out") {
+			t.Fatal("drain ignored a running session", diag)
+		}
+		select {
+		case <-seen:
+		default:
+		}
+		a := caller(yard)
+		done := make(chan int, 1)
+		go func() {
+			_, code := executeOut(a, "compute", "drain", "--timeout=15s")
+			done <- code
+		}()
+		select {
+		case <-seen:
+		case code := <-done:
+			t.Fatalf("drain ended before reading sessions: %d", code)
+		case <-time.After(10 * time.Second):
+			t.Fatal("drain never checked the socket")
+		}
+		if err := st.EndSession(ctx, id, "died", "finished"); err != nil {
+			t.Fatal(err)
+		}
+		if code := <-done; code != 0 || !computePool().Standby() {
+			t.Fatalf("drain after last session exited %d", code)
+		}
+		run(yard, 0, "resume")
+	})
 	for _, args := range [][]string{{"tickets", "0"}, {"tickets", "no"}, {"--weight", "0", "--", "true"}, {"--class", "fast", "--", "true"}, {"--"}} {
 		run(yardA, 1, args...)
 	}

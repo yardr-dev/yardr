@@ -180,12 +180,9 @@ func (d *Dispatcher) runQuietTrigger(ctx context.Context) {
 // quiet, unless one already runs. It reads the threshold fresh, so a
 // changed quiet_landings is judged by the next event.
 func (d *Dispatcher) maybeQuiet(ctx context.Context) {
-	d.quietMu.Lock()
-	if d.quietRunning {
-		d.quietMu.Unlock()
+	if d.quietRunning.Load() || d.Compute.Standby() {
 		return
 	}
-	d.quietMu.Unlock()
 	settings, err := d.Store.Settings(ctx)
 	if err != nil {
 		d.Log.Warn("quiet run: settings", "err", err)
@@ -213,14 +210,19 @@ func (d *Dispatcher) maybeQuiet(ctx context.Context) {
 		if !ready {
 			continue
 		}
-		d.quietMu.Lock()
-		if d.quietRunning {
-			d.quietMu.Unlock()
+		release, err := d.Compute.BeginIntake()
+		if err != nil {
+			d.Log.Warn("quiet run: intake", "err", err)
 			return
 		}
-		d.quietRunning = true
-		d.quietMu.Unlock()
-		go d.runQuietDepot(ctx, depot, since)
+		if release == nil {
+			return
+		}
+		if !d.quietRunning.CompareAndSwap(false, true) {
+			release()
+			return
+		}
+		go d.runQuietDepot(ctx, depot, since, release)
 		return
 	}
 }
@@ -338,11 +340,10 @@ func (d *Dispatcher) landingsSinceQuiet(ctx context.Context, depot string) (int,
 // ended, then re-arms the trigger: landings counted during the run may
 // already owe the next one, and the finishing is itself the quiet event
 // that fires it.
-func (d *Dispatcher) runQuietDepot(ctx context.Context, depot store.Depot, since int) {
+func (d *Dispatcher) runQuietDepot(ctx context.Context, depot store.Depot, since int, release func()) {
 	defer func() {
-		d.quietMu.Lock()
-		d.quietRunning = false
-		d.quietMu.Unlock()
+		release()
+		d.quietRunning.Store(false)
 		if ctx.Err() == nil {
 			d.maybeQuiet(ctx)
 		}
