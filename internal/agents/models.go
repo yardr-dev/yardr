@@ -181,12 +181,15 @@ func ModelContextWindow(kind, model string) int {
 			model = model[:i]
 		}
 	}
-	// Claude Code auto-compacts these models at 400k by default.
+	// Claude Code auto-compacts these models at 400k by default. For
+	// claude-opus-5-6 and claude-sonnet-5-6 the number comes from the automatic
+	// compactions in Claude Code's transcripts, versions up to 2.1.358, read
+	// 26 Dec 2026.
 	// Sonnet and Haiku aliases can resolve to 200k models on some providers.
 	switch model {
-	case "opus", "best", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7",
+	case "opus", "best", "claude-opus-5-6", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7",
 		"fable", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
-		"claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5":
+		"claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5", "claude-haiku-5-5":
 		return 400_000
 	}
 	return 0
