@@ -258,9 +258,12 @@ document.addEventListener("htmx:beforeSwap", function (event) {
 });
 
 // A boosted click the server refused is loaded as a link without script is:
-// the address shows its own error page, inside the same window.
-document.addEventListener("htmx:responseError", function (event) {
+// the address shows its own error page, inside the same window. It is caught
+// on htmx:beforeSwap, which htmx raises on the target, for a refused answer
+// too: the target stands where the link may not, and an error raised on a
+// link a swap has taken away never reaches the document.
+document.addEventListener("htmx:beforeSwap", function (event) {
   var info = event.detail;
-  if (!info.boosted || !info.pathInfo || !info.requestConfig || info.requestConfig.verb !== "get") return;
+  if (!info.isError || !info.boosted || !info.pathInfo || !info.requestConfig || info.requestConfig.verb !== "get") return;
   window.location.assign(info.pathInfo.finalRequestPath);
 });

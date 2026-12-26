@@ -516,6 +516,33 @@ func TestALateAnswerLandsAsAsked(t *testing.T) {
 	}
 }
 
+// htmx raises htmx:responseError on the element that asked, and one a swap has
+// taken away passes nothing on to the document: a refused link is heard of on
+// htmx:beforeSwap, which htmx raises on the target, for a refused answer too.
+// The listener is the script's last, as its head comment says, and there is no
+// browser here, so what it checks is what is held.
+func TestARefusedLinkLoadsItsErrorPage(t *testing.T) {
+	t.Parallel()
+	js := string(readAsset(t, "yard.js"))
+	last := js[strings.LastIndex(js, "document.addEventListener("):]
+	for _, want := range []string{
+		`("htmx:beforeSwap"`,
+		`!info.isError`,
+		`!info.boosted`,
+		`info.requestConfig.verb !== "get"`,
+		`window.location.assign(info.pathInfo.finalRequestPath)`,
+	} {
+		if !strings.Contains(last, want) {
+			t.Errorf("yard.js does not load a refused link plainly: no %s in its last listener", want)
+		}
+	}
+	// A listener on htmx:responseError beside it would load the page twice
+	// where the link stands.
+	if strings.Contains(js, `addEventListener("htmx:responseError"`) {
+		t.Error("yard.js listens for htmx:responseError: a link a swap has taken away raises it out of the document")
+	}
+}
+
 // readAsset is a file of the view's assets as the server embeds it.
 func readAsset(t *testing.T, name string) []byte {
 	t.Helper()

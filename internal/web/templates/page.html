@@ -81,10 +81,7 @@
   </section>
   {{- end}}
   {{- /* The links that show the page outside, for its originator and the
-         operators. Their forms are plain, not htmx's: a link made or taken back
-         lands an event that reads the stage again, for a new link while the
-         request still waits for the host, and an htmx form would then be out of
-         the document when its answer came, its hx-select lost with it. */}}
+         operators. */}}
   {{- if .MayLink}}
   <section class="wv-block" id="links">
     <h2 class="wv-sh"><span>Links</span>{{with .Links}}<span class="wv-sh__count">{{len .}}</span>{{end}}</h2>
