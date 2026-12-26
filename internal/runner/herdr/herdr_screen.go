@@ -691,9 +691,9 @@ func inputBody(text, kind string) (got string, found, clean bool) {
 
 // isFooter reports whether tail, the nonempty lines under an unboxed input
 // past its first blank line, is the harness's own footer: Codex draws its
-// status line there, alone or with its shortcut hint under it, and nothing
-// else. Any other line may be a second paragraph a person typed, even one
-// shaped like the footer, and is refused.
+// status line there, alone or with one line under it (see isHint), and
+// nothing else. Any other line may be a second paragraph a person typed, even
+// one shaped like the footer, and is refused.
 func isFooter(tail []string, kind string) bool {
 	if len(tail) == 0 {
 		return true
@@ -708,27 +708,28 @@ func isFooter(tail []string, kind string) bool {
 	case 1:
 		return true
 	case 2:
-		return tail[1] == "? for shortcuts"
+		return isHint(tail[1])
 	default:
 		return false
 	}
 }
 
 // isStatus reports whether line is Codex's status line: its model with its
-// path or its context, each matched whole. A line with only a piece of one
-// may be a second paragraph a person typed, even one that joins words with
-// " · ".
+// path or its context, each matched whole, and after them the session's title
+// where it has one, which is any words. A line with only a piece of the model
+// or the path may be a second paragraph a person typed, even one that joins
+// words with " · ". A whole line of that shape typed by a person, "model ·
+// path · any words" too, cannot be told from the status line where Codex draws
+// no footer of its own under it, and would then be sent with the prompt.
 func isStatus(line string) bool {
-	parts := strings.Split(line, " · ")
-	if len(parts) != 2 {
-		return false
-	}
-	return isModel(parts[0]) && (isStatusPath(parts[1]) || isContext(parts[1]))
+	parts := strings.SplitN(line, " · ", 3)
+	return len(parts) >= 2 && isModel(parts[0]) && (isStatusPath(parts[1]) || isContext(parts[1]))
 }
 
 // isModel reports whether field is the model Codex names in its status line:
-// gpt- and its version, with its reasoning effort after it. Anything longer
-// may be a person's prose that starts with a model.
+// gpt- and its version, with its reasoning effort after it, one of the levels
+// its harness file lists. Anything longer may be a person's prose that starts
+// with a model.
 func isModel(field string) bool {
 	words := strings.Fields(field)
 	if len(words) < 1 || len(words) > 2 {
@@ -745,24 +746,52 @@ func isModel(field string) bool {
 			return false
 		}
 	}
-	if len(words) == 2 {
-		switch strings.ToLower(words[1]) {
-		case "low", "medium", "high", "xhigh", "max", "ultra":
-		default:
-			return false
-		}
+	if len(words) == 1 {
+		return true
 	}
-	return true
+	codex, _ := agents.Lookup("codex")
+	return codex.Flags.Effort != nil && slices.Contains(codex.Flags.Effort.Levels, strings.ToLower(words[1]))
 }
 
 // isStatusPath reports whether field is the path Codex names in its status
-// line: one token under the home or the root. Anything longer may be a
-// person's prose that starts with a path.
+// line: the home itself, or one token under the home or the root. Anything
+// longer may be a person's prose that starts with a path.
 func isStatusPath(field string) bool {
-	if !strings.HasPrefix(field, "~/") && !strings.HasPrefix(field, "/") {
+	if field != "~" && !strings.HasPrefix(field, "~/") && !strings.HasPrefix(field, "/") {
 		return false
 	}
 	return len(strings.Fields(field)) == 1
+}
+
+// isHint reports whether line is what Codex draws under its status line: the
+// hint of its shortcuts, the count of its warnings at the right, or both, each
+// matched whole. With text in the input the hint goes and the warnings stay.
+// Anything else may be a person's prose, even one that begins as the warnings
+// do.
+func isHint(line string) bool {
+	hint, warnings, warned := strings.Cut(line, "⚠ ")
+	if warned {
+		n, rest, separated := strings.Cut(warnings, " ")
+		if !separated || n == "" {
+			return false
+		}
+		for _, digit := range n {
+			if digit < '0' || digit > '9' {
+				return false
+			}
+		}
+		count, err := strconv.Atoi(n)
+		if err != nil || count == 1 && rest != "warning · f2 to view" || count != 1 && rest != "warnings · f2 to view" {
+			return false
+		}
+	}
+	switch strings.TrimSpace(hint) {
+	case "? for shortcuts", "← for agents · ? for shortcuts":
+		return true
+	case "":
+		return warned
+	}
+	return false
 }
 
 // isContext reports whether field is the context Codex names in its status
