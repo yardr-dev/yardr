@@ -1340,8 +1340,10 @@ or a 404 among them. What it cannot open or does not know it answers in the
 clear, on a yard with no device too: 400 for bytes that are no handshake to
 this yard's key or no records of the session, 401 for a key no device pins
 and for a session it does not hold or whose device is gone, and 413 for a
-body past the bound. The call inside is held to the transport rule as a
-plain one from the same address is ([TLS is
+body past the bound. A handshake refused so, for its bytes or its key, is
+counted by reason and logged in sums, as a refused token is
+([users.md](users.md#devices)). The call inside is held to the transport rule
+as a plain one from the same address is ([TLS is
 yours](#tls-is-yours-and-the-clients-rule)): a call for the operator alone
 is refused from another machine in plain HTTP, sealed or not.
 
@@ -1543,7 +1545,9 @@ proxy says it came in plain (`X-Forwarded-Proto: http`; the header is read
 for a no and never for a yes). Any other is refused with
 the code `error`, in words that name the reason and say what may have
 crossed a network in the clear: `GiveSecret` carries its value, and every
-call carries the operator's device token. A reply may carry the grant list,
+call carries the operator's device token. A sealed call carries no token and
+its content is sealed, so its refusal says nothing of either.
+A reply may carry the grant list,
 a session's screen (`SessionScreen`) or latest action (`SessionAction`), the
 teammates, a removal filing, the telemetry preview, the messages a mapping card holds or a delivery's body. A proxy on another machine that passes requests on to the
 yard in plain HTTP is refused so: from there to the yard the value and the

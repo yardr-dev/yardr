@@ -1518,7 +1518,8 @@ func TestE2ESealedCallsAtTheListener(t *testing.T) {
 }
 
 // Where a call may come from is judged the same whether it came sealed or
-// plain, and said in the same words: its address, and what the proxy before the
+// plain, and said in the same words but for the sentence about the token, which
+// a sealed call did not carry: its address, and what the proxy before the
 // listener or the yard's router says of the request that arrived. What a device
 // seals inside its call has no say there. Down the link a sealed call is judged
 // as before, whatever the edge says of the envelope.
@@ -1564,7 +1565,8 @@ func TestE2ESealedCallJudgedAsPlainAtTheListener(t *testing.T) {
 			yard := fromAddress(y.u.Handler(), c.from, header)
 			want := ask(yard, http.MethodPost, "/user/call/SessionScreen", desk.Token, strings.NewReader(screen)).Body.String()
 			got := sealedScreen(t, yard, sealedHeader)
-			if got != want {
+			const token = " The device's token was sent with it and may have crossed a network in the clear: if it did, remove the device and add it again (yardr user device rm)."
+			if strings.Contains(want, token) != (c.refused != "") || got != strings.Replace(want, token, "", 1) {
 				t.Errorf("sealed is answered %q, plain %q", got, want)
 			}
 			if word := cmp.Or(c.refused, "the yardmaster's pane"); !strings.Contains(got, word) {

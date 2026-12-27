@@ -1826,9 +1826,14 @@ header, or more than one) and `unknown_credential` (a token the yard does not
 know, a removed device's among them). A lookup that does not finish in time
 (`resolve_timeout`) is answered 503 with `Retry-After`, since the token may
 be fine. If the store fails while checking a credential, the yard answers
-500: that is a yard fault, not a token to replace. Nothing is kept for the address a request
-came from or for the token it carried, and no request is slowed or answered
-429, so wrong tokens from an address cost a device at that address nothing.
+500: that is a yard fault, not a token to replace. A handshake for a sealed
+session ([a sealed call](api.md#a-sealed-call)) asks for no token, and one
+the yard refuses is counted too: `bad_handshake` (400: bytes that are no
+handshake to the yard's channel key, or the yard has made none yet) and
+`unknown_channel_key` (401: a key no device pins). Nothing is kept for the
+address a request came from or for the token it carried, and no request is
+slowed or answered 429, so wrong tokens from an address cost a device at that
+address nothing.
 The refusals are logged in sums, as [a hook's](subscriptions.md#a-refused-delivery)
 are: the event `user_refused`, about no bead, with `reason`, `status`,
 `count` (how many since the last such event for that reason) and `last`, at

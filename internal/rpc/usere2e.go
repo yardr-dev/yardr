@@ -312,6 +312,7 @@ func (u *UserServer) e2e(w http.ResponseWriter, r *http.Request) {
 // proves must be one a live device record pins, by that key, or no
 // session is made. The answer is the handshake's second message, whose
 // payload is the session tag the yard minted.
+// A refusal is counted but answered here: refuse would ask for a bearer token.
 func (u *UserServer) e2eHandshake(w http.ResponseWriter, r *http.Request, first []byte) {
 	channel, err := u.pairingChannel()
 	var opened *yardkey.ChannelHandshake
@@ -319,7 +320,8 @@ func (u *UserServer) e2eHandshake(w http.ResponseWriter, r *http.Request, first 
 		opened, err = yardkey.OpenChannelHandshake(channel, first)
 	}
 	if err != nil {
-		u.log.Warn("a channel handshake refused", "err", err)
+		u.log.Debug("a channel handshake refused", "err", err)
+		u.countRefusal(refusedHandshake)
 		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 		return
 	}
@@ -330,7 +332,7 @@ func (u *UserServer) e2eHandshake(w http.ResponseWriter, r *http.Request, first 
 		return
 	}
 	if device == nil {
-		u.log.Warn("a channel handshake from a key no device pins")
+		u.countRefusal(refusedChannelKey)
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 		return
 	}

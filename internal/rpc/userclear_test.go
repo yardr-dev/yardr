@@ -96,10 +96,15 @@ func TestStageWriteInTheClear(t *testing.T) {
 				if call.name == "DepotFile" {
 					where = call.here
 				}
-				for _, want := range []string{c.want, where, crossed} {
+				for _, want := range []string{c.want, where} {
 					if !strings.Contains(got, want) {
 						t.Errorf("the refusal is %q, want it to say %q", got, want)
 					}
+				}
+				// A sealed call carried no token, so only a plain one's
+				// refusal speaks of one.
+				if strings.Contains(got, crossed) == c.sealed {
+					t.Errorf("sealed %v, the refusal is %q, want %q said of a plain call alone", c.sealed, got, crossed)
 				}
 				if c.want == notSealed {
 					for _, want := range []string{fixes, "The edge saw the device's token with it"} {
@@ -190,6 +195,41 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 			got := inTheClear(clearRequest(linkRemoteAddr, ""), call.name, "", doesNotCross, false)
 			if want := "from the edge. " + call.sentence; !strings.Contains(got, want) {
 				t.Errorf("the refusal is %q, want it to say %q", got, want)
+			}
+		})
+	}
+}
+
+// A sealed call carried no token and nobody on the way could read it, so no
+// refusal of one says that either crossed: it says what the plain call's does,
+// up to the sentence about that.
+func TestSealedRefusalsSayNothingOfATokenCrossing(t *testing.T) {
+	for _, c := range []struct {
+		from, call, remote, proto string
+		crosses, member           bool
+	}{
+		{"another machine", "GiveSecret", "203.0.113.9:40000", "", false, false},
+		{"another machine", "SessionScreen", "203.0.113.9:40000", "", false, false},
+		{"a proxy that says plain", "GiveSecret", "127.0.0.1:40000", "http", false, false},
+		{"a proxy that says plain", "SessionScreen", "127.0.0.1:40000", "http", false, false},
+		{"the link, said plain", "GiveSecret", linkRemoteAddr, "http", true, false},
+		{"the link, said plain", "SessionScreen", linkRemoteAddr, "http", false, false},
+		{"the link, from a member", "GiveSecret", linkRemoteAddr, "", false, true},
+		{"the link, never taken there", "TelemetrySet", linkRemoteAddr, "", false, false},
+	} {
+		t.Run(c.call+"/"+c.from, func(t *testing.T) {
+			crosses := func() bool { return c.crosses }
+			r := clearRequest(c.remote, c.proto)
+			plain := inTheClear(r, c.call, "", crosses, c.member)
+			r = r.WithContext(context.WithValue(r.Context(), e2eSessionKey{}, &e2eSession{}))
+			sealed := inTheClear(r, c.call, "", crosses, c.member)
+			if sealed == "" || sealed == plain || !strings.HasPrefix(plain, sealed) {
+				t.Errorf("sealed is refused %q, plain %q, want the plain words less the one of what crossed", sealed, plain)
+			}
+			for _, word := range []string{"token", "was sent", "device rm"} {
+				if strings.Contains(sealed, word) {
+					t.Errorf("sealed is refused %q, want it not to say %q", sealed, word)
+				}
 			}
 		})
 	}

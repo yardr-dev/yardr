@@ -116,7 +116,8 @@ var transports = map[string]transport{
 // not say so is not seen. The one other peer is a hosted yard's router, and
 // the link from the edge has the rules of linkRule.
 //
-// The refusal comes after the request has crossed, so it says that too.
+// A plain call has crossed by the time it is refused, so its refusal says so,
+// and a sealed call's does not: it carried no token and nothing readable.
 //
 // crosses is the yard's word that a call linkSealed or linkGiving does not
 // take by itself may come down the link. It is asked only of such a call, so
@@ -133,13 +134,13 @@ func inTheClear(r *http.Request, name, router string, crosses func() bool, membe
 		crossed = " What was sent may have crossed a network in the clear: if it was a real key, make a new one at the service."
 		seen = " The edge saw what was sent with it: if it was a real key, make a new one at the service."
 	}
+	// Only serveInner sets the session, so nothing a client sends claims a
+	// call came sealed.
+	_, sealed := r.Context().Value(e2eSessionKey{}).(*e2eSession)
+	if sealed {
+		crossed, seen = "", ""
+	}
 	if r.RemoteAddr == linkRemoteAddr {
-		// Only serveInner sets the session, so nothing a client sends claims a
-		// call came sealed. The edge read nothing of one that did.
-		_, sealed := r.Context().Value(e2eSessionKey{}).(*e2eSession)
-		if sealed {
-			seen = ""
-		}
 		switch {
 		case t.link == linkNever:
 			return t.what + " is not taken over the link: this request came down the link from the edge. " +

@@ -2543,6 +2543,85 @@ func TestUserRefusalsKeepNothingForTheAddress(t *testing.T) {
 	}
 }
 
+// A channel handshake that is refused, at the yard's listener or down the link,
+// is counted by its reason and said in sums as a refused token is: the first of
+// each reason at once, the rest in one more when the window has ended, and no
+// line above Debug for any one of them. The answers are the channel's own, with
+// no WWW-Authenticate, and an event tells nothing of the request or the key.
+func TestUserRefusedHandshakesAreSaidInSums(t *testing.T) {
+	st, u, _ := userYard(t)
+	var log bytes.Buffer
+	u.log = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	at := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
+	u.now = func() time.Time { return at }
+	channelPath := filepath.Join(t.TempDir(), "channel.key")
+	channel, _, err := yardkey.EnsureChannel(channelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger, err := yardkey.GenerateChannelKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	unpinned, _, err := yardkey.StartChannelHandshake(stranger, channel.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := u.Handler()
+	handshake := func(remote string, first []byte, status int) {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, E2EPath, bytes.NewReader(first))
+		r.RemoteAddr = remote
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status || w.Body.String() != http.StatusText(status)+"\n" || w.Header().Get("WWW-Authenticate") != "" {
+			t.Fatalf("a handshake from %s = %d %q %v, want %d and no WWW-Authenticate", remote, w.Code, w.Body, w.Header(), status)
+		}
+	}
+	// A yard that has made no channel key yet refuses it as no handshake.
+	handshake("203.0.113.9:40000", unpinned, http.StatusBadRequest)
+	u.SetChannelKeyFile(channelPath)
+	for i := 0; i < 100; i++ {
+		remote := []string{linkRemoteAddr, "203.0.113.9:40000"}[i%2]
+		handshake(remote, []byte("x"), http.StatusBadRequest)
+		handshake(remote, unpinned, http.StatusUnauthorized)
+		at = at.Add(time.Millisecond)
+	}
+	// said is each event's status and count, by reason.
+	said := func() map[string]string {
+		out := map[string]string{}
+		for _, e := range eventsOfKind(t, st, UserRefused) {
+			if len(e.Data) != 4 || e.Data["last"] == nil {
+				t.Errorf("the event carries other than reason, status, count and last: %v", e.Data)
+			}
+			reason, _ := e.Data["reason"].(string)
+			out[reason] += fmt.Sprintf(" %v/%v", e.Data["status"], e.Data["count"])
+		}
+		return out
+	}
+	u.Flush(false)
+	if got, want := said(), map[string]string{"bad_handshake": " 400/1", "unknown_channel_key": " 401/1"}; !maps.Equal(got, want) {
+		t.Errorf("within the window the events say %v, want %v", got, want)
+	}
+	at = at.Add(RefuseWindow)
+	u.Flush(false)
+	if got, want := said(), map[string]string{"bad_handshake": " 400/1 400/100", "unknown_channel_key": " 401/1 401/99"}; !maps.Equal(got, want) {
+		t.Errorf("after the window the events say %v, want %v", got, want)
+	}
+	var loud []string
+	for _, line := range strings.Split(strings.TrimSpace(log.String()), "\n") {
+		if !strings.Contains(line, "level=DEBUG") {
+			loud = append(loud, line)
+		}
+	}
+	if len(loud) != 4 || strings.Count(strings.Join(loud, "\n"), `msg="requests under /user/ refused"`) != 4 {
+		t.Errorf("above Debug the log has %d lines, want the four sums alone, the first: %.200s", len(loud), strings.Join(loud, "\n"))
+	}
+	if !strings.Contains(log.String(), `level=DEBUG msg="a channel handshake refused" err=`) {
+		t.Error("the cause of a refused handshake is not in the log at Debug")
+	}
+}
+
 // A resolver that does not return is given up: the request is refused when
 // ResolveTimeout has passed, with 503 and not 401 — a lookup that did not
 // answer says nothing about the credential — and the handler goes on

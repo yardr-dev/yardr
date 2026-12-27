@@ -103,7 +103,7 @@ import (
 //     the body is read or anything of the yard but the credential's record;
 //     a lookup that did not answer in time is 503 with Retry-After, since
 //     it says nothing about the credential and the device should keep asking;
-//   - a refusal is counted by its reason and logged in sums (refuse), and
+//   - a refusal is counted by its reason and logged in sums (countRefusal), and
 //     nothing is kept for the address it came from or for the credential, so
 //     no number of them shuts out or slows a device at that address;
 //   - with no device in the yard the paths are not there: 404.
@@ -144,10 +144,12 @@ const (
 
 // The reasons a request is refused for, as they are counted and logged.
 const (
-	refusedNone    = "no_credential"      // no Authorization header, or none that is one bearer
-	refusedUnknown = "unknown_credential" // it resolves to nobody: wrong, or of a device since removed
-	refusedTimeout = "resolve_timeout"    // the resolver did not answer in ResolveTimeout
-	refusedStore   = "store"              // the yard could not look
+	refusedNone       = "no_credential"       // no Authorization header, or none that is one bearer
+	refusedUnknown    = "unknown_credential"  // it resolves to nobody: wrong, or of a device since removed
+	refusedTimeout    = "resolve_timeout"     // the resolver did not answer in ResolveTimeout
+	refusedStore      = "store"               // the yard could not look
+	refusedHandshake  = "bad_handshake"       // no handshake to the yard's channel key, or it has none
+	refusedChannelKey = "unknown_channel_key" // a channel key no device pins
 )
 
 // Caller is who a request is: a user of this yard, and what says so (the
@@ -715,14 +717,25 @@ func bearer(values []string) (string, bool) {
 	return credential, true
 }
 
-// refuse answers a request that is not let in and counts it: by its
-// reason alone. The event that says it is logged when the reason has had
-// none within RefuseWindow; otherwise the next one says it, by its count.
-// A credential that is none or resolves to nobody is 401; a lookup the
-// yard could not make is 500, and one that did not answer in time is 503
-// with Retry-After, since neither says the credential is wrong and the
-// device should keep asking.
+// refuse counts a request that is not let in and answers it with its reason's
+// status; a 503 has Retry-After, since it says nothing of the credential and
+// the device should keep asking.
 func (u *UserServer) refuse(w http.ResponseWriter, reason string) {
+	u.countRefusal(reason)
+	status := refusedStatus(reason)
+	switch status {
+	case http.StatusServiceUnavailable:
+		w.Header().Set("Retry-After", "5")
+	case http.StatusUnauthorized:
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	http.Error(w, http.StatusText(status), status)
+}
+
+// countRefusal counts a refusal by its reason alone, and logs the event when
+// the reason has had none within RefuseWindow; otherwise the next one says it,
+// by its count.
+func (u *UserServer) countRefusal(reason string) {
 	now := u.now()
 	u.mu.Lock()
 	t := u.refused[reason]
@@ -738,22 +751,15 @@ func (u *UserServer) refuse(w http.ResponseWriter, reason string) {
 	}
 	u.mu.Unlock()
 	u.logRefused(due)
-	status := refusedStatus(reason)
-	switch status {
-	case http.StatusServiceUnavailable:
-		w.Header().Set("Retry-After", "5")
-	case http.StatusUnauthorized:
-		w.Header().Set("WWW-Authenticate", "Bearer")
-	}
-	http.Error(w, http.StatusText(status), status)
 }
 
-// refusedStatus is the status a refusal for reason is answered with, and
-// the one its event says: 401 for a credential that is none or resolves
-// to nobody, 500 when the yard could not look, 503 when the lookup did
-// not answer in time.
+// refusedStatus is the status of a refusal for reason, answered and logged:
+// 400 for no handshake, 500 when the yard could not look, 503 when the lookup
+// did not answer in time, else 401, for a credential or a key of nobody.
 func refusedStatus(reason string) int {
 	switch reason {
+	case refusedHandshake:
+		return http.StatusBadRequest
 	case refusedStore:
 		return http.StatusInternalServerError
 	case refusedTimeout:
