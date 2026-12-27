@@ -20,7 +20,10 @@ The image (`contrib/linux-test/Dockerfile`, tagged
 from `go.dev` at the version `<commit>:go.mod`
 names into `/usr/local/go` first on `PATH` with `GOTOOLCHAIN=local`. Apt's older
 `/usr/bin/go` stays installed behind it, as on CI's runner. It runs as the
-non-root `ubuntu` user with no yardr-specific tools.
+non-root `ubuntu` user with no yardr-specific tools. It runs under docker's init
+(`--init`), with `go test` in a session of its own (`setsid -w`), so that
+orphans are reaped and a process group that a test leaves stopped and orphaned
+gets the kernel's HUP and CONT.
 
 `run` exports `<commit>` with `git archive` into a temporary directory (a
 worktree's `.git` points to host paths outside the container), initializes a

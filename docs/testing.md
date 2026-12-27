@@ -620,7 +620,7 @@ Where the case needs more:
   docker run --rm --init --cpus 3 --user 1000:1000 \
     -e GOPATH=/g -e GOCACHE=/g/cache -e GOTMPDIR=/g/tmp -e GOFLAGS=-buildvcs=false \
     -v "$PWD":/src:ro -v "$T":/g -w /src yardr-linux-test \
-    go test -count="$COUNT" -run "$RUN" ./$PKG
+    setsid -w go test -count="$COUNT" -run "$RUN" ./$PKG
   ```
 
   `-race` goes beside `-run`. The golang tag moves by patch release and
@@ -630,7 +630,9 @@ Where the case needs more:
   yardr-linux-test`. Go keeps its module cache read-only, so `rm -rf` of `$T`
   needs `chmod -R u+w "${T:?}"` first, as a command of its own.
   `-buildvcs=false`: the tree is a worktree whose `.git` is a file naming a
-  directory outside the mount, and Go would stop at it.
+  directory outside the mount, and Go would stop at it. `setsid -w`: the tests
+  need a session apart from the init's, or a stopped group that one of them
+  orphans gets no HUP and CONT.
 - A case about git. The golang image's Debian git is older than CI's, and a
   git before 2.48 reads a copied worktree's links differently, which broke
   fixtures until their copies wrote the links themselves. The image above

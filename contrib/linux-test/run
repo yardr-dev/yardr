@@ -95,6 +95,10 @@ chmod 755 "$tmp"
 
 printf 'linux-test: commit %s image %s\n' "$short" "$image"
 
+# An orphan goes to PID 1, which --init makes a reaper. The kernel calls a
+# stopped group orphaned, and sends it HUP and CONT, only where no member has a
+# parent in the same session outside the group, so setsid gives go test a
+# session apart from PID 1's. -w waits for it and passes its status on.
 # The command runs inside the container's sh, so single quotes are intended.
 # shellcheck disable=SC2016
 container_cmd='
@@ -102,7 +106,7 @@ printf "linux-test: go: %s (%s)\n" "$(go version)" "$(command -v go)"
 if [ -x /usr/bin/go ]; then
   printf "linux-test: /usr/bin/go: %s\n" "$(/usr/bin/go version)"
 fi
-exec go test "$@"
+exec setsid -w go test "$@"
 '
 
 set -- "$image" sh -eu -c "$container_cmd" linux-test "$@" "$pattern"
@@ -111,7 +115,7 @@ if [ -n "${YARDR_TEST_RPC:-}" ]; then
 fi
 
 rc=0
-docker run --rm \
+docker run --rm --init \
   -v "$tmp:/src" \
   -v "yardr-linux-test-gomod:/home/ubuntu/go/pkg/mod" \
   -v "yardr-linux-test-gocache:/home/ubuntu/.cache/go-build" \
