@@ -2548,8 +2548,10 @@ func TestUserRefusalsKeepNothingForTheAddress(t *testing.T) {
 // each reason at once, the rest in one more when the window has ended, and no
 // line above Debug for any one of them. The answers are the channel's own, with
 // no WWW-Authenticate, and an event tells nothing of the request or the key.
+// A message that founded a session and is sent again is such a refusal; one of
+// a key no device pins is refused each time and nothing of it is kept.
 func TestUserRefusedHandshakesAreSaidInSums(t *testing.T) {
-	st, u, _ := userYard(t)
+	st, u, token := userYard(t)
 	var log bytes.Buffer
 	u.log = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	at := time.Date(2026, 12, 27, 9, 0, 0, 0, time.UTC)
@@ -2567,6 +2569,17 @@ func TestUserRefusedHandshakesAreSaidInSums(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	phone, err := yardkey.GenerateChannelKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.PinChannelKeyInPlace(context.Background(), token, yardkey.ChannelPublic(phone)); err != nil {
+		t.Fatal(err)
+	}
+	taken, _, err := yardkey.StartChannelHandshake(phone, channel.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := u.Handler()
 	handshake := func(remote string, first []byte, status int) {
 		t.Helper()
@@ -2581,10 +2594,14 @@ func TestUserRefusedHandshakesAreSaidInSums(t *testing.T) {
 	// A yard that has made no channel key yet refuses it as no handshake.
 	handshake("203.0.113.9:40000", unpinned, http.StatusBadRequest)
 	u.SetChannelKeyFile(channelPath)
+	if w := ask(h, http.MethodPost, E2EPath, "", bytes.NewReader(taken)); w.Code != http.StatusOK {
+		t.Fatalf("the phone's handshake = %d %s", w.Code, w.Body)
+	}
 	for i := 0; i < 100; i++ {
 		remote := []string{linkRemoteAddr, "203.0.113.9:40000"}[i%2]
 		handshake(remote, []byte("x"), http.StatusBadRequest)
 		handshake(remote, unpinned, http.StatusUnauthorized)
+		handshake(remote, taken, http.StatusConflict)
 		at = at.Add(time.Millisecond)
 	}
 	// said is each event's status and count, by reason.
@@ -2600,12 +2617,12 @@ func TestUserRefusedHandshakesAreSaidInSums(t *testing.T) {
 		return out
 	}
 	u.Flush(false)
-	if got, want := said(), map[string]string{"bad_handshake": " 400/1", "unknown_channel_key": " 401/1"}; !maps.Equal(got, want) {
+	if got, want := said(), map[string]string{"bad_handshake": " 400/1", "unknown_channel_key": " 401/1", "replayed_handshake": " 409/1"}; !maps.Equal(got, want) {
 		t.Errorf("within the window the events say %v, want %v", got, want)
 	}
 	at = at.Add(RefuseWindow)
 	u.Flush(false)
-	if got, want := said(), map[string]string{"bad_handshake": " 400/1 400/100", "unknown_channel_key": " 401/1 401/99"}; !maps.Equal(got, want) {
+	if got, want := said(), map[string]string{"bad_handshake": " 400/1 400/100", "unknown_channel_key": " 401/1 401/99", "replayed_handshake": " 409/1 409/99"}; !maps.Equal(got, want) {
 		t.Errorf("after the window the events say %v, want %v", got, want)
 	}
 	var loud []string
@@ -2614,11 +2631,16 @@ func TestUserRefusedHandshakesAreSaidInSums(t *testing.T) {
 			loud = append(loud, line)
 		}
 	}
-	if len(loud) != 4 || strings.Count(strings.Join(loud, "\n"), `msg="requests under /user/ refused"`) != 4 {
-		t.Errorf("above Debug the log has %d lines, want the four sums alone, the first: %.200s", len(loud), strings.Join(loud, "\n"))
+	if len(loud) != 6 || strings.Count(strings.Join(loud, "\n"), `msg="requests under /user/ refused"`) != 6 {
+		t.Errorf("above Debug the log has %d lines, want the six sums alone, the first: %.200s", len(loud), strings.Join(loud, "\n"))
 	}
 	if !strings.Contains(log.String(), `level=DEBUG msg="a channel handshake refused" err=`) {
 		t.Error("the cause of a refused handshake is not in the log at Debug")
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if n := len(u.e2eFounded); n != 1 {
+		t.Errorf("the yard keeps %d handshake keys, want the one of the message that founded a session", n)
 	}
 }
 

@@ -147,12 +147,19 @@ func (u *UserServer) touchE2ESessionIfLive(s *e2eSession) bool {
 // storeE2ESession keeps s under tag, replacing every session its
 // device already held (e2eSessionsPerDevice is one): an app that
 // restarts and handshakes again leaves its old session refused.
-func (u *UserServer) storeE2ESession(tag string, s *e2eSession) {
+// It keeps nothing and answers false for the ephemeral key of a message that
+// founded one before; both its seals bind that key, so no rewrite of it opens.
+func (u *UserServer) storeE2ESession(tag string, s *e2eSession, ephemeral [32]byte) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.e2eSessions == nil {
 		u.e2eSessions = map[string]*e2eSession{}
+		u.e2eFounded = map[[32]byte]struct{}{}
 	}
+	if _, founded := u.e2eFounded[ephemeral]; founded {
+		return false
+	}
+	u.e2eFounded[ephemeral] = struct{}{}
 	u.expireE2ELocked()
 	for old, live := range u.e2eSessions {
 		if live.user == s.user && live.device == s.device {
@@ -160,6 +167,7 @@ func (u *UserServer) storeE2ESession(tag string, s *e2eSession) {
 		}
 	}
 	u.e2eSessions[tag] = s
+	return true
 }
 
 // expireE2ESessions drops every session past its idle bound.
@@ -313,6 +321,8 @@ func (u *UserServer) e2e(w http.ResponseWriter, r *http.Request) {
 // session is made. The answer is the handshake's second message, whose
 // payload is the session tag the yard minted.
 // A refusal is counted but answered here: refuse would ask for a bearer token.
+// A message sent again is 409: apps read a 401 as a removed device and a 400
+// as a pairing to make again.
 func (u *UserServer) e2eHandshake(w http.ResponseWriter, r *http.Request, first []byte) {
 	channel, err := u.pairingChannel()
 	var opened *yardkey.ChannelHandshake
@@ -349,7 +359,11 @@ func (u *UserServer) e2eHandshake(w http.ResponseWriter, r *http.Request, first 
 	}
 	tagString := string(tag)
 	session := &e2eSession{keys: keys, user: device.User, device: device.Name, channelKey: opened.DeviceKey, lastUsed: u.e2eNow()}
-	u.storeE2ESession(tagString, session)
+	if !u.storeE2ESession(tagString, session, [32]byte(first)) {
+		u.countRefusal(refusedReplay)
+		http.Error(w, http.StatusText(http.StatusConflict), http.StatusConflict)
+		return
+	}
 	// The first lookup proved the key before the handshake was answered,
 	// but removal may commit while the handshake is being sealed. Check
 	// again after storing so a session cannot be installed behind the

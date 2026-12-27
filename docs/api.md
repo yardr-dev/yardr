@@ -1330,18 +1330,21 @@ the edge does, on the same session. It reads no `Authorization`: the channel
 key proves the device, which it looks up again for each call and each record
 of a stream, so a removed device is refused at its next call. It keeps one
 session a device, in memory alone: a restart, a day unused or a newer
-handshake ends it, and the device handshakes again. A device marks the
-events and a screen `X-Edge-E2E-Stream: long-lived`, as the relay needs, and
-the yard refuses the mark on any other call. A request is 1 MiB at most and
-an answer 16 MiB, but for the events and a screen.
+handshake ends it, and the device handshakes again. A handshake's first
+message is taken once: sent again while the yard runs, it founds no session
+and the device's own stays as it was. A device marks the events and a screen
+`X-Edge-E2E-Stream: long-lived`, as the relay needs, and the yard refuses the
+mark on any other call. A request is 1 MiB at most and an answer 16 MiB, but
+for the events and a screen.
 
 An answer the yard sealed is 200, and the call's own status is inside, a 403
 or a 404 among them. What it cannot open or does not know it answers in the
 clear, on a yard with no device too: 400 for bytes that are no handshake to
 this yard's key or no records of the session, 401 for a key no device pins
-and for a session it does not hold or whose device is gone, and 413 for a
-body past the bound. A handshake refused so, for its bytes or its key, is
-counted by reason and logged in sums, as a refused token is
+and for a session it does not hold or whose device is gone, 409 for a
+handshake's first message sent again, and 413 for a body past the bound. A
+handshake refused so, for its bytes, its key or as a repeat, is counted by
+reason and logged in sums, as a refused token is
 ([users.md](users.md#devices)). The call inside is held to the transport rule
 as a plain one from the same address is ([TLS is
 yours](#tls-is-yours-and-the-clients-rule)): a call for the operator alone

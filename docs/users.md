@@ -1829,11 +1829,12 @@ be fine. If the store fails while checking a credential, the yard answers
 500: that is a yard fault, not a token to replace. A handshake for a sealed
 session ([a sealed call](api.md#a-sealed-call)) asks for no token, and one
 the yard refuses is counted too: `bad_handshake` (400: bytes that are no
-handshake to the yard's channel key, or the yard has made none yet) and
-`unknown_channel_key` (401: a key no device pins). Nothing is kept for the
-address a request came from or for the token it carried, and no request is
-slowed or answered 429, so wrong tokens from an address cost a device at that
-address nothing.
+handshake to the yard's channel key, or the yard has made none yet),
+`unknown_channel_key` (401: a key no device pins) and `replayed_handshake`
+(409: the first message of a handshake that founded a session, sent again).
+Nothing is kept for the address a request came from or for the token it
+carried, and no request is slowed or answered 429, so wrong tokens from an
+address cost a device at that address nothing.
 The refusals are logged in sums, as [a hook's](subscriptions.md#a-refused-delivery)
 are: the event `user_refused`, about no bead, with `reason`, `status`,
 `count` (how many since the last such event for that reason) and `last`, at

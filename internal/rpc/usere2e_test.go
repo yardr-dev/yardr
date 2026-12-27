@@ -1023,6 +1023,14 @@ func (d *e2eDevice) rehandshake(t *testing.T) *e2eDevice {
 // that holds no copy of the yard's own has from an answer it was given.
 func (d *e2eDevice) rehandshakeTo(t *testing.T, yardPublic []byte) *e2eDevice {
 	t.Helper()
+	fresh, _ := d.handshakeTo(t, yardPublic)
+	return fresh
+}
+
+// handshakeTo is rehandshakeTo, answering beside the device the first message
+// it sent, as one who saw it cross holds it.
+func (d *e2eDevice) handshakeTo(t *testing.T, yardPublic []byte) (*e2eDevice, []byte) {
+	t.Helper()
 	first, opening, err := yardkey.StartChannelHandshake(d.key, yardPublic)
 	if err != nil {
 		t.Fatal(err)
@@ -1035,7 +1043,17 @@ func (d *e2eDevice) rehandshakeTo(t *testing.T, yardPublic []byte) *e2eDevice {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &e2eDevice{y: d.y, handler: d.handler, key: d.key, session: session}
+	return &e2eDevice{y: d.y, handler: d.handler, key: d.key, session: session}, first
+}
+
+// refusedAgain sends first, a message that has founded a session, through h
+// once more: it is 409, with nothing of a handshake's answer.
+func refusedAgain(t *testing.T, h http.Handler, first []byte) {
+	t.Helper()
+	w := ask(h, http.MethodPost, E2EPath, "", bytes.NewReader(first))
+	if w.Code != http.StatusConflict || w.Body.String() != http.StatusText(http.StatusConflict)+"\n" || w.Header().Get(e2eEnvelopeHeader) != "" {
+		t.Errorf("a handshake's first message sent again = %d %q %v, want 409 and no %s", w.Code, w.Body, w.Header(), e2eEnvelopeHeader)
+	}
 }
 
 func sessionsFor(y *pairYard, user, device string) int {
@@ -1080,7 +1098,9 @@ func lastUse(t *testing.T, y *pairYard, user, name string) (*time.Time, string) 
 
 // A call replayed whole down the link, and one whose first record's
 // sequence was rewritten, are each refused and mark nothing: the
-// honest call, and the honest record, still open after them.
+// honest call, and the honest record, still open after them. A
+// handshake's first message is taken once, and of its copies posted at
+// once one founds a session; the session it would replace goes on.
 func TestE2EReplayedCallRefusedAtTheYard(t *testing.T) {
 	y := newPairYard(t)
 	d := newE2EDevice(t, y, "sam", "phone")
@@ -1127,6 +1147,59 @@ func TestE2EReplayedCallRefusedAtTheYard(t *testing.T) {
 	}
 	if w := d.post(t, run, base64.RawURLEncoding.EncodeToString(call), nil); w.Code != http.StatusOK {
 		t.Errorf("the honest call after a rewritten one = %d, want 200", w.Code)
+	}
+
+	// The message that founded a session, sent again down the link, ends
+	// neither that session nor the stream it holds. A stream of a session that
+	// was replaced ends at its next liveness check, so that is soon here.
+	y.u.recheck = 20 * time.Millisecond
+	held, first := d.handshakeTo(t, y.channel.Public)
+	head, err := y.st.Head(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := bindFor(E2EStreamLongLived, true)
+	s, _, cancel, finished := held.openStream(t, http.MethodGet, "/user/events?after="+strconv.FormatUint(head, 10), marked, marked)
+	defer cancel()
+	if status, _ := s.readHead(); status != http.StatusOK {
+		t.Fatalf("the events stream's head = %d", status)
+	}
+	refusedAgain(t, held.handler, first)
+	if err := y.st.LogEvent(context.Background(), "", "noted", "jo", map[string]any{"bead": "yd-shed"}); err != nil {
+		t.Fatal(err)
+	}
+	s.readUntil(`"kind":"noted"`)
+	if outer, _, status, _, _ := held.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusOK || status != http.StatusOK {
+		t.Errorf("a call on the session held after the repeat = outer %d, inner %d", outer, status)
+	}
+	s.close(cancel, finished)
+
+	// Copies of one first message posted at once found one session.
+	first, _, err = yardkey.StartChannelHandshake(d.key, y.channel.Public)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const copies = 16
+	start, answered := make(chan struct{}), make(chan int, copies)
+	for range copies {
+		go func() {
+			<-start
+			answered <- held.post(t, first, "", nil).Code
+		}()
+	}
+	close(start)
+	got := map[int]int{}
+	for range copies {
+		got[<-answered]++
+	}
+	if got[http.StatusOK] != 1 || got[http.StatusConflict] != copies-1 {
+		t.Errorf("%d copies of a first message posted at once were answered %v by status, want one 200 and the rest 409", copies, got)
+	}
+	// X25519 ignores a key's top bit, but the seals do not: a copy with it
+	// flipped, which a set of keys would take for new, opens as nothing.
+	first[31] ^= 0x80
+	if w := held.post(t, first, "", nil); w.Code != http.StatusBadRequest {
+		t.Errorf("a first message with its key's top bit flipped = %d, want 400", w.Code)
 	}
 }
 
@@ -1433,8 +1506,9 @@ func fromAddress(h http.Handler, addr string, header http.Header) http.Handler {
 // device paired by the sealed form opens a channel over the address it reaches
 // the yard on, makes calls, reads a screen and holds the events stream open for
 // longer than the listener lets a request take; a key no device pins founds no
-// session; and a removed device is refused at its next call and has its stream
-// ended.
+// session; the message that founded the device's, sent again from another
+// address, ends neither it nor its stream; and a removed device is refused at
+// its next call and has its stream ended.
 func TestE2ESealedCallsAtTheListener(t *testing.T) {
 	y, pane, _ := screenYard(t, time.Hour)
 	pane.userScreenReader = "the yardmaster's pane"
@@ -1448,7 +1522,7 @@ func TestE2ESealedCallsAtTheListener(t *testing.T) {
 
 	d := newE2EDevice(t, y, "jo", "laptop")
 	d.handler = overListener(t, y.base)
-	d = d.rehandshake(t)
+	d, first := d.handshakeTo(t, y.channel.Public)
 	plain := bindFor("", false)
 	outer, _, status, _, body := d.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain)
 	if outer != http.StatusOK || status != http.StatusOK || !strings.Contains(string(body), `"user":"jo","said_by":"laptop"`) {
@@ -1466,11 +1540,11 @@ func TestE2ESealedCallsAtTheListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, _, err := yardkey.StartChannelHandshake(stranger, y.channel.Public)
+	unpinned, _, err := yardkey.StartChannelHandshake(stranger, y.channel.Public)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := d.post(t, first, "", nil); w.Code != http.StatusUnauthorized {
+	if w := d.post(t, unpinned, "", nil); w.Code != http.StatusUnauthorized {
 		t.Errorf("a handshake from a key no device pins = %d, want 401", w.Code)
 	}
 
@@ -1480,18 +1554,24 @@ func TestE2ESealedCallsAtTheListener(t *testing.T) {
 	}
 	quick := *d
 	quick.handler = overListener(t, listen(t, y.u, 400*time.Millisecond))
+	y.u.recheck = 20 * time.Millisecond // as above: a replaced session's stream ends soon
 	marked := bindFor(E2EStreamLongLived, true)
 	s, _, cancel, finished := quick.openStream(t, http.MethodGet, "/user/events?after="+strconv.FormatUint(head, 10), marked, marked)
 	defer cancel()
 	if status, _ := s.readHead(); status != http.StatusOK {
 		t.Fatalf("the events stream's head = %d", status)
 	}
+	refusedAgain(t, y.u.Handler(), first)
+	refusedAgain(t, d.handler, first)
 	// Quiet for longer than the listener gives a request to be written.
 	time.Sleep(500 * time.Millisecond)
 	if err := y.st.LogEvent(ctx, "", "noted", "jo", map[string]any{"bead": "yardr-33vh"}); err != nil {
 		t.Fatal(err)
 	}
 	s.readUntil(`"kind":"noted"`)
+	if outer, _, status, _, _ := d.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusOK || status != http.StatusOK {
+		t.Errorf("a call on the session held after the repeat = outer %d, inner %d", outer, status)
+	}
 
 	if _, err := y.st.RemoveDevice(ctx, "jo", "laptop", "jo"); err != nil {
 		t.Fatal(err)

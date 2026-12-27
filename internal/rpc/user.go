@@ -150,6 +150,7 @@ const (
 	refusedStore      = "store"               // the yard could not look
 	refusedHandshake  = "bad_handshake"       // no handshake to the yard's channel key, or it has none
 	refusedChannelKey = "unknown_channel_key" // a channel key no device pins
+	refusedReplay     = "replayed_handshake"  // a first message that has founded a session already
 )
 
 // Caller is who a request is: a user of this yard, and what says so (the
@@ -192,6 +193,10 @@ type UserServer struct {
 	channelPath, identityPath string
 	// e2eSessions is the yard's live channel sessions by tag (usere2e.go), in memory alone.
 	e2eSessions map[string]*e2eSession
+	// e2eFounded, under mu, is the ephemeral key of each handshake that founded
+	// a session. None is dropped, or its message would work again: a paired
+	// device makes a few a day, at 32 bytes each, and a restart empties it.
+	e2eFounded map[[32]byte]struct{}
 	// pake is the one live PAKE run of a typed pairing (userpair.go),
 	// under mu; nil where none is running.
 	pake *pakeSession
@@ -754,12 +759,15 @@ func (u *UserServer) countRefusal(reason string) {
 }
 
 // refusedStatus is the status of a refusal for reason, answered and logged:
-// 400 for no handshake, 500 when the yard could not look, 503 when the lookup
-// did not answer in time, else 401, for a credential or a key of nobody.
+// 400 for no handshake, 409 for one taken before, 500 when the yard could not
+// look, 503 when the lookup did not answer in time, else 401, for a credential
+// or a key of nobody.
 func refusedStatus(reason string) int {
 	switch reason {
 	case refusedHandshake:
 		return http.StatusBadRequest
+	case refusedReplay:
+		return http.StatusConflict
 	case refusedStore:
 		return http.StatusInternalServerError
 	case refusedTimeout:
