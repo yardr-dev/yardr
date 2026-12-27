@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
@@ -349,10 +350,10 @@ func TestCrewMemberStartingWhileItsModelsWindowIsUsedUpStartsOnItsFallback(t *te
 	)
 	cfg := map[string]any{"kind": "kimi", "model": primary, "fallback_model": fallback}
 
-	// start is one fresh yard whose member's first start is judged
+	// setup is one fresh yard whose member's first start is judged
 	// against report: primed into the cache where prime holds, failed
 	// where fail holds, and left cold where neither holds.
-	start := func(t *testing.T, report func(now, fable time.Time) string, prime, fail bool) (store.API, *crewRunner, *dispatch.Dispatcher, time.Time) {
+	setup := func(t *testing.T, report func(now, fable time.Time) string, prime, fail bool) (store.API, *crewRunner, *dispatch.Dispatcher, time.Time) {
 		t.Helper()
 		s, f, d := crewSetup(t, store.CrewMember{Config: cfg})
 		ctx := context.Background()
@@ -374,10 +375,40 @@ func TestCrewMemberStartingWhileItsModelsWindowIsUsedUpStartsOnItsFallback(t *te
 		if prime {
 			primeLimits(t, d, "kimi", "", nil)
 		}
+		return s, f, d, fable
+	}
+	start := func(t *testing.T, report func(now, fable time.Time) string, prime, fail bool) (store.API, *crewRunner, *dispatch.Dispatcher, time.Time) {
+		t.Helper()
+		s, f, d, fable := setup(t, report, prime, fail)
+		ctx := context.Background()
 		must(t, d.Reconcile(ctx))
 		must(t, d.Reconcile(ctx))
 		return s, f, d, fable
 	}
+
+	t.Run("standby defers the fallback notice until resume", func(t *testing.T) {
+		t.Parallel()
+		s, f, d, _ := setup(t, func(now, fable time.Time) string {
+			return kimiFable(0, now.Add(5*time.Hour), fable)
+		}, true, false)
+		ctx := t.Context()
+		d.Compute = compute.New(t.TempDir(), nil)
+		_, err := d.Compute.EnterStandby(ctx, "busy")
+		must(t, err)
+		journal := crewMember(t, s).Journal
+		check := func(want int) {
+			t.Helper()
+			must(t, d.Reconcile(ctx))
+			must(t, d.Reconcile(ctx))
+			mail, tells := len(mailsTo(t, s, "jo")), len(journalTells(t, s, journal))
+			if f.n != want || mail != want || tells != want {
+				t.Fatalf("starts %d, mail %d, human_notified %d, want %d each", f.n, mail, tells, want)
+			}
+		}
+		check(0)
+		must(t, d.Compute.Resume(ctx))
+		check(1)
+	})
 
 	assertOnPrimary := func(t *testing.T, s store.API, f *crewRunner) {
 		t.Helper()

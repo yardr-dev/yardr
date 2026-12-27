@@ -33,8 +33,16 @@ func (c Count) inEffect() string {
 	return fmt.Sprintf("%d of %d tickets in effect (%s)", c.Effective, c.Tickets, c.reason())
 }
 
+func (s Standby) String() string {
+	return fmt.Sprintf("standby (%s, since %s)", s.Reason, s.Since.Format(time.RFC3339))
+}
+
 func (s Status) String() string {
-	return fmt.Sprintf("%s, %d held, %d waiting", s.inEffect(), s.Held, s.Waiting)
+	line := fmt.Sprintf("%s, %d held, %d waiting", s.inEffect(), s.Held, s.Waiting)
+	if s.Standby != nil {
+		line += ", " + s.Standby.String()
+	}
+	return line
 }
 
 func ordinal(n int) string {
@@ -78,6 +86,9 @@ func (l List) waitLine(place int) string {
 func (l List) String() string {
 	var b strings.Builder
 	b.WriteString(l.Count.String())
+	if l.Standby != nil {
+		fmt.Fprintf(&b, ", %s", l.Standby)
+	}
 	row := func(place string, t Ticket) {
 		urgency := "-"
 		if t.Urgent {

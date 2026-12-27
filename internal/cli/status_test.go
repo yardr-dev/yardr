@@ -142,6 +142,9 @@ func TestStatusLeavesAStoppedServerStopped(t *testing.T) {
 	if err := computePool().Set(t.Context(), "3", "ada", ""); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := computePool().EnterStandby(t.Context(), "busy"); err != nil {
+		t.Fatal(err)
+	}
 	home := newHomeDir(t)
 	cfg := &config.Config{Home: home}
 	if err := os.MkdirAll(home, 0o700); err != nil {
@@ -182,7 +185,7 @@ func TestStatusLeavesAStoppedServerStopped(t *testing.T) {
 		"           login service: "+hereAt(home, "not installed (yardr daemon install)")+"\n",
 		"web view   http://127.0.0.1:9000/    pid "+me+"  build unknown  this machine only\n",
 		"           http://192.168.7.7:9001/  pid "+me+"  build unknown  open to the network (--unsafe), no login\n",
-		"compute    ", " of 3 tickets in effect (", "), 0 held, 0 waiting\n",
+		"compute    ", " of 3 tickets in effect (", "), 0 held, 0 waiting, standby (busy, since ",
 		"\ncrew, hooks, peers and work: not known while the server is not running\n")
 	for _, not := range []string{"name ", "operator", "doctor", "started", "\ncrew ", "\nwork "} {
 		if strings.Contains(out, not) {
@@ -202,7 +205,7 @@ func TestStatusLeavesAStoppedServerStopped(t *testing.T) {
 	}
 	var rep statusReport
 	if err := json.Unmarshal([]byte(js), &rep); err != nil || rep.Server.Running || rep.Server.PID != 0 || !rep.Daemon.Running || len(rep.Web.Views) != 2 ||
-		rep.Compute == nil || rep.Compute.Tickets != 3 || rep.Compute.Effective < 1 ||
+		rep.Compute == nil || rep.Compute.Standby == nil || rep.Compute.Standby.Reason != "busy" || rep.Compute.Tickets != 3 || rep.Compute.Effective < 1 ||
 		rep.Binary != "/usr/local/bin/yardr" {
 		t.Fatalf("json: %v %+v", err, rep)
 	}

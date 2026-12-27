@@ -108,6 +108,7 @@ func (d *Dispatcher) forgetEnded(live []store.Session) {
 func (d *Dispatcher) workerClone(key string) *Dispatcher {
 	c := &Dispatcher{
 		Store:               d.Store,
+		Compute:             d.Compute,
 		Runners:             d.Runners,
 		Log:                 d.Log,
 		Interval:            d.Interval,

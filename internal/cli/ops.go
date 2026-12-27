@@ -145,7 +145,7 @@ func (a *app) daemonCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			bin := daemonBinary(cfg, log)
+			pool := computePool().ForYard(a.cfg.Home)
 			d := &dispatch.Dispatcher{
 				Store:       st,
 				Runners:     daemonRunners(a.cfg.Home, st, log, onError),
@@ -153,12 +153,12 @@ func (a *app) daemonCmd() *cobra.Command {
 				Home:        a.cfg.Home,
 				Interval:    interval,
 				MaxAttempts: attempts,
-				Binary:      bin,
-				Queued:      computePool().Queued,
+				Binary:      daemonBinary(cfg, log),
+				Compute:     pool,
+				Queued:      pool.Queued,
 				Retention:   keep,
 				PeerKey:     a.cfg.PeerKey(),
-				// The server it connected to may be gone mid-run: as any
-				// command does, the daemon starts one.
+				// The daemon restarts a server lost mid-run.
 				Server: func(ctx context.Context) error {
 					if server.Running(ctx, cfg) {
 						return nil

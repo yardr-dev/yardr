@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/compute"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
@@ -1387,4 +1388,36 @@ func TestQuietExecRunEnvironment(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestQuietStandby(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	y := newQuietYard(t)
+	p := compute.New(t.TempDir(), nil).ForYard(y.d.Home)
+	y.d.Compute = p
+	y.block = make(chan struct{})
+	y.land(t, "one")
+	y.land(t, "two")
+	_, err := p.EnterStandby(ctx, "busy")
+	must(t, err)
+	dispatch.QuietMaybe(y.d, ctx)
+	if busy, err := p.IntakeBusy(); err != nil || busy {
+		t.Fatalf("quiet started during standby: %v, %v", busy, err)
+	}
+
+	must(t, p.Resume(ctx))
+	dispatch.QuietMaybe(y.d, ctx)
+	select {
+	case <-y.started:
+	case <-time.After(dispatch.WaitFuse):
+		t.Fatal("quiet run lost after resume")
+	}
+	_, err = p.EnterStandby(ctx, "busy")
+	must(t, err)
+	if busy, err := p.IntakeBusy(); err != nil || !busy {
+		t.Fatalf("drain missed a quiet run without a ticket: %v, %v", busy, err)
+	}
+	close(y.block)
+	waitQuiet(t, y.s, store.QuietPassed, 1)
 }
