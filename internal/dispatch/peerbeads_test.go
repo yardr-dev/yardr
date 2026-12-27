@@ -354,10 +354,10 @@ func TestPeerBeadRefused(t *testing.T) {
 }
 
 // b is down for as long as a tries: after its group's tries, five by
-// default and about a quarter of an hour, the bead ends its stage as
-// undelivered, with a note that says since when b was not reached and how
-// to send again. Mail to the same yard is still tried: it is given up
-// after the daemon's own count. Sent again once b is up, the bead arrives.
+// default and about 8 minutes, the bead ends its stage as undelivered,
+// with a note that says since when b was not reached and how to send
+// again. Mail to the same yard is still tried: it is given up after the
+// daemon's own count. Sent again once b is up, the bead arrives.
 func TestPeerBeadUndelivered(t *testing.T) {
 	t.Parallel()
 	clock := newClock()

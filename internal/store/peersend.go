@@ -43,9 +43,9 @@ const (
 	// posted before it is given up (PeerBeadTries when unset).
 	GroupPeer  = "peer"
 	GroupTries = "tries"
-	// PeerBeadTries posts, with the daemon's backoff, are about a quarter
-	// of an hour: a yard that is down for longer is the yardmaster's to hear
-	// of, not the outbox's to wait out.
+	// PeerBeadTries posts, with the daemon's backoff, are about 8 minutes:
+	// a yard that is down for longer is the yardmaster's to hear of, not the
+	// outbox's to wait out.
 	PeerBeadTries = 5
 
 	// OutcomeUndelivered is the outcome a stage worked by a peer ends with
