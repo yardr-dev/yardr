@@ -2,6 +2,7 @@ package agents
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -14,9 +15,11 @@ import (
 // envEntry is a KEY=VALUE entry of an environment a file names.
 var envEntry = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
-// checkWords holds h's harness words (store.HarnessWords) to their form: what
-// the core cannot go by is refused with the file, as Harness.Check refuses the
-// rest, here and not in the store, which reads no word of them.
+// checkWords holds h's harness words (store.HarnessWords) and its offers to
+// their form: what the core cannot go by is refused with the file, as
+// Harness.Check refuses the rest. They are held here and not in the store,
+// which reads none of the words, and reads the offers only from a Catalogue
+// of files that were held to this.
 func checkWords(h store.Harness) error {
 	if m := h.Models; m != nil {
 		ways := 0
@@ -28,10 +31,12 @@ func checkWords(h store.Harness) error {
 		switch {
 		case ways != 1:
 			return fmt.Errorf("models: name exactly one of run, file and list")
-		case len(m.List) > 0 && (m.From != "" || m.To != "" || m.Pick != ""):
-			return fmt.Errorf("models: a list is the models as they stand, with no from, to or pick")
-		case len(m.List) == 0 && m.Pick == "":
-			return fmt.Errorf("models: pick is needed to read models from a command or a file")
+		case len(m.List) > 0 && (m.From != "" || m.To != "" || m.Pick != "" || m.JSON != nil || m.Env):
+			return fmt.Errorf("models: a list is the models as they stand, with no from, to, pick, json or env")
+		case m.Pick != "" && m.JSON != nil:
+			return fmt.Errorf("models: pick and json are two ways to read the text, name one")
+		case len(m.List) == 0 && m.Pick == "" && m.JSON == nil:
+			return fmt.Errorf("models: pick or json is needed to read models from a command or a file")
 		case slices.Contains(m.List, ""):
 			return fmt.Errorf("models: an empty model in list")
 		}
@@ -41,6 +46,22 @@ func checkWords(h store.Harness) error {
 		for _, word := range [][2]string{{"from", m.From}, {"to", m.To}, {"pick", m.Pick}} {
 			if _, err := regexp.Compile(word[1]); err != nil {
 				return fmt.Errorf("models: %s: %w", word[0], err)
+			}
+		}
+		if j := m.JSON; j != nil {
+			if j.Rows == "" || j.ID == "" {
+				return fmt.Errorf("models.json: rows and id are needed, the paths to the models and to each one's id")
+			}
+			paths := slices.Sorted(maps.Keys(j.Where))
+			for _, p := range []string{j.Label, j.Efforts, j.Effort} {
+				if p != "" {
+					paths = append(paths, p)
+				}
+			}
+			for _, p := range append(paths, j.Rows, j.ID) {
+				if slices.Contains(strings.Split(p, "."), "") {
+					return fmt.Errorf("models.json: empty key in path %q", p)
+				}
 			}
 		}
 	}
@@ -73,6 +94,27 @@ func checkWords(h store.Harness) error {
 	}
 	if len(h.BriefArgs) > 0 && !slices.ContainsFunc(h.BriefArgs, func(a string) bool { return strings.Contains(a, "{dir}") }) {
 		return fmt.Errorf("brief_args: no {dir}, the directory the brief is in")
+	}
+	if len(h.Offers) > 0 {
+		if len(h.Offers) < 2 || len(h.Offers) > 4 {
+			return fmt.Errorf("offers: %d entries, want 2 to 4", len(h.Offers))
+		}
+		marked := map[string]bool{}
+		for _, o := range h.Offers {
+			if o.Model == "" {
+				return fmt.Errorf("offers: one without a model id")
+			}
+			if o.Label == "" {
+				return fmt.Errorf("offers: one without a label")
+			}
+			if o.Recommended != "" && marked[o.Recommended] {
+				return fmt.Errorf("offers: two recommended for %s, want one", o.Recommended)
+			}
+			marked[o.Recommended] = true
+		}
+		if !marked["yardmaster"] {
+			return fmt.Errorf("offers: none recommended for yardmaster, want one")
+		}
 	}
 	return nil
 }

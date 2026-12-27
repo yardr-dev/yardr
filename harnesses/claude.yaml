@@ -484,8 +484,11 @@ background:
 
 # Claude Code names its model aliases in the --model help, quoted ('fable',
 # 'opus'), on the flag's line and the lines under it, up to the next flag.
+# The aliases are examples and not every model (`partial`): the flag takes a
+# model's full name too.
 models:
   run: [claude, --help]
+  partial: true
   from: '^\s*--model\s'
   to: '^\s*-'
   pick: '''([a-z0-9][a-z0-9.\-]*)'''

@@ -376,16 +376,22 @@ dialogs:
     esc: declines the offer to switch models with Esc
 
 # The models the installed Codex offers, read from `codex debug models` on
-# 26 Dec 2026, codex-cli 0.177.3: the catalogue as JSON, without a prompt.
-# Each model names its slug, the effort levels it takes in brackets, then its
-# visibility, and the pattern takes exactly one bracketed list between the two,
-# so a model whose visibility is `hide` is not listed and cannot lend its id to
-# the next. `debug` is not a promised interface: if its form changes the
-# pattern finds fewer models or none, and with none the list is empty and a
-# client shows `offers`.
+# 27 Dec 2026, codex-cli 0.177.3: the catalogue as JSON, without a prompt. Each
+# model of `models` names its slug, which --model takes, its display_name, the
+# levels of effort it takes and the one it runs at by default, and its
+# visibility; a model whose visibility is `hide` is not for a person to pick.
+# `debug` is not a promised interface: if its form changes the paths find fewer
+# models or none, or the output is no JSON and the list is not read, and a
+# client with no list shows `offers`.
 models:
   run: [codex, debug, models]
-  pick: '"slug":"([^"]+)"[^\[\]]*\[[^\[\]]*\][^\[\]{}]*?"visibility":"list"'
+  json:
+    rows: models
+    id: slug
+    label: display_name
+    efforts: supported_reasoning_levels.effort
+    effort: default_reasoning_level
+    where: {visibility: list}
 
 # Codex keeps its own memory in ~/.codex/memories, behind the memories
 # feature (stable, off unless enabled); `codex --help` (0.160.1) documents

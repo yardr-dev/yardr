@@ -827,27 +827,6 @@ func (h *Harness) Check() error {
 			return err
 		}
 	}
-	if len(h.Offers) > 0 {
-		if len(h.Offers) < 2 || len(h.Offers) > 4 {
-			return fmt.Errorf("offers: %d entries, want 2 to 4", len(h.Offers))
-		}
-		marked := map[string]bool{}
-		for _, o := range h.Offers {
-			if o.Model == "" {
-				return fmt.Errorf("offers: one without a model id")
-			}
-			if o.Label == "" {
-				return fmt.Errorf("offers: one without a label")
-			}
-			if o.Recommended != "" && marked[o.Recommended] {
-				return fmt.Errorf("offers: two recommended for %s, want one", o.Recommended)
-			}
-			marked[o.Recommended] = true
-		}
-		if !marked["yardmaster"] {
-			return fmt.Errorf("offers: none recommended for yardmaster, want one")
-		}
-	}
 	for i := range h.Errors {
 		e := &h.Errors[i]
 		if !slices.Contains(Reasons, e.Reason) {

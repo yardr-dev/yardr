@@ -28,15 +28,33 @@ type HarnessWords struct {
 
 // ModelList lists a kind's models from exactly one of the output of Run, the
 // text of File (a clean path or glob under the home, written ~/...) or the
-// fixed List. From and To bound the lines read, and every match of Pick is a
-// model, its capture groups joined with "/".
+// fixed List. From and To bound the lines of what Run or File gives, which
+// Pick reads as text or JSON as JSON, never both (internal/agents).
 type ModelList struct {
 	Run  []string `yaml:"run" json:"run,omitempty"`
 	File string   `yaml:"file" json:"file,omitempty"`
 	List []string `yaml:"list" json:"list,omitempty"`
 	From string   `yaml:"from" json:"from,omitempty"`
 	To   string   `yaml:"to" json:"to,omitempty"`
-	Pick string   `yaml:"pick" json:"pick,omitempty"`
+	// Every match of Pick is a model. Groups named id, label, effort and
+	// subscription are its fields; with none named id, the rest make its id.
+	Pick string     `yaml:"pick" json:"pick,omitempty"`
+	JSON *ModelJSON `yaml:"json" json:"json,omitempty"`
+	// Env: the list depends on the environment. Partial: it holds examples.
+	Env     bool `yaml:"env" json:"env,omitempty"`
+	Partial bool `yaml:"partial" json:"partial,omitempty"`
+}
+
+// ModelJSON are the paths that read the models of a JSON text: keys joined by
+// dots, a step through a list going through each entry. Rows leads to the
+// models, the other paths are within one, and Where keeps those that match.
+type ModelJSON struct {
+	Rows    string            `yaml:"rows" json:"rows"`
+	ID      string            `yaml:"id" json:"id"`
+	Label   string            `yaml:"label" json:"label,omitempty"`
+	Efforts string            `yaml:"efforts" json:"efforts,omitempty"`
+	Effort  string            `yaml:"effort" json:"effort,omitempty"`
+	Where   map[string]string `yaml:"where" json:"where,omitempty"`
 }
 
 // HomeSeed is a JSON file under a session's home and the key paths the yard

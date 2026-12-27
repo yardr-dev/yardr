@@ -248,6 +248,7 @@ type guardedHarness struct {
 	} `yaml:"flags"`
 	Models struct {
 		Run yaml.Node `yaml:"run"`
+		Env yaml.Node `yaml:"env"`
 	} `yaml:"models"`
 	Seed      yaml.Node `yaml:"seed"`
 	MemoryOff yaml.Node `yaml:"memory_off"`
@@ -267,13 +268,14 @@ func keyAt(path string, n yaml.Node) []string {
 }
 
 // guardedKeys are the keys of guardedKey: strong, the words that make the
-// yard run a command (models.run), write a file in a session's home (seed),
-// set a program's environment or arguments (memory_off), add arguments to a
-// start (brief_args), and answer a dialog (dialogs[i].esc). A yard's own
-// harness file is for matchers and models, never for what starts a program or
-// answers its dialogs (design 3.2.1, decision 6). The other words only read,
-// to list models or to find a program's memory (models.file, list, from, to
-// and pick, and memory_dir), and stay open to a yard's file.
+// yard run a command (models.run) or decide which command gets a login's
+// variables (models.env), write a file in a session's home (seed), set a
+// program's environment or arguments (memory_off), add arguments to a start
+// (brief_args), and answer a dialog (dialogs[i].esc). A yard's own harness
+// file is for matchers and models, never for what starts a program or answers
+// its dialogs (design 3.2.1, decision 6). The other words only read, to list
+// models or to find a program's memory (models.file, list, from, to, pick,
+// json and partial, and memory_dir), and stay open to a yard's file.
 var guardedKeys = []guardedKey{{
 	set: func(h guardedHarness) (paths []string) {
 		for i, p := range h.Flags.Permissions {
@@ -287,6 +289,9 @@ var guardedKeys = []guardedKey{{
 }, {
 	set: func(h guardedHarness) []string { return keyAt("models.run", h.Models.Run) },
 	why: "only yardr's own harness files name a command the yard runs",
+}, {
+	set: func(h guardedHarness) []string { return keyAt("models.env", h.Models.Env) },
+	why: "only yardr's own harness files say which command gets a login's variables",
 }, {
 	set: func(h guardedHarness) []string { return keyAt("seed", h.Seed) },
 	why: "only yardr's own harness files name a file the yard writes in a session's home",

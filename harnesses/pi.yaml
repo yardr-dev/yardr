@@ -62,8 +62,11 @@ context:
 
 # pi lists its models as a table under a header (provider, model, context,
 # ...), each row read as provider/model, the form pi's --model accepts; a
-# row's context is a size, which the header's is not.
+# row's context is a size, which the header's is not. The rows are those of the
+# keys its environment holds (`env`), and the provider is the subscription a
+# row burns.
 models:
   run: [pi, --list-models]
+  env: true
   from: '^provider\s'
-  pick: '(?m)^(\S+)[ \t]+(\S+)[ \t]+\d'
+  pick: '(?m)^(?P<subscription>\S+)[ \t]+(\S+)[ \t]+\d'

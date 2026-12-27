@@ -112,7 +112,10 @@ onboarding:
 # opencode lists one provider/model id per line. It is asked with --standalone,
 # the flag a session starts with (see `always`): without it the command asks
 # the background service, which keeps the environment it was started with, so
-# the list would not be what a session of the yard finds.
+# the list would not be what a session of the yard finds. The list is what the
+# keys of its environment open (`env`), and the part of an id before the first
+# "/" is the subscription it burns.
 models:
   run: [opencode, models, --standalone]
-  pick: '(?m)^[ \t]*(\S*/\S*)[ \t]*$'
+  env: true
+  pick: '(?m)^[ \t]*(?P<id>(?P<subscription>[^/\s]+)/\S+)[ \t]*$'

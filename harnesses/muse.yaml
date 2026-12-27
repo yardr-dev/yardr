@@ -236,9 +236,15 @@ background:
   - pattern: '^└ [◆◈] .+ running +\d+[smh]( +\d+[ms])?$'
 
 # Muse keeps a model catalog, one JSON file per provider and profile, each
-# with rows of models. Only rows the catalog marks visible are listed: the
-# hidden ones are the same models' contributor variants and an image model.
-# There are no braces between the two keys in a row.
+# with rows of models. Only rows the catalog marks visible are listed: Muse
+# hides the rest, an image model among them. A row names the levels of effort
+# it takes in reasoning_effort_variants and no default (read live, Muse Code
+# 1.5.5, 27 Dec 2026).
 models:
   file: ~/.local/share/muse/model-catalog/*.json
-  pick: '"model_id"\s*:\s*"([^"]+)"[^{}]*?"visibility"\s*:\s*"visible"'
+  json:
+    rows: rows
+    id: model_id
+    label: display_label
+    efforts: reasoning_effort_variants.tier
+    where: {visibility: visible}

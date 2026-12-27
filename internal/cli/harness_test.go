@@ -224,7 +224,13 @@ func TestHarnessListAndShow(t *testing.T) {
 		"message.content of the last line of type assistant that holds one", "the agent's own words: description of the input",
 		"Edit: Editing and the base name of file_path", "ToolSearch: passed over", "any other tool: Working")
 	wantText(t, ask(0, "harness", "show", "codex"), "line whose payload.type is custom_tool_call or function_call",
-		"exec: Running a script\n", `tools\.write_stdin\b: Waiting for a command`)
+		"exec: Running a script\n", `tools\.write_stdin\b: Waiting for a command`,
+		"the output of: codex debug models\n  each model: an entry at models of the JSON, with id slug, label display_name, efforts supported_reasoning_levels.effort, effort default_reasoning_level, where visibility is list\n")
+	// The two ways a pattern makes a model's id, and the two words a list may
+	// add to them.
+	wantText(t, ask(0, "harness", "show", "agy"), "(its id is the group named id)\n")
+	wantText(t, ask(0, "harness", "show", "pi"), "(its groups joined with /)\n  the list depends on the environment it is asked in\n")
+	wantText(t, ask(0, "harness", "show", "claude"), "  the list holds examples, not every model\n")
 	wantText(t, ask(0, "harness", "show", "pi"), "effort:     --thinking {level}  (a group's effort=<level>; levels: off, minimal, low, medium, high, xhigh, max)",
 		"Models it offers", "none named: --model takes any id",
 		"pi  pi  (harnesses/pi.yaml, version 1)", `other   ^Error: Retry failed after \d+ attempts`)

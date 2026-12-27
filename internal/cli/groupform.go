@@ -409,13 +409,14 @@ func (a *app) agentKindModel(ctx context.Context, ans *groupAnswers) error {
 	return nil
 }
 
-// listModels asks the installed agent of kind for its models, behind a
+// listModels asks the installed agent of kind for its models' ids, behind a
 // spinner: it runs the agent. Tests replace it.
 var listModels = func(ctx context.Context, kind string) (models []string, err error) {
 	preset, _ := agents.Lookup(kind)
+	var rows []agents.ModelRow
 	_ = spinner.New().Title("Asking " + kind + " for its models…").
-		Action(func() { models, err = agents.Models(preset, ctx) }).Run()
-	return models, err
+		Action(func() { rows, err = agents.Models(preset, ctx) }).Run()
+	return agents.ModelIDs(rows), err
 }
 
 // ask runs fields as one form page. Tests replace it to answer forms.

@@ -6,11 +6,15 @@ package agents
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -21,6 +25,28 @@ import (
 var modelsKeptMu sync.Mutex
 var modelsKept = map[string][]string{}
 
+// ModelRow is one model of a kind's list: the id that model= takes, the name a
+// person reads, the levels of effort the model takes and the one it runs at
+// when nobody sets one, and the subscription whose allowance it burns. A field
+// the tool does not say is empty, and with no levels the kind's hold.
+type ModelRow struct {
+	ID           string   `json:"id"`
+	Label        string   `json:"label"`
+	Efforts      []string `json:"efforts"`
+	Effort       string   `json:"effort"`
+	Subscription string   `json:"subscription"`
+}
+
+// ModelIDs are the ids of rows, for a caller that shows names alone; nil for
+// none.
+func ModelIDs(rows []ModelRow) []string {
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	return ids
+}
+
 // Models lists the installed agent's models as its file's models word says,
 // bounded in time. A kind whose file names no way lists none, with no
 // error. Whatever the way, one rule for errors holds for every kind: a
@@ -28,15 +54,20 @@ var modelsKept = map[string][]string{}
 // prints something has that read as if it had succeeded (a tool that lists
 // its models and then complains of a login still lists them); a single
 // file that cannot be read returns its error, a glob skips a file it cannot
-// read and returns an error when it matches none; and nothing picked from
-// what was read is an empty list, not an error.
-func Models(h store.Harness, ctx context.Context) ([]string, error) {
+// read and returns an error when it matches none; a text read as JSON that is
+// none returns an error; and nothing picked from what was read is an empty
+// list, not an error.
+func Models(h store.Harness, ctx context.Context) ([]ModelRow, error) {
 	m := h.Models
 	if m == nil {
 		return nil, nil
 	}
 	if len(m.List) > 0 {
-		return uniq(m.List), nil
+		var rows []ModelRow
+		for _, id := range m.List {
+			rows = append(rows, ModelRow{ID: id, Efforts: []string{}})
+		}
+		return uniqRows(rows), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -44,14 +75,15 @@ func Models(h store.Harness, ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pickModels(m, text)
+	return readModels(m, text)
 }
 
-// ModelsKept keeps successful non-empty model lists for this server run.
-// A later lister failure returns the kept list with the reason it could not
-// refresh, while a kind that has never listed returns the original error.
+// ModelsKept keeps successful non-empty model lists, of ids, for this server
+// run. A later lister failure returns the kept list with the reason it could
+// not refresh, while a kind that has never listed returns the original error.
 func ModelsKept(h store.Harness, ctx context.Context) ([]string, string, error) {
-	models, err := Models(h, ctx)
+	rows, err := Models(h, ctx)
+	models := ModelIDs(rows)
 	if err == nil && len(models) > 0 {
 		modelsKeptMu.Lock()
 		modelsKept[h.Kind] = append([]string{}, models...)
@@ -106,16 +138,13 @@ func homePath(path string) string {
 	return path
 }
 
-// pickModels is each match of m.Pick in the lines of text that m.From and
-// m.To bound, its capture groups joined with "/", duplicates dropped. The
-// block begins at the first line From matches, that line included, since a
-// help text names the models on the line of the flag itself; To is tried
-// from the line after it, and the line it matches is left out.
-func pickModels(m *store.ModelList, text string) ([]string, error) {
-	pick, err := regexp.Compile(m.Pick)
-	if err != nil {
-		return nil, err
-	}
+// readModels is each model of the lines of text that m.From and m.To bound,
+// picked by m.Pick or read as m.JSON, with no row that has no id and no id
+// twice. The block begins at the first line From matches, that
+// line included, since a help text names the models on the line of the flag
+// itself; To is tried from the line after it, and the line it matches is left
+// out.
+func readModels(m *store.ModelList, text string) ([]ModelRow, error) {
 	lines := strings.Split(text, "\n")
 	if m.From != "" {
 		from, err := regexp.Compile(m.From)
@@ -143,26 +172,155 @@ func pickModels(m *store.ModelList, text string) ([]string, error) {
 			}
 		}
 	}
-	var out []string
-	for _, match := range pick.FindAllStringSubmatch(strings.Join(lines, "\n"), -1) {
-		model := match[0]
-		if len(match) > 1 {
-			model = strings.Join(match[1:], "/")
-		}
-		if model != "" {
-			out = append(out, model)
-		}
+	text = strings.Join(lines, "\n")
+	var rows []ModelRow
+	var err error
+	if m.JSON != nil {
+		rows, err = jsonRows(m.JSON, text)
+	} else {
+		rows, err = pickRows(m.Pick, text)
 	}
-	return uniq(out), nil
+	if err != nil {
+		return nil, err
+	}
+	return uniqRows(rows), nil
 }
 
-func uniq(in []string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, s := range in {
-		if !seen[s] {
-			seen[s] = true
+// pickRows is a row for each match of the pattern pick in text. A group named
+// id, label, effort or subscription is that field of the row. With none named
+// id, the id is every group but label and effort (a subscription among them)
+// joined with "/", or the whole match where the pattern has no group. An id
+// that carries its effort stays whole: that level is the row's one level and
+// its default.
+func pickRows(pick, text string) ([]ModelRow, error) {
+	re, err := regexp.Compile(pick)
+	if err != nil {
+		return nil, err
+	}
+	names, hasID := re.SubexpNames()[1:], re.SubexpIndex("id") >= 0
+	var rows []ModelRow
+	for _, match := range re.FindAllStringSubmatch(text, -1) {
+		row := ModelRow{Efforts: []string{}}
+		var rest []string
+		for i, name := range names {
+			group := match[i+1]
+			if name != "id" && name != "label" && name != "effort" {
+				rest = append(rest, group)
+			}
+			if group == "" {
+				continue
+			}
+			switch name {
+			case "id":
+				row.ID = group
+			case "label":
+				row.Label = strings.TrimSpace(group)
+			case "effort":
+				row.Effort, row.Efforts = group, []string{group}
+			case "subscription":
+				row.Subscription = group
+			}
+		}
+		if !hasID {
+			if len(names) == 0 {
+				rest = match
+			}
+			row.ID = strings.Join(rest, "/")
+		}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+// jsonRows is a row for each model that the paths of j find in text, read as
+// JSON values one after the other: a tool prints one, and the files of a glob
+// follow one another in the text.
+func jsonRows(j *store.ModelJSON, text string) ([]ModelRow, error) {
+	dec := json.NewDecoder(strings.NewReader(text))
+	var rows []ModelRow
+	for read := 0; ; read++ {
+		var v any
+		err := dec.Decode(&v)
+		if errors.Is(err, io.EOF) && read > 0 {
+			return rows, nil
+		}
+		if errors.Is(err, io.EOF) {
+			err = io.ErrUnexpectedEOF
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the models are not JSON: %w", err)
+		}
+		for _, model := range valuesAt(v, strings.Split(j.Rows, ".")) {
+			if hasValues(model, j.Where) {
+				rows = append(rows, ModelRow{
+					ID: stringAt(model, j.ID), Label: stringAt(model, j.Label),
+					Efforts: stringsAt(model, j.Efforts), Effort: stringAt(model, j.Effort),
+				})
+			}
+		}
+	}
+}
+
+// valuesAt are the values in v at keys, the steps of a path: a step through a
+// list goes through each of its entries, so a list at the end is its entries.
+// A step that is missing, or that goes into what is no object, gives none.
+func valuesAt(v any, keys []string) (out []any) {
+	if list, ok := v.([]any); ok {
+		for _, x := range list {
+			out = append(out, valuesAt(x, keys)...)
+		}
+		return out
+	}
+	if len(keys) == 0 {
+		return []any{v}
+	}
+	if m, ok := v.(map[string]any); ok {
+		if x, ok := m[keys[0]]; ok {
+			return valuesAt(x, keys[1:])
+		}
+	}
+	return nil
+}
+
+// stringsAt are the strings at path in v, each once; a path that is unset, or
+// leads to none, gives an empty list and never nil.
+func stringsAt(v any, path string) []string {
+	out := []string{}
+	for _, x := range valuesAt(v, strings.Split(path, ".")) {
+		if s, ok := x.(string); ok && s != "" && !slices.Contains(out, s) {
 			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// stringAt is the first string at path in v, "" for none.
+func stringAt(v any, path string) string {
+	if s := stringsAt(v, path); len(s) > 0 {
+		return s[0]
+	}
+	return ""
+}
+
+// hasValues reports whether model has each value of where at its path.
+func hasValues(model any, where map[string]string) bool {
+	for path, want := range where {
+		if !slices.ContainsFunc(valuesAt(model, strings.Split(path, ".")), func(x any) bool { return fmt.Sprint(x) == want }) {
+			return false
+		}
+	}
+	return true
+}
+
+// uniqRows is rows without those that have no id and those of an id that an
+// earlier row has.
+func uniqRows(rows []ModelRow) []ModelRow {
+	seen := map[string]bool{}
+	var out []ModelRow
+	for _, r := range rows {
+		if r.ID != "" && !seen[r.ID] {
+			seen[r.ID] = true
+			out = append(out, r)
 		}
 	}
 	return out

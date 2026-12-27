@@ -114,10 +114,13 @@ dialogs:
 hints:
   reset: Kimi asks what to do with a session that sat idle, and keeps the prompt until it is answered
 
-# Kimi has no list command: the models its config names are offered.
+# Kimi has no list command: the models its config names are offered, each with
+# the display_name of its own table where it has one (read live, Kimi Code
+# 2.2.0, 27 Dec 2026). The pattern passes over the lines of that table alone,
+# since a line that begins with "[" starts the next.
 models:
   file: ~/.kimi-code/config.toml
-  pick: '(?m)^[ \t]*\[models\."([^"]+)"\]'
+  pick: '(?m)^[ \t]*\[models\."(?P<id>[^"]+)"\][^\n]*(?:(?:\n[ \t]*(?:[^\[ \t\n][^\n]*)?)*?\n[ \t]*display_name[ \t]*=[ \t]*"(?P<label>[^"\n]*)")?'
 
 # A session's brief lives outside the tracked tree; Kimi takes the same flag
 # as Claude Code to read there.

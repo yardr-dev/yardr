@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -12,82 +13,196 @@ import (
 )
 
 // Each kind's models word, as its file says it, read over what its installed
-// tool printed or its files held, trimmed from the real output: the list the
-// form offers.
+// tool printed or its files held, trimmed from the real output: the rows of the
+// kind's list, with every field the tool says.
 func TestModelsWords(t *testing.T) {
 	t.Parallel()
-	for kind, c := range map[string]struct {
-		text string
-		want []string
+	bare := func(id string) ModelRow { return ModelRow{ID: id, Efforts: []string{}} }
+	seen := map[string]bool{}
+	for _, c := range []struct {
+		kind, text string
+		want       []ModelRow
 	}{
-		"claude": {`  --mcp-config <configs...>             Load MCP servers
+		{"claude", `  --mcp-config <configs...>             Load MCP servers from JSON files or
+                                        strings (space-separated)
+  --model <model>                       Model for the current session. Use an
+                                        alias for the latest model (e.g.
+                                        'fable', 'opus', or 'sonnet') or a
+                                        model's full name.
+  -n, --name <name>                     Set a display name for this session
+                                        (shown in the prompt box, /resume
+`, []ModelRow{{ID: "fable", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("opus"), bare("sonnet")}},
+		// An older version's help, which named a full name too.
+		{"claude", `  --mcp-config <configs...>             Load MCP servers
   --model <model>                       Model for the current session. Provide
                                         an alias for the latest model (e.g.
                                         'fable', 'opus', or 'sonnet') or a
                                         model's full name (e.g. 'claude-x').
   --name <name>                         Set a display name ('n')
-`, []string{"fable", "opus", "sonnet", "claude-x"}},
-		"agy":      {"Fetching available models...\ngemini-4-neon-high\tGemini 4 Neon (High)\ngemini-4-neon-xhigh\tGemini 4 Neon (XHigh)\ngemini-4-neon-high\tGemini 4 Neon (High)\n", []string{"gemini-4-neon-high", "gemini-4-neon-xhigh"}},
-		"grok":     {"You are not authenticated.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.7-build-fast\n    grok-4.7-mini\n", []string{"grok-4.7", "grok-4.7-build-fast", "grok-4.7-mini"}},
-		"opencode": {"opencode/big-pickle\nopencode/hy3-free\n\nsome banner text\n", []string{"opencode/big-pickle", "opencode/hy3-free"}},
-		"pi": {`provider        model                       context  max-out  thinking  images
-anthropic       claude-fable-5              1M       128K     yes       yes
-anthropic       claude-haiku-4-5            200K     64K      yes       yes
-`, []string{"anthropic/claude-fable-5", "anthropic/claude-haiku-4-5"}},
-		"kiro": {`{"default_model":"auto","models":[
+`, []ModelRow{{ID: "fable", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("opus"), bare("sonnet"), bare("claude-x")}},
+		{"agy", "Fetching available models...\n" +
+			"gemini-4-neon-high\tGemini Neon (High)\n" +
+			"gemini-4-neon-xhigh\tGemini Neon (XHigh)\n" +
+			"gemini-4-neon-high\tGemini Neon (High)\n" +
+			"gemini-pro-orchestrator-neon\tOrchestrator (Neon)\n" +
+			"claude-opus-5-5-low\tClaude Opus 5.5 (Low)\n",
+			[]ModelRow{
+				{ID: "gemini-4-neon-high", Label: "Gemini Neon (High)", Efforts: []string{"high"}, Effort: "high", Subscription: ""},
+				{ID: "gemini-4-neon-xhigh", Label: "Gemini Neon (XHigh)", Efforts: []string{"xhigh"}, Effort: "xhigh"},
+				{ID: "gemini-pro-orchestrator-neon", Label: "Orchestrator (Neon)", Efforts: []string{}},
+				{ID: "claude-opus-5-5-low", Label: "Claude Opus 5.5 (Low)", Efforts: []string{"low"}, Effort: "low"},
+			}},
+		{"grok", "You are not authenticated.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.7-build-fast\n    grok-4.7-mini\n",
+			[]ModelRow{{ID: "grok-4.7", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("grok-4.7-build-fast"), bare("grok-4.7-mini")}},
+		{"opencode", "deepseek/deepseek-v4-pro\nopencode/big-pickle\nopencode/nemotron-3.5-super-vl-free\n\nsome banner text\n",
+			[]ModelRow{
+				{ID: "deepseek/deepseek-v4-pro", Label: "", Efforts: []string{}, Effort: "", Subscription: "deepseek"},
+				{ID: "opencode/big-pickle", Efforts: []string{}, Subscription: "opencode"},
+				{ID: "opencode/nemotron-3.5-super-vl-free", Efforts: []string{}, Subscription: "opencode"},
+			}},
+		{"pi", `provider        model                      context  max-out  thinking  images
+deepseek        deepseek-flash             1M       384K     yes       yes
+github-copilot  claude-haiku-4.5           200K     64K      yes       yes
+kimi-coding     k3                         1.0M     131.1K   yes       yes
+`, []ModelRow{
+			{ID: "deepseek/deepseek-flash", Label: "", Efforts: []string{}, Effort: "", Subscription: "deepseek"},
+			{ID: "github-copilot/claude-haiku-4.5", Efforts: []string{}, Subscription: "github-copilot"},
+			{ID: "kimi-coding/k3", Efforts: []string{}, Subscription: "kimi-coding"},
+		}},
+		{"kiro", `{"default_model":"auto","models":[
 {"model_id":"auto","model_name":"auto","description":"Models chosen by task","context_window_tokens":1000000},
 {"model_id":"claude-opus-5.5","model_name":"Claude Opus 5.5"},
-{"model_id":"claude-opus-5.5","model_name":"Claude Opus 5.5"},
-{"model_id":"","model_name":"no id"}]}`, []string{"auto", "claude-opus-5.5"}},
-		"muse": {`{"schema_version":2,"provider_id":"meta","profile_id":"tbh","source":"provider_catalog","rows":[
-{"model_id":"muse-wonder-1.0","visibility":"visible","is_default":true},
-{"model_id":"muse-wonder-1.0-contributor","visibility":"hidden"},
-{"model_id":"muse-spark-1.3","visibility":"visible"},
-{"model_id":"muse-image-1.0","visibility":"hidden"},
-{"model_id":"","visibility":"visible"}]}`, []string{"muse-wonder-1.0", "muse-spark-1.3"}},
-		"codex": {`{"models":[
-{"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high","description":"Deep"}],"shell_type":"unified_exec","visibility":"list"},
-{"slug":"gpt-reserve","display_name":"GPT-Reserve","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high","description":"Deep"}],"shell_type":"unified_exec","visibility":"hide"},
-{"slug":"gpt-6-luna","display_name":"GPT-6-Luna","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"high","description":"Deep"}],"shell_type":"unified_exec","visibility":"list"}]}`, []string{"gpt-6.3-astra", "gpt-6-luna"}},
-		"kimi": {"default_model = \"kimi-code/k3\"\n\n[models.\"kimi-code/k3\"]\nprovider = \"kimi\"\n\n[models.\"kimi-code/k3-turbo\"]\n\n[thinking]\nenabled = true\n", []string{"kimi-code/k3", "kimi-code/k3-turbo"}},
+{"model_id":"claude-opus-5.5","model_name":"a second of the same id"},
+{"model_id":"","model_name":"no id"}]}`, []ModelRow{
+			{ID: "auto", Label: "auto", Efforts: []string{}, Effort: "", Subscription: ""},
+			{ID: "claude-opus-5.5", Label: "Claude Opus 5.5", Efforts: []string{}},
+		}},
+		// Two files of the catalog, as the glob gives them.
+		{"muse", `{"schema_version":3,"provider_id":"meta","profile_id":"tbh","source":"provider_catalog","rows":[
+{"model_id":"muse-wonder-1.0","display_label":"muse-wonder-1.0","visibility":"visible","is_default":false,"reasoning_effort_variants":[{"tier":"minimal","description":null},{"tier":"low","description":null},{"tier":"max","description":null}]},
+{"model_id":"muse-image-1.0","display_label":"muse-image-1.0","visibility":"hidden","reasoning_effort_variants":[]},
+{"model_id":"","display_label":"no id","visibility":"visible"}]}
+{"schema_version":3,"provider_id":"meta","profile_id":"other","source":"provider_catalog","rows":[
+{"model_id":"muse-wonder-1.0","display_label":"a second of the same id","visibility":"visible"},
+{"model_id":"muse-spark-1.3","display_label":"muse-spark-1.3","visibility":"visible","reasoning_effort_variants":[{"tier":"high","description":null}]}]}
+`, []ModelRow{
+			{ID: "muse-wonder-1.0", Label: "muse-wonder-1.0", Efforts: []string{"minimal", "low", "max"}, Effort: "", Subscription: ""},
+			{ID: "muse-spark-1.3", Label: "muse-spark-1.3", Efforts: []string{"high"}},
+		}},
+		{"codex", `{"models":[
+{"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low","description":"Fast responses with lighter reasoning"},{"effort":"persistent","description":"Keep working on long-running tasks"}],"shell_type":"unified_exec","visibility":"list"},
+{"slug":"gpt-reserve","display_name":"GPT-Reserve","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low","description":"Fast"}],"shell_type":"unified_exec","visibility":"hide"},
+{"slug":"gpt-6-luna","display_name":"GPT-6-Luna","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"medium","description":"Balances"},{"effort":"high","description":"Deep"},{"effort":"xhigh","description":"Extra"},{"effort":"max","description":"Maximum"}],"shell_type":"unified_exec","visibility":"list"}]}`, []ModelRow{
+			{ID: "gpt-6.3-astra", Label: "GPT-6.3-Astra", Efforts: []string{"low", "persistent"}, Effort: "medium", Subscription: ""},
+			{ID: "gpt-6-luna", Label: "GPT-6-Luna", Efforts: []string{"low", "medium", "high", "xhigh", "max"}, Effort: "medium"},
+		}},
+		// Kimi's tables, the last one's name not the model before it.
+		{"kimi", `default_model = "kimi-code/k3"
+
+[models."kimi-code/kimi-for-coding-highspeed"]
+provider = "managed:kimi-code"
+model = "kimi-for-coding-highspeed"
+max_context_size = 262144
+capabilities = [ "thinking", "always_thinking", "image_in", "video_in", "tool_use" ]
+display_name = "K2.7 Code Highspeed"
+
+[models."kimi-code/k3-turbo"]
+provider = "kimi"
+
+[models."kimi-code/k3"]
+provider = "managed:kimi-code"
+
+display_name = "K3"
+support_efforts = [ "low", "high", "max" ]
+
+[services.moonshot_search]
+display_name = "not a model's"
+`, []ModelRow{
+			{ID: "kimi-code/kimi-for-coding-highspeed", Label: "K2.7 Code Highspeed", Efforts: []string{}, Effort: "", Subscription: ""},
+			bare("kimi-code/k3-turbo"),
+			{ID: "kimi-code/k3", Label: "K3", Efforts: []string{}},
+		}},
 	} {
-		h, _ := Lookup(kind)
+		seen[c.kind] = true
+		h, _ := Lookup(c.kind)
 		if h.Models == nil {
-			t.Errorf("%s: no models word", kind)
+			t.Errorf("%s: no models word", c.kind)
 			continue
 		}
-		if got, err := pickModels(h.Models, c.text); err != nil || !slices.Equal(got, c.want) {
-			t.Errorf("%s: %v, %v; want %v", kind, got, err, c.want)
+		if got, err := readModels(h.Models, c.text); err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, %v; want %+v", c.kind, got, err, c.want)
 		}
 	}
-	// What lists nothing names none: a tool's status line alone, a body
-	// that is not the list.
-	for kind, text := range map[string]string{"agy": "Fetching available models...\n", "kiro": "not json", "muse": "not json", "pi": "provider  model  context\n"} {
-		h, _ := Lookup(kind)
-		if got, err := pickModels(h.Models, text); err != nil || len(got) != 0 {
-			t.Errorf("%s of %q: %v, %v; want none", kind, text, got, err)
-		}
-	}
+	// Copilot's is a fixed list.
+	seen["copilot"] = true
 	copilot, _ := Lookup("copilot")
-	if got, err := Models(copilot, context.Background()); err != nil || !slices.Equal(got, []string{"auto", "fusion"}) {
-		t.Errorf("copilot: %v, %v", got, err)
+	want := []ModelRow{{ID: "auto", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("fusion")}
+	if got, err := Models(copilot, context.Background()); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("copilot: %+v, %v; want %+v", got, err, want)
+	}
+	for _, h := range Harnesses {
+		if !seen[h.Kind] {
+			t.Errorf("%s: no row of its list is held here", h.Kind)
+		}
+	}
+	// What no built-in file asks of the two ways: an id made of a pattern's
+	// groups where none is named id, without the label and the effort, and a
+	// where that holds a value that is no string.
+	for name, c := range map[string]struct {
+		models store.ModelList
+		text   string
+		want   []ModelRow
+	}{
+		"no group named id": {
+			store.ModelList{Pick: `(?m)^(?P<subscription>\S+) (\S+) (?P<effort>\S+) (?P<label>.*)$`}, "acme x1 high Acme One\n",
+			[]ModelRow{{ID: "acme/x1", Label: "Acme One", Efforts: []string{"high"}, Effort: "high", Subscription: "acme"}}},
+		"where a flag": {
+			store.ModelList{JSON: &store.ModelJSON{Rows: "m", ID: "id", Where: map[string]string{"on": "true"}}},
+			`{"m":[{"id":"a","on":true},{"id":"b","on":false},{"id":"c"}]}`, []ModelRow{bare("a")}},
+	} {
+		if got, err := readModels(&c.models, c.text); err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, %v; want %+v", name, got, err, c.want)
+		}
+	}
+	// What lists nothing names none: a tool's status line alone, a header
+	// alone, JSON with no model at the path.
+	for kind, text := range map[string]string{"agy": "Fetching available models...\n", "kiro": `{"models":[]}`, "muse": `{"rows":[{"model_id":"x","visibility":"hidden"}]}`, "pi": "provider  model  context\n"} {
+		h, _ := Lookup(kind)
+		if got, err := readModels(h.Models, text); err != nil || len(got) != 0 {
+			t.Errorf("%s of %q: %+v, %v; want none", kind, text, got, err)
+		}
+	}
+	// A text read as JSON that is none is an error, not an empty list.
+	for _, c := range [][2]string{{"kiro", "not json"}, {"codex", ""}, {"muse", `{"rows":[]} trailing`}} {
+		h, _ := Lookup(c[0])
+		if got, err := readModels(h.Models, c[1]); got != nil || err == nil || !strings.Contains(err.Error(), "the models are not JSON") {
+			t.Errorf("%s of %q: %+v, %v; want an error that the models are not JSON", c[0], c[1], got, err)
+		}
 	}
 }
 
 // One rule for errors, the same for every kind: a command that fails with
 // nothing printed fails the list, one that prints something is read; a single
 // file that cannot be read fails it, a glob skips such a file and fails when
-// it matches none; and nothing picked is an empty list with no error.
+// it matches none; a text read as JSON that is none fails it; and nothing
+// picked is an empty list with no error.
 func TestModelsErrors(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(`"id": "one"`), 0o600); err != nil {
-		t.Fatal(err)
+	for path, body := range map[string]string{"a.json": `"id": "one"`, "j/a.json": `{"m":[{"id":"x"}]}`, "j/c.json": `{"m":[{"id":"y"}]}`} {
+		path = filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.Mkdir(filepath.Join(dir, "b.json"), 0o700); err != nil { // read as a file, it fails
 		t.Fatal(err)
 	}
 	pick := `"id": "([^"]+)"`
+	paths := &store.ModelJSON{Rows: "m", ID: "id"}
 	ctx := context.Background()
 	for name, c := range map[string]struct {
 		models  store.ModelList
@@ -100,9 +215,14 @@ func TestModelsErrors(t *testing.T) {
 		"a glob past a file unread":          {store.ModelList{File: filepath.Join(dir, "*.json"), Pick: pick}, []string{"one"}, ""},
 		"a glob that matches nothing":        {store.ModelList{File: filepath.Join(dir, "*.toml"), Pick: pick}, nil, "no file matches " + filepath.Join(dir, "*.toml")},
 		"nothing picked":                     {store.ModelList{Run: []string{"echo", "banner"}, Pick: pick}, nil, ""},
+		"JSON from a command that failed":    {store.ModelList{Run: []string{"sh", "-c", `echo '{"m":[{"id":"two"}]}'; exit 3`}, JSON: paths}, []string{"two"}, ""},
+		"a glob of JSON files":               {store.ModelList{File: filepath.Join(dir, "j", "*.json"), JSON: paths}, []string{"x", "y"}, ""},
+		"output that is no JSON":             {store.ModelList{Run: []string{"echo", "banner"}, JSON: paths}, nil, "the models are not JSON"},
+		"no output to read as JSON":          {store.ModelList{Run: []string{"true"}, JSON: paths}, nil, "the models are not JSON"},
 	} {
 		m := c.models
-		got, err := Models(store.Harness{HarnessWords: store.HarnessWords{Models: &m}}, ctx)
+		rows, err := Models(store.Harness{HarnessWords: store.HarnessWords{Models: &m}}, ctx)
+		got := ModelIDs(rows)
 		switch {
 		case c.wantErr == "" && err != nil, c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
 			t.Errorf("%s: err %v, want %q", name, err, c.wantErr)

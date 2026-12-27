@@ -3,6 +3,9 @@ package cli
 import (
 	"fmt"
 	"io"
+	"maps"
+	"regexp"
+	"slices"
 	"strings"
 
 	"yardr.dev/yardr/internal/store"
@@ -30,7 +33,29 @@ func printHarnessWords(w io.Writer, h store.Harness) {
 			fmt.Fprintf(w, "  up to the line matching: %s\n", m.To)
 		}
 		if m.Pick != "" {
-			fmt.Fprintf(w, "  each model: %s (its groups joined with /)\n", m.Pick)
+			how := "its groups joined with /"
+			if re, err := regexp.Compile(m.Pick); err == nil && re.SubexpIndex("id") >= 0 {
+				how = "its id is the group named id"
+			}
+			fmt.Fprintf(w, "  each model: %s (%s)\n", m.Pick, how)
+		}
+		if j := m.JSON; j != nil {
+			fmt.Fprintf(w, "  each model: an entry at %s of the JSON, with id %s", j.Rows, j.ID)
+			for _, path := range [][2]string{{"label", j.Label}, {"efforts", j.Efforts}, {"effort", j.Effort}} {
+				if path[1] != "" {
+					fmt.Fprintf(w, ", %s %s", path[0], path[1])
+				}
+			}
+			for _, key := range slices.Sorted(maps.Keys(j.Where)) {
+				fmt.Fprintf(w, ", where %s is %s", key, j.Where[key])
+			}
+			fmt.Fprintln(w)
+		}
+		if m.Env {
+			fmt.Fprintln(w, "  the list depends on the environment it is asked in")
+		}
+		if m.Partial {
+			fmt.Fprintln(w, "  the list holds examples, not every model")
 		}
 	}
 	if s := h.Seed; s != nil {

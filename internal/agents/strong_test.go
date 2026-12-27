@@ -165,22 +165,30 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 	body = []byte(strings.ReplaceAll(string(body), "      strong: true\n", ""))
 	for _, w := range []struct {
 		path, why, null string
+		alone           string // a file that sets it, where claude's does not
 		read            func(h store.Harness) bool
 	}{
-		{"models.run", "only yardr's own harness files name a command the yard runs", "models: {run: null, list: [a]}\n",
+		{"models.run", "only yardr's own harness files name a command the yard runs", "models: {run: null, list: [a]}\n", "",
 			func(h store.Harness) bool { return h.Models != nil && len(h.Models.Run) > 0 }},
-		{"seed", "only yardr's own harness files name a file the yard writes in a session's home", "seed: null\n",
+		{"models.env", "only yardr's own harness files say which command gets a login's variables", "models: {env: null, list: [a]}\n",
+			"version: 1\nlabel: x\nmodels: {file: ~/x, pick: '(x)', env: true}\n",
+			func(h store.Harness) bool { return h.Models != nil && h.Models.Env }},
+		{"seed", "only yardr's own harness files name a file the yard writes in a session's home", "seed: null\n", "",
 			func(h store.Harness) bool { return h.Seed != nil }},
-		{"memory_off", "only yardr's own harness files set a program's environment or arguments", "memory_off: null\n",
+		{"memory_off", "only yardr's own harness files set a program's environment or arguments", "memory_off: null\n", "",
 			func(h store.Harness) bool { return h.MemoryOff != nil }},
-		{"brief_args", "only yardr's own harness files add arguments to a start", "brief_args: null\n",
+		{"brief_args", "only yardr's own harness files add arguments to a start", "brief_args: null\n", "",
 			func(h store.Harness) bool { return len(h.BriefArgs) > 0 }},
 	} {
 		t.Run(w.path, func(t *testing.T) {
 			want := "claude.yaml: " + w.path + ": " + w.why
 			top, _, _ := strings.Cut(w.path, ".")
 			others := slices.DeleteFunc(slices.Clone(guardedWordKeys), func(key string) bool { return key == top })
-			alone := fstest.MapFS{"claude.yaml": {Data: withoutKeys(t, body, others...)}}
+			data := []byte(w.alone)
+			if w.alone == "" {
+				data = withoutKeys(t, body, others...)
+			}
+			alone := fstest.MapFS{"claude.yaml": {Data: data}}
 			if _, err := load(alone, false); err == nil || err.Error() != want {
 				t.Errorf("a yard's file that sets %s: %v, want %q", w.path, err, want)
 			}
@@ -201,8 +209,9 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 		})
 	}
 	for _, open := range []struct{ name, body string }{
-		{"a fixed list", "models: {list: [a]}\n"},
+		{"a fixed list", "models: {list: [a], partial: true}\n"},
 		{"a file and the lines read from it", "models: {file: ~/.x/models.toml, from: '^a', to: '^b', pick: '(c)'}\nmemory_dir: .x/{project}/memory\n"},
+		{"a file read as JSON", "models: {file: '~/.x/*.json', json: {rows: rows, id: id, where: {shown: true}}}\n"},
 	} {
 		files := fstest.MapFS{"claude.yaml": {Data: []byte("version: 1\nlabel: x\n" + open.body)}}
 		if _, err := load(files, false); err != nil {
@@ -212,7 +221,8 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 }
 
 // guardedWordKeys are the keys at the top of claude's file that hold the
-// guarded words besides strong: models.run, seed, memory_off and brief_args.
+// guarded words besides strong: models.run and env, seed, memory_off and
+// brief_args.
 var guardedWordKeys = []string{"models", "seed", "memory_off", "brief_args"}
 
 // withoutKeys is body, a harness file, without the keys at its top level that
