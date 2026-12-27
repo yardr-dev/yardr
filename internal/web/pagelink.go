@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"yardr.dev/yardr/internal/preview"
@@ -13,7 +14,7 @@ import (
 
 // /pages/<id> lists a page's links (store.PageLink) for whoever may link it,
 // its originator and the operators, who take one back there and, behind a
-// gateway, make one.
+// gateway, make one and are shown a kept address again.
 
 // linkDay is how the day a link ends is written.
 const linkDay = "2 Jan 2006"
@@ -51,28 +52,47 @@ func (p PageViewer) LinkDaysID() string { return elementID("page-link-days", p.I
 func (p PageViewer) LinkDays() int    { return store.PageLinkDays }
 func (p PageViewer) MaxLinkDays() int { return store.MaxPageLinkDays }
 
-// PageLinkMade is the answer to Make a link: the link and its address, which
-// the yard keeps only a hash of and so cannot say again.
+// addressed are the ids of the links of the page id whose address the view can
+// show again. A view the socket refuses them, as one an agent started from its
+// pane is, lists the links without the button.
+func (s *Server) addressed(ctx context.Context, id string) map[string]bool {
+	addresses, err := preview.LinkAddresses(ctx, s.st, id)
+	if err != nil {
+		s.log.Warn("web: link addresses", "page", id, "err", err)
+	}
+	out := map[string]bool{}
+	for link := range addresses {
+		out[link] = true
+	}
+	return out
+}
+
+// PageLinkMade is the answer to Make a link and to Show address: the link and
+// its address. Again says the link was made before.
 type PageLinkMade struct {
 	Page    string         `json:"page"`
 	Title   string         `json:"title"`
 	Link    store.PageLink `json:"link"`
 	Address string         `json:"address"`
+	Again   bool           `json:"again,omitempty"`
 }
 
 func (p PageLinkMade) Self() string { return "/pages/" + url.PathEscape(p.Page) }
 func (p PageLinkMade) Ends() string { return p.Link.Expires.Local().Format(linkDay) }
 
-// handlePageLinkPost takes the two link writes of /pages/<id> to the page b:
-// unlink, which takes one link back and lands on the page, and link, which
-// makes one and answers with its address. A refusal redraws the page.
+// handlePageLinkPost takes the link posts of /pages/<id> to the page b:
+// unlink, which takes one link back and lands on the page, and link and
+// address, which answer with the address of a link they make or name. A
+// refusal redraws the page.
 func (s *Server) handlePageLinkPost(w http.ResponseWriter, r *http.Request, b *store.Bead, action string) {
 	ctx := r.Context()
 	switch {
 	case !s.mayLink(ctx, b):
-		s.pageAgain(w, r, b.ID, "only the page's originator or an operator makes and takes back its links")
+		s.pageAgain(w, r, b.ID, "only the page's originator or an operator makes, reads and takes back its links")
 	case action == "unlink":
 		s.unlinkPage(w, r, b)
+	case action == "address":
+		s.showPageLink(w, r, b)
 	default:
 		s.linkPage(w, r, b)
 	}
@@ -91,6 +111,42 @@ func (s *Server) unlinkPage(w http.ResponseWriter, r *http.Request, b *store.Bea
 		return
 	}
 	redirect(w, r, "/pages/"+url.PathEscape(b.ID))
+}
+
+// showPageLink answers with the address of a link that stands, which only a
+// view behind a gateway does, as it makes one (linkPage). No address is put in
+// the page's list, which reads itself again and which htmx keeps in the
+// browser's history.
+func (s *Server) showPageLink(w http.ResponseWriter, r *http.Request, b *store.Bead) {
+	ctx := r.Context()
+	if s.jwt == nil {
+		s.pageAgain(w, r, b.ID, "this view shows no address: a paired device or a view behind a gateway does")
+		return
+	}
+	links, err := s.st.PageLinks(ctx, b.ID)
+	if err != nil {
+		s.pageAgain(w, r, b.ID, err.Error())
+		return
+	}
+	addresses, err := preview.LinkAddresses(ctx, s.st, b.ID)
+	if err != nil {
+		s.pageAgain(w, r, b.ID, err.Error())
+		return
+	}
+	id := r.PostFormValue("link")
+	i := slices.IndexFunc(links, func(l store.PageLink) bool { return l.ID == id })
+	if i < 0 || addresses[id] == "" {
+		s.pageAgain(w, r, b.ID, fmt.Sprintf("no address can be shown for link %q", id))
+		return
+	}
+	s.answerLink(w, r, b, PageLinkMade{Link: links[i], Address: addresses[id], Again: true})
+}
+
+// answerLink draws a link's address. The answer has no live leaf: reading
+// /pages/<id> again at the next event would wipe it.
+func (s *Server) answerLink(w http.ResponseWriter, r *http.Request, b *store.Bead, made PageLinkMade) {
+	made.Page, made.Title = b.ID, b.Title
+	s.respond(w, r, Page{Template: "pagelink", Kind: "bead", Title: b.Title, stream: "seq", Data: made})
 }
 
 // linkPage makes a link, which only a view behind a gateway does: its signed
@@ -122,8 +178,5 @@ func (s *Server) linkPage(w http.ResponseWriter, r *http.Request, b *store.Bead)
 		s.pageAgain(w, r, b.ID, err.Error())
 		return
 	}
-	// The answer has no live leaf: reading /pages/<id> again at the next event
-	// would wipe the address, which is shown this once.
-	s.respond(w, r, Page{Template: "pagelink", Kind: "bead", Title: b.Title, stream: "seq",
-		Data: PageLinkMade{Page: b.ID, Title: b.Title, Link: *link, Address: address}})
+	s.answerLink(w, r, b, PageLinkMade{Link: *link, Address: address})
 }

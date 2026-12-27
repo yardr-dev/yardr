@@ -503,8 +503,9 @@ files the viewer's own pairing card through `DevicePairAskOwn` and
 approves it through `ActCard`, in JWT mode
 ([Behind an auth gateway](#behind-an-auth-gateway)). A published page's
 originator or an operator takes one of its links back through `UnlinkPage`
-and, in JWT mode, makes one through `LinkPage`
-([The links of a page](#the-links-of-a-page)). Config's delegation
+and, in JWT mode, makes one through `LinkPage` and shows a kept one's address
+again through `PageLinkTokens`, a read for a person's own process that no
+paired device is served ([The links of a page](#the-links-of-a-page)). Config's delegation
 switch lowers or raises the yardmaster's step as the operator alone,
 through `SetSetting`'s `delegation` setting. Config's Shell cards, General cards
 and Upgrade notices switches turn `shell_cards`, `general_cards` and
@@ -3066,11 +3067,13 @@ A page may also have links ([users.md](users.md#a-link-for-someone-outside)), wh
 
 ### The links of a page
 
-`/pages/<id>` lists the page's links between its current version and its versions, to its originator and the operators, and to no one else, in HTML or JSON (`may_link` and `links`). A row says the link's id, `the current version` or `version n alone`, who made it and the day it ends. `Take back` ends it (`POST /pages/<id>` with `action=unlink` and `link`, the id).
+`/pages/<id>` lists the page's links between its current version and its versions, to its originator and the operators, and to no one else, in HTML or JSON (`may_link` and `links`). A row says the link's id, `the current version` or `version n alone`, who made it and the day it ends. `Take back` ends it (`POST /pages/<id>` with `action=unlink` and `link`, the id). No address stands in the list, in HTML or JSON. The yard keeps each link's while it stands and tells it again to whoever may make one, on a paired device ([`LinksOfPage`](api.md#linksofpage)) or here behind a gateway, and never to an agent.
 
-Behind an [auth gateway](#behind-an-auth-gateway), where a signed token says who the person is, the section also makes one: the version (the current one, and later ones, unless another is chosen), the days it stands (1 to 30, 7 unless changed) and `Make a link` (`action=link`, with `version`, 0 for the current one, and `days`). The answer is a page of its own that shows the address, the day the link ends and `It is shown this once.`: the yard keeps a hash of the address alone, the page has no live reading that would wipe it, and htmx keeps no copy of it in the browser. Making one asks for no fresh sign-in, since whoever holds the person's session can read and copy the page already. The request waits up to 20 seconds for the edge's host, and one left early takes its link back. Where the edge gives no address the page says why, and no link stands.
+Behind an [auth gateway](#behind-an-auth-gateway), where a signed token says who the person is, the section also makes one: the version (the current one, and later ones, unless another is chosen), the days it stands (1 to 30, 7 unless changed) and `Make a link` (`action=link`, with `version`, 0 for the current one, and `days`). The answer is a page of its own that shows the address and the day the link ends: it has no live reading that would wipe the address, and htmx keeps no copy of it in the browser. Making one asks for no fresh sign-in, since whoever holds the person's session can read and copy the page already. The request waits up to 20 seconds for the edge's host, and one left early takes its link back. Where the edge gives no address the page says why, and no link stands.
 
-A view with `--as` lists the links and takes them back, and makes none: whoever reads its token file ([The token and the cookie](#the-token-and-the-cookie)) acts as its user, and an agent on the machine runs as the same system user, so a link made there would pass round the rule that no agent makes one. It says to make one with `yardr page link`, or on a card.
+Behind a gateway a row also has `Show address` (`action=address`, with `link`, the id), where the yard can tell the link's: it keeps the address of a link made since it began to, and tells none while the edge has given the page's links no host. The answer is headed `Outside link` and is a page like the one `Make a link` answers with, so the address is not in the list, which reads itself again and which htmx keeps in the browser's history. A view started from an agent's pane is refused the address, and its rows have no button.
+
+A view with `--as` lists the links and takes them back, and makes none and shows no address: whoever reads its token file ([The token and the cookie](#the-token-and-the-cookie)) acts as its user, and an agent on the machine runs as the same system user, so a link made there would pass round the rule that no agent makes one, and an address shown there would reach it. It says to make one with `yardr page link`, or on a card.
 
 ### A form on a page
 

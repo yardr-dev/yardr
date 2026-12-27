@@ -463,7 +463,7 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	address, rest, _ := strings.Cut(linkOut, "\n")
 	if !regexp.MustCompile(`^https://s-3\.preview\.example\.net/[A-Za-z0-9_-]{43}$`).MatchString(address) ||
 		rest != "Anyone who has this address can read page "+addrID+" until "+day+", and can keep a copy.\n"+
-			"It is shown this once. Take it back with: yardr page unlink "+addrID+" "+made.ID+"\n" {
+			"Take it back with: yardr page unlink "+addrID+" "+made.ID+"\n" {
 		t.Errorf("page link printed:\n%s", linkOut)
 	}
 	if out := pageCLI("link", addrID, "--version", "2", "--for", "30"); !strings.Contains(out, "can read version 2 of page "+addrID+" until ") {

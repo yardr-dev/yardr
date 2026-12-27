@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"regexp"
 	"strings"
@@ -45,9 +46,9 @@ func linkYard(t *testing.T) (store.API, *store.Store, string) {
 
 // A link is the page's originator's or an operator's to make, for 1 to 30 days
 // and of a version the page has. Its token has the one form the edge passes on
-// (43 characters of base64url with no padding), and the yard answers it once:
-// no list, event or record holds it. Anyone in the yard takes a link back, and
-// one is gone with its page.
+// (43 characters of base64url with no padding), and no list or event holds it:
+// the link's record keeps it, for the server's own read, while it stands.
+// Anyone in the yard takes a link back, and one is gone with its page.
 func TestPageLinkMadeListedAndTakenBack(t *testing.T) {
 	t.Parallel()
 	api, s, page := linkYard(t)
@@ -109,6 +110,21 @@ func TestPageLinkMadeListedAndTakenBack(t *testing.T) {
 	if err != nil || len(links) != 2 || links[0].ID != made[0].ID || links[1].ID != made[1].ID {
 		t.Fatalf("PageLinks = %+v, %v", links, err)
 	}
+	// keeps checks that PageLinkTokens answers the tokens of want and no other.
+	keeps := func(want ...*store.NewPageLink) {
+		t.Helper()
+		tokens := map[string]string{}
+		for _, l := range want {
+			tokens[l.ID] = l.Token
+		}
+		if got, err := s.PageLinkTokens(ctx, page); err != nil || !maps.Equal(got, tokens) {
+			t.Errorf("PageLinkTokens = %v, %v, want %v", got, err, tokens)
+		}
+	}
+	keeps(made...)
+	if got, err := s.PageLinkTokens(ctx, work.ID); err != nil || len(got) != 0 {
+		t.Errorf("PageLinkTokens of another bead = %v, %v", got, err)
+	}
 
 	if ended, err := api.UnlinkPage(ctx, page, made[1].ID, "some-agent"); err != nil || len(ended) != 1 || ended[0].ID != made[1].ID {
 		t.Fatalf("an agent's UnlinkPage = %+v, %v", ended, err)
@@ -116,6 +132,7 @@ func TestPageLinkMadeListedAndTakenBack(t *testing.T) {
 	if _, err := s.OpenPageLink(ctx, page, made[1].Token); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a link taken back opens: %v", err)
 	}
+	keeps(made[0])
 	if _, err := api.UnlinkPage(ctx, page, made[1].ID, "jo"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a second UnlinkPage = %v", err)
 	}
@@ -149,6 +166,7 @@ func TestPageLinkMadeListedAndTakenBack(t *testing.T) {
 	if _, err := s.OpenPageLink(ctx, page, made[0].Token); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a link of the erased page opens: %v", err)
 	}
+	keeps()
 }
 
 // A page's first link drops the link host its row held, which the edge may
@@ -197,6 +215,9 @@ func TestPageLinkEnds(t *testing.T) {
 	}
 	if links, err := api.PageLinks(ctx, page); err != nil || len(links) != 1 || links[0].ID != month.ID {
 		t.Errorf("PageLinks after one ended = %+v, %v", links, err)
+	}
+	if got, err := s.PageLinkTokens(ctx, page); err != nil || len(got) != 1 || got[month.ID] != month.Token {
+		t.Errorf("PageLinkTokens after one ended = %v, %v, want that of %s", got, err, month.ID)
 	}
 	if n := s.PageLinkRecords(t); n != 2 {
 		t.Fatalf("%d records before the prune, want 2", n)

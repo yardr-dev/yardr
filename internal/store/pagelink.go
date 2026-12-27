@@ -15,8 +15,8 @@ import (
 
 // A link shows one published page to whoever holds its address, with no
 // account: the edge sends the token in the address down the preview link, and
-// the yard alone says whether it is good (OpenPageLink). The token is answered
-// once, to who made the link, and only its SHA-256 is kept, as a device's is.
+// the yard alone says whether it is good (OpenPageLink). The token is kept
+// beside the link, to be told again (PageLinkTokens), and in no event or list.
 
 const (
 	// PageLinkDays is how long a link stands unless its maker says, and
@@ -44,7 +44,7 @@ type PageLink struct {
 	At      time.Time `json:"at"`
 }
 
-// NewPageLink is a link as LinkPage answers it, the one time its token is told.
+// NewPageLink is a link with its token, as LinkPage answers it and as it is kept.
 type NewPageLink struct {
 	PageLink
 	Token string `json:"token"`
@@ -114,7 +114,7 @@ func (s *Store) LinkPage(ctx context.Context, id string, version, days int, acto
 		}
 		at := now()
 		out.PageLink = PageLink{ID: key[:8], Page: row.ID, Version: version, Expires: at.AddDate(0, 0, days), By: author, At: at}
-		if err := put(w.Tx, bPageLinks, key, out.PageLink); err != nil {
+		if err := put(w.Tx, bPageLinks, key, out); err != nil {
 			return err
 		}
 		return w.event(row.UUID, "page_linked", author, out.told())
@@ -172,6 +172,20 @@ func (s *Store) OpenPageLink(ctx context.Context, page, token string) (*PageLink
 			return fmt.Errorf("a link to page %s: %w", page, ErrNotFound)
 		}
 		return err
+	})
+}
+
+// PageLinkTokens are the tokens of page's standing links, by link id, those
+// kept: on the socket for a person's own process alone (rpc.Access).
+func (s *Store) PageLinkTokens(ctx context.Context, page string) (map[string]string, error) {
+	out := map[string]string{}
+	return out, s.read(func(tx *bolt.Tx) error {
+		return each(tx, bPageLinks, "", func(_ []byte, l *NewPageLink) error {
+			if l.Page == page && l.Token != "" && now().Before(l.Expires) {
+				out[l.ID] = l.Token
+			}
+			return nil
+		})
 	})
 }
 

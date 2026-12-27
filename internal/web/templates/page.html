@@ -94,6 +94,9 @@
         </div>
         <form class="wv-page-file__actions" method="post" action="{{at $p.Self}}" hx-boost="false">
           {{template "csrf"}}<input type="hidden" name="link" value="{{.ID}}">
+          {{- if index $p.Addressed .ID}}
+          <button class="wv-btn" type="submit" name="action" value="address">Show address</button>
+          {{- end}}
           <button class="wv-btn" type="submit" name="action" value="unlink">Take back</button>
         </form>
       </div>

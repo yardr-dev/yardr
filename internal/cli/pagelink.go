@@ -19,10 +19,9 @@ func (a *app) pageLinkCmd() *cobra.Command {
 		Use:   "link <id> [--version <n>] [--for <days>]",
 		Short: "Make a link that shows a page to anyone who has its address",
 		Long: fmt.Sprintf(`Makes a link that shows one published page to whoever has its address, with no
-account and no sign-in, and prints the address. It is shown this once: the yard
-keeps only a hash of it. The page's originator or an operator makes one, never
-an agent; an agent proposes it on a card, whose approval shows the address to
-the person who approves.
+account and no sign-in, and prints the address. The page's originator or an
+operator makes one, never an agent; an agent proposes it on a card, whose
+approval shows the address to the person who approves.
 
 A link follows the page's current version: whatever is published there later is
 shown too. Give --version for a page that will change.
@@ -30,6 +29,10 @@ shown too. Give --version for a page that will change.
 It stands for %d days, or --for 1 to %d. yardr page links lists the links that
 stand, and yardr page unlink takes them back. What a reader copied while the
 link stood stays theirs.
+
+The yard keeps the address while the link stands, and tells it again to a paired
+device of the page's originator or an operator. No agent is told it: yardr page
+links shows none.
 
 The address comes from the edge the yard is connected to (yardr edge connect),
 which the command waits for. Where the edge gives none, no link is made. The
@@ -64,7 +67,7 @@ whole, and its analytics show the path to whoever may read the zone.`, store.Pag
 				}
 				fmt.Fprintln(w, address)
 				fmt.Fprintf(w, "Anyone who has this address can read %s until %s, and can keep a copy.\n", of, link.Expires.Local().Format(linkDay))
-				fmt.Fprintf(w, "It is shown this once. Take it back with: yardr page unlink %s %s\n", link.Page, link.ID)
+				fmt.Fprintf(w, "Take it back with: yardr page unlink %s %s\n", link.Page, link.ID)
 			})
 		},
 	}

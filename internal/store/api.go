@@ -85,6 +85,7 @@ type API interface {
 	ErasePage(ctx context.Context, id, actor string) error
 	LinkPage(ctx context.Context, id string, version, days int, actor string) (*NewPageLink, error)
 	PageLinks(ctx context.Context, id string) ([]PageLink, error)
+	PageLinkTokens(ctx context.Context, page string) (map[string]string, error)
 	UnlinkPage(ctx context.Context, id, link, actor string) ([]PageLink, error)
 	MailBlob(ctx context.Context, viewer, hash string) (*BlobRef, error)
 	// Delegation and DelegationBlob read a delegated run's record and the

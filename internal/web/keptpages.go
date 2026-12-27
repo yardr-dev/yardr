@@ -99,11 +99,12 @@ type PageViewer struct {
 	Host   string `json:"host,omitempty"`
 	NoHost string `json:"-"`
 	// MayLink says the reader is the page's originator or an operator, who
-	// alone are shown its links, and MakesLinks that this view makes one
-	// (pagelink.go).
+	// alone are shown its links, MakesLinks that this view makes one, and
+	// Addressed the ids of those whose address it can show again (pagelink.go).
 	MayLink    bool             `json:"may_link,omitempty"`
 	Links      []store.PageLink `json:"links,omitempty"`
 	MakesLinks bool             `json:"-"`
+	Addressed  map[string]bool  `json:"-"`
 }
 
 // AtAddress reports whether f is the file the page's address serves: the first
@@ -464,6 +465,9 @@ func (s *Server) pageViewer(ctx context.Context, id, hostport string) (*PageView
 		if d.Links, err = s.st.PageLinks(ctx, b.ID); err != nil {
 			return nil, err
 		}
+		if d.MakesLinks {
+			d.Addressed = s.addressed(ctx, b.ID)
+		}
 	}
 	return d, nil
 }
@@ -512,7 +516,7 @@ func (s *Server) handlePagePost(w http.ResponseWriter, r *http.Request) {
 	switch action := r.PostFormValue("action"); action {
 	case "":
 		s.commentOnPage(w, r, b)
-	case "link", "unlink":
+	case "link", "unlink", "address":
 		s.handlePageLinkPost(w, r, b, action)
 	default:
 		s.pageAgain(w, r, b.ID, fmt.Sprintf("no page write is named %q", action))

@@ -45,7 +45,31 @@ func MakePageLink(ctx context.Context, st store.API, id string, version, days in
 	if err != nil {
 		return nil, "", errors.Join(err, takeBackLink(ctx, st, &made.PageLink, actor))
 	}
-	return &made.PageLink, "https://" + host + "/" + made.Token, nil
+	return &made.PageLink, linkAddress(host, made.Token), nil
+}
+
+// linkAddress is the address of the link with token, on the host the edge gave
+// the page's links.
+func linkAddress(host, token string) string { return "https://" + host + "/" + token }
+
+// LinkAddresses are the addresses of the standing links of the page id, by link
+// id, where the yard can tell one: a token kept, and a host from the edge for
+// the page's links. Its caller holds the rule of a link's making.
+func LinkAddresses(ctx context.Context, st store.API, id string) (map[string]string, error) {
+	p, err := st.GetPreview(ctx, store.WatchApp(id))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	} else if err != nil || p.LinkHost == "" {
+		return nil, err
+	}
+	out, err := st.PageLinkTokens(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	for link, token := range out {
+		out[link] = linkAddress(p.LinkHost, token)
+	}
+	return out, nil
 }
 
 // takeBackLink ends a link whose address nobody was told, though ctx is over.
@@ -147,21 +171,35 @@ func (d DeviceLinks) mayLink(ctx context.Context, id, actor string) (string, err
 	return b.ID, d.Store.May(ctx, actor, store.ActLinkPage, store.Object{Kind: store.KindBead, Name: b.ID, Whose: b.Originator})
 }
 
-// linksOf is the links that stand on the page, first made first.
-func (d DeviceLinks) linksOf(ctx context.Context, page, actor string) ([]store.PageLink, error) {
+// linksOf is the links that stand on the page, first made first, each with its
+// address where the yard can tell it.
+func (d DeviceLinks) linksOf(ctx context.Context, page, actor string) ([]DeviceLink, error) {
 	id, err := d.mayLink(ctx, page, actor)
 	if err != nil {
 		return nil, err
 	}
-	return d.Store.PageLinks(ctx, id)
+	links, err := d.Store.PageLinks(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	addresses, err := LinkAddresses(ctx, d.Store, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DeviceLink, len(links))
+	for i, l := range links {
+		out[i] = DeviceLink{l, addresses[l.ID]}
+	}
+	return out, nil
 }
 
-// DeviceLink is a link as the device that made it is answered, with its
-// address, which is told this once. Printed, it names the link alone: whoever
-// holds the address reads the page, so no log may take it.
+// DeviceLink is a link as a device is answered, with its address, which the
+// yard can tell while the link stands: it is left out where it kept no token or
+// the edge gave the page's links no host. Printed, it names the link alone:
+// whoever holds the address reads the page, so no log may take it.
 type DeviceLink struct {
 	store.PageLink
-	Address string `json:"address"`
+	Address string `json:"address,omitempty"`
 }
 
 func (l DeviceLink) String() string   { return "page link " + l.ID }
@@ -222,9 +260,9 @@ func CarryPageLink(ctx context.Context, st *store.Store, rec *store.Carry, log *
 		Context: []string{
 			"Anyone who has it can read the page until " + ends + ".",
 			"If your phone shows no address here, do not press Done there: read it in footplate on a computer or in the web view.",
-			"If it is gone, take the link back (" + undo + ") and ask for a new one.",
+			"If it is gone, the page's originator and the operators can copy it again from the page's outside links.",
 		},
-		Options:   []store.AskOption{{Label: "Done", Consequence: "the yard forgets the address; the link stands until it ends"}},
+		Options:   []store.AskOption{{Label: "Done", Consequence: "the card forgets the address; the link stands until it ends"}},
 		ShowsCode: true,
 	}, "yard")
 	if err != nil {

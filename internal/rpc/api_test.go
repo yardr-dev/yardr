@@ -1360,8 +1360,8 @@ var apiCalls = []apiCall{
 	{
 		// After Pages, whose fixture publishes the page these link.
 		method: "MakePageLink",
-		says: "Makes a link that shows one published page to whoever holds its address, with no account, as `yardr page link` does ([users.md](users.md#a-link-for-someone-outside)), and answers the address. It is told this once: the yard keeps only a hash of its token, and puts neither in an event, a note or the log. A link is made by the page's originator or an operator; a page the device's user cannot read is answered `not-found`. The yard needs an edge to give the address ([edge.md](edge.md#previews-through-the-edge)), which the call waits for, so it can take 20 seconds: with no edge, an edge that gives none or one that refuses the page, no link stands and the error says why. " +
-			"An answer that is lost on the way may leave a link standing whose address nobody holds: read [`LinksOfPage`](#linksofpage) and end it with [`EndPageLink`](#endpagelink). Served on the listener alone: the socket answers it as a method the yard does not have.",
+		says: "Makes a link that shows one published page to whoever holds its address, with no account, as `yardr page link` does ([users.md](users.md#a-link-for-someone-outside)), and answers the address. The yard keeps the link's token while it stands, so that [`LinksOfPage`](#linksofpage) can tell the address again to a device of the page's originator or an operator, and no agent is told one. It puts neither the address nor the token in an event, a note or the log. A link is made by the page's originator or an operator; a page the device's user cannot read is answered `not-found`. The yard needs an edge to give the address ([edge.md](edge.md#previews-through-the-edge)), which the call waits for, so it can take 20 seconds: with no edge, an edge that gives none or one that refuses the page, no link stands and the error says why. " +
+			"An answer that is lost on the way leaves the link standing: [`LinksOfPage`](#linksofpage) tells its address, and [`EndPageLink`](#endpagelink) ends it. Served on the listener alone: the socket answers it as a method the yard does not have.",
 		args: []field{
 			{"page", "string", "the page's bead"},
 			{"version", "number", "the version the link shows; left out or `0`, it follows the page's current version"},
@@ -1370,17 +1370,18 @@ var apiCalls = []apiCall{
 		},
 		requests: []string{`{"page":%q,"actor":"jo"}`, `{"page":%q,"version":1,"days":30,"actor":"jo"}`},
 		fields: append(linkFields(""),
-			field{"address", "string", "the whole `https://` address, told this once: whoever holds it reads the page, so show it and keep no copy"}),
+			field{"address", "string", "the whole `https://` address: whoever holds it reads the page, so show it and keep no copy, since `LinksOfPage` tells it again"}),
 	},
 	{
 		method: "LinksOfPage",
-		says:   "The links that stand on a page, first made first, as `yardr page links` lists them, and `[]` for none. No address is told again. It is the page's originator's or an operator's to read, and a page the device's user cannot read is answered `not-found`. Served on the listener alone.",
+		says:   "The links that stand on a page, first made first, as `yardr page links` lists them, and `[]` for none, each with its `address` besides, while the yard can tell it: a link made before the yard kept addresses has none, so end it and make another, and no link has one while the edge has given the page's links no host. It is the page's originator's or an operator's to read, no agent is told an address, and a page the device's user cannot read is answered `not-found`. Served on the listener alone.",
 		args: []field{
 			{"page", "string", "the page's bead"},
 			{"actor", "string", "who reads: the user's name"},
 		},
 		requests: []string{`{"page":%q,"actor":"jo"}`},
-		fields:   linkFields("[]."),
+		fields: append(linkFields("[]."),
+			field{"[].address", "string?", "the whole `https://` address, as `MakePageLink` answered it; absent where the yard cannot tell it. Whoever holds it reads the page, so show it and keep no copy"}),
 	},
 	{
 		method: "EndPageLink",
@@ -3886,10 +3887,10 @@ func apiPageLinkFixture(t *testing.T, st *store.Store, page string) {
 
 // exampleLinks stand in the doc for the ids of the three links the page link
 // examples make and list, in the order they were made, and for the tokens of
-// the two addresses: each is random on every run.
+// their addresses: each is random on every run.
 var exampleLinks = struct{ ids, tokens []string }{
 	[]string{"5d3a9f12", "3f9a1c02", "8be40d67"},
-	[]string{"Zk3vQ9x_7hTnP2mWc4aLr8dEs5jYg1oUqB6fNi0XkCe", "qT7yH2dVb9Ms4wKz1LcRn6gJp3xEo8aFu0iD5PmSrWv"},
+	[]string{"M2rXc8Ln4Qv0sGdK7hWtP5aYb1eJfU9iTz3oNx6ASwk", "Zk3vQ9x_7hTnP2mWc4aLr8dEs5jYg1oUqB6fNi0XkCe", "qT7yH2dVb9Ms4wKz1LcRn6gJp3xEo8aFu0iD5PmSrWv"},
 }
 
 // scrubPageLinks stands those, and the doc's page, for what the run of the page
@@ -3901,9 +3902,11 @@ func scrubPageLinks(run *apiRun) *strings.Replacer {
 	for i, id := range ids[:min(len(ids), len(exampleLinks.ids))] {
 		pairs = append(pairs, id.(string), exampleLinks.ids[i])
 	}
-	for i, r := range run.replies["MakePageLink"][:len(exampleLinks.tokens)] {
-		address, _ := at(r, "address")
-		_, token, _ := strings.Cut(strings.TrimPrefix(address[0].(string), "https://"), "/")
+	// The listing holds the address of the fixture's link too, which no
+	// MakePageLink answered.
+	addresses, _ := at(run.replies["LinksOfPage"][0], "[].address")
+	for i, a := range addresses[:min(len(addresses), len(exampleLinks.tokens))] {
+		_, token, _ := strings.Cut(strings.TrimPrefix(a.(string), "https://"), "/")
 		pairs = append(pairs, token, exampleLinks.tokens[i])
 	}
 	return strings.NewReplacer(pairs...)

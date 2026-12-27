@@ -8414,7 +8414,7 @@ Published pages are stored as beads of type `kept-page` in stage `page` (a `crea
 
 ### `MakePageLink`
 
-Makes a link that shows one published page to whoever holds its address, with no account, as `yardr page link` does ([users.md](users.md#a-link-for-someone-outside)), and answers the address. It is told this once: the yard keeps only a hash of its token, and puts neither in an event, a note or the log. A link is made by the page's originator or an operator; a page the device's user cannot read is answered `not-found`. The yard needs an edge to give the address ([edge.md](edge.md#previews-through-the-edge)), which the call waits for, so it can take 20 seconds: with no edge, an edge that gives none or one that refuses the page, no link stands and the error says why. An answer that is lost on the way may leave a link standing whose address nobody holds: read [`LinksOfPage`](#linksofpage) and end it with [`EndPageLink`](#endpagelink). Served on the listener alone: the socket answers it as a method the yard does not have.
+Makes a link that shows one published page to whoever holds its address, with no account, as `yardr page link` does ([users.md](users.md#a-link-for-someone-outside)), and answers the address. The yard keeps the link's token while it stands, so that [`LinksOfPage`](#linksofpage) can tell the address again to a device of the page's originator or an operator, and no agent is told one. It puts neither the address nor the token in an event, a note or the log. A link is made by the page's originator or an operator; a page the device's user cannot read is answered `not-found`. The yard needs an edge to give the address ([edge.md](edge.md#previews-through-the-edge)), which the call waits for, so it can take 20 seconds: with no edge, an edge that gives none or one that refuses the page, no link stands and the error says why. An answer that is lost on the way leaves the link standing: [`LinksOfPage`](#linksofpage) tells its address, and [`EndPageLink`](#endpagelink) ends it. Served on the listener alone: the socket answers it as a method the yard does not have.
 
 | argument | type | |
 |---|---|---|
@@ -8464,11 +8464,11 @@ POST /call/MakePageLink
 | `expires` | time | when it stops opening |
 | `by` | string | who made it |
 | `at` | time | when it was made |
-| `address` | string | the whole `https://` address, told this once: whoever holds it reads the page, so show it and keep no copy |
+| `address` | string | the whole `https://` address: whoever holds it reads the page, so show it and keep no copy, since `LinksOfPage` tells it again |
 
 ### `LinksOfPage`
 
-The links that stand on a page, first made first, as `yardr page links` lists them, and `[]` for none. No address is told again. It is the page's originator's or an operator's to read, and a page the device's user cannot read is answered `not-found`. Served on the listener alone.
+The links that stand on a page, first made first, as `yardr page links` lists them, and `[]` for none, each with its `address` besides, while the yard can tell it: a link made before the yard kept addresses has none, so end it and make another, and no link has one while the edge has given the page's links no host. It is the page's originator's or an operator's to read, no agent is told an address, and a page the device's user cannot read is answered `not-found`. Served on the listener alone.
 
 | argument | type | |
 |---|---|---|
@@ -8487,14 +8487,16 @@ POST /call/LinksOfPage
       "version": 1,
       "expires": "2026-10-08T09:30:00Z",
       "by": "jo",
-      "at": "2026-10-08T09:30:00Z"
+      "at": "2026-10-08T09:30:00Z",
+      "address": "https://s-41.preview.example.net/M2rXc8Ln4Qv0sGdK7hWtP5aYb1eJfU9iTz3oNx6ASwk"
     },
     {
       "id": "3f9a1c02",
       "page": "yd-report",
       "expires": "2026-10-08T09:30:00Z",
       "by": "jo",
-      "at": "2026-10-08T09:30:00Z"
+      "at": "2026-10-08T09:30:00Z",
+      "address": "https://s-41.preview.example.net/Zk3vQ9x_7hTnP2mWc4aLr8dEs5jYg1oUqB6fNi0XkCe"
     },
     {
       "id": "8be40d67",
@@ -8502,7 +8504,8 @@ POST /call/LinksOfPage
       "version": 1,
       "expires": "2026-10-08T09:30:00Z",
       "by": "jo",
-      "at": "2026-10-08T09:30:00Z"
+      "at": "2026-10-08T09:30:00Z",
+      "address": "https://s-41.preview.example.net/qT7yH2dVb9Ms4wKz1LcRn6gJp3xEo8aFu0iD5PmSrWv"
     }
   ]
 }
@@ -8516,6 +8519,7 @@ POST /call/LinksOfPage
 | `[].expires` | time | when it stops opening |
 | `[].by` | string | who made it |
 | `[].at` | time | when it was made |
+| `[].address` | string, may be absent | the whole `https://` address, as `MakePageLink` answered it; absent where the yard cannot tell it. Whoever holds it reads the page, so show it and keep no copy |
 
 ### `EndPageLink`
 

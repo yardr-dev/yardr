@@ -160,13 +160,16 @@ func TestPageLinkRunsOut(t *testing.T) {
 	}
 }
 
-// supervise runs the yard's supervisor until the test ends, and waits it out.
-func (y *yard) supervise(t *testing.T) {
+// supervise runs the yard's supervisor until the test ends, and waits it out;
+// stop ends it sooner.
+func (y *yard) supervise(t *testing.T) (stop func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); y.sup.Run(ctx) }()
-	t.Cleanup(func() { cancel(); <-done })
+	stop = func() { cancel(); <-done }
+	t.Cleanup(stop)
+	return stop
 }
 
 // supervised is a page of ada's on a yard connected to a stand-in edge, with

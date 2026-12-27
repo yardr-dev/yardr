@@ -2447,7 +2447,7 @@ someone with no account, on a yard connected to an
 $ yardr page link yd-ab12
 https://s-4w8nc2ht6vq9xk3m.preview.example.net/Zk3vQ9x_7hTn...
 Anyone who has this address can read page yd-ab12 until 1 Jan 2027, and can keep a copy.
-It is shown this once. Take it back with: yardr page unlink yd-ab12 3f9a1c02
+Take it back with: yardr page unlink yd-ab12 3f9a1c02
 ```
 
 - **Whoever has the address can read the page**, and can pass it on. The page
@@ -2458,10 +2458,13 @@ It is shown this once. Take it back with: yardr page unlink yd-ab12 3f9a1c02
   is shown to them too. For a page that will change, name the version they may
   see: `--version <n>`.
 - **It stands for 7 days**, or `--for` 1 to 30.
-- **The address is shown once.** The yard keeps a hash of it and cannot say it
-  again: where it is lost, take the link back and make another. The edge writes
-  it to no log. Cloudflare, in front of the edge, sees the whole address, and its
-  analytics show the path to whoever may read the zone.
+- **The yard keeps the address while the link stands**, so it can be told again:
+  the page's originator or an operator reads it with the link's own row, on a
+  paired device, or with `Show address` in a view behind a gateway. No agent is
+  told it, and `yardr page links` shows none. A link made before the yard kept
+  addresses has none to tell: take it back and make another. The edge writes the
+  address to no log. Cloudflare, in front of the edge, sees the whole address,
+  and its analytics show the path to whoever may read the zone.
 
 The page's originator or an operator makes a link, and never an agent. `yardr
 page links` lists the links that stand, with who made each and when it ends, and
@@ -2473,7 +2476,7 @@ within 20 seconds, the command says why and no link is made.
 A person also does this on the page itself, at `/pages/<id>` in the
 [web view](web.md#the-links-of-a-page). Its originator and the operators see the
 links that stand there and take one back, and on a view behind a gateway make
-one, whose address the page shows once. A view with `--as` makes none.
+one and show a kept one's address again. A view with `--as` does neither.
 
 A crew member proposes a link on a card for the operator, which is also the way
 to make one without a terminal:
@@ -2489,10 +2492,10 @@ ASK
 The approval makes the link as the operator, and its address then stands on a
 second card, **Copy the link to page yd-ab12**, for them alone. Where a
 phone's app shows no address on the card, read it in footplate on a computer
-or in the web view. The yard holds the address in memory until **Done**, for a
-day at most. If the server starts again before it was copied, the card reads
-`The yard no longer holds what this card showed.`: take the link back and ask
-for a new one.
+or in the web view. The card holds the address until **Done**, for a day at
+most. If the server starts again before it was copied, the card reads
+`The yard no longer holds what this card showed.`: the page's originator and
+the operators can copy it again from the page's outside links.
 
 ### A form on a page
 

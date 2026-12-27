@@ -59,7 +59,7 @@ func TestAccessClassesEveryServedMethod(t *testing.T) {
 			t.Errorf("%s has class %v, want admin", name, got)
 		}
 	}
-	for _, name := range []string{"SessionScreen", "SessionAction", "InterruptSession", "ClearNudgeHold", "Line", "Providers", "ProviderStatus", "SourceStatus", "SourceChecked", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "SetSwitch", "DevicePairState", "DevicePairOpenSelf", "DevicePairCodeSelf", "DevicePairAskOwn", "LoginCode", "DepotFile"} {
+	for _, name := range []string{"SessionScreen", "SessionAction", "InterruptSession", "ClearNudgeHold", "Line", "Providers", "ProviderStatus", "SourceStatus", "SourceChecked", "Prime", "Teammates", "TelemetryShow", "TelemetrySet", "SetSwitch", "DevicePairState", "DevicePairOpenSelf", "DevicePairCodeSelf", "DevicePairAskOwn", "LoginCode", "DepotFile", "PageLinkTokens"} {
 		if got := Access[name]; got != Operator {
 			t.Errorf("%s has class %v, want operator", name, got)
 		}

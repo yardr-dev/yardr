@@ -9,9 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	bolt "go.etcd.io/bbolt"
+
+	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
@@ -29,16 +34,67 @@ type devices struct {
 func newDevices(t *testing.T) *devices {
 	t.Helper()
 	m := newMembers(t)
-	log := slog.New(slog.NewTextHandler(m.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	users := rpc.NewUserServer(m.st, func(context.Context) string { return "south" }, log)
-	users.SetPageLinks(DeviceLinks{Store: m.st, Seen: users.CheckBeadPage}.Methods())
-	d := &devices{members: m, h: users.Handler(), tokens: map[string]string{}}
+	d := &devices{members: m, tokens: map[string]string{}}
+	d.serve()
 	for _, name := range []string{"ada", "bob", "cy"} {
 		dev, err := m.st.AddDevice(context.Background(), name, name+"-phone", "ada")
 		must(t, err)
 		d.tokens[name] = dev.Token
 	}
 	return d
+}
+
+// serve stands the listener's handler on the yard's store, with the page link
+// calls handed in as the server hands them in.
+func (d *devices) serve() {
+	log := slog.New(slog.NewTextHandler(d.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	users := rpc.NewUserServer(d.st, func(context.Context) string { return "south" }, log)
+	users.SetPageLinks(DeviceLinks{Store: d.st, Seen: users.CheckBeadPage}.Methods())
+	d.h = users.Handler()
+}
+
+// restart closes the yard's store, lets change at its file and opens it again,
+// as a server that starts again does.
+func (d *devices) restart(t *testing.T, change func(path string)) {
+	t.Helper()
+	must(t, d.st.Close(context.Background()))
+	path := filepath.Join(d.home, "y.db")
+	change(path)
+	st, err := store.Open(path, agents.Catalogue())
+	must(t, err)
+	t.Cleanup(func() { st.Close(context.Background()) })
+	d.st = st
+	d.serve()
+}
+
+// forgetToken rewrites the record of the link id in the closed store at path as
+// the yard wrote it before it kept tokens.
+func forgetToken(t *testing.T, path, id string) {
+	t.Helper()
+	db, err := bolt.Open(path, 0o600, nil)
+	must(t, err)
+	changed := map[string][]byte{}
+	must(t, db.Update(func(tx *bolt.Tx) error {
+		b := tx.Bucket([]byte("page_links"))
+		err := b.ForEach(func(k, v []byte) error {
+			var record map[string]any
+			if err := json.Unmarshal(v, &record); err != nil || record["id"] != id || record["token"] == nil {
+				return err
+			}
+			delete(record, "token")
+			raw, err := json.Marshal(record)
+			changed[string(k)] = raw
+			return err
+		})
+		for k, raw := range changed {
+			err = errors.Join(err, b.Put([]byte(k), raw))
+		}
+		return err
+	}))
+	must(t, db.Close())
+	if len(changed) != 1 {
+		t.Fatalf("%d records kept a token for link %s, want one", len(changed), id)
+	}
 }
 
 // answered is what the listener answers the call of user's device: its result,
@@ -92,21 +148,23 @@ func (d *devices) keepsNo(t *testing.T, tokens ...string) {
 }
 
 // The operator's device and that of the page's originator each make a link,
-// whose address opens the page and is told in that answer alone. The links are
-// listed first made first, with no token, and one is ended alone.
+// whose address opens the page, and both are listed the same addresses, first
+// made first, again after the yard started again. A page whose row has no host
+// for its links, and a link kept before the yard kept tokens, are listed with
+// no address, and an ended link is not listed and its address opens nothing.
 func TestDeviceMakesListsAndEndsPageLinks(t *testing.T) {
 	t.Parallel()
 	d := newDevices(t)
 	d.connect(t)
-	d.supervise(t)
+	stop := d.supervise(t)
 	ctx := context.Background()
 	page := `"page":"` + d.page + `"`
 
-	var listed []store.PageLink
-	if raw := d.ok(t, "cy", "LinksOfPage", "{"+page+"}", &listed); raw != "[]" {
+	var none []store.PageLink
+	if raw := d.ok(t, "cy", "LinksOfPage", "{"+page+"}", &none); raw != "[]" {
 		t.Errorf("LinksOfPage of a page with no link = %s, want []", raw)
 	}
-	var ids, tokens []string
+	var ids, tokens, addresses []string
 	for _, c := range []struct {
 		user, args    string
 		version, days int
@@ -128,15 +186,43 @@ func TestDeviceMakesListsAndEndsPageLinks(t *testing.T) {
 		if printed := fmt.Sprintf("%v %+v %#v", made, &made, made); strings.Contains(printed, token) {
 			t.Errorf("a link prints its token: %s", printed)
 		}
-		ids, tokens = append(ids, made.ID), append(tokens, token)
+		ids, tokens, addresses = append(ids, made.ID), append(tokens, token), append(addresses, made.Address)
 	}
 
-	raw := d.ok(t, "cy", "LinksOfPage", "{"+page+"}", &listed)
-	if len(listed) != 2 || listed[0].ID != ids[0] || listed[1].ID != ids[1] {
-		t.Errorf("LinksOfPage = %s, want %v in that order", raw, ids)
+	// lists asks LinksOfPage as user for the links ids, each with the address
+	// in want, "" for a link that has none, and none of the field.
+	lists := func(user string, ids, want []string) {
+		t.Helper()
+		var listed []DeviceLink
+		raw := d.ok(t, user, "LinksOfPage", "{"+page+"}", &listed)
+		var gotIDs, got []string
+		for _, l := range listed {
+			gotIDs, got = append(gotIDs, l.ID), append(got, l.Address)
+		}
+		if !slices.Equal(gotIDs, ids) || !slices.Equal(got, want) || strings.Contains(raw, `"address":""`) {
+			t.Errorf("%s's LinksOfPage = %s, want %v at %v", user, raw, ids, want)
+		}
 	}
-	if strings.Contains(raw, tokens[0]) || strings.Contains(raw, tokens[1]) {
-		t.Errorf("LinksOfPage tells a token: %s", raw)
+	lists("ada", ids, addresses)
+	lists("cy", ids, addresses)
+
+	// Stopped, so that no pass puts the host back on the page's row.
+	stop()
+	row, err := d.st.GetPreview(ctx, d.app)
+	must(t, err)
+	for _, c := range []struct {
+		host string
+		want []string
+	}{{"", []string{"", ""}}, {row.LinkHost, addresses}} {
+		_, err := d.st.UpdatePreview(ctx, d.app, store.PreviewUpdate{LinkHost: &c.host})
+		must(t, err)
+		lists("cy", ids, c.want)
+	}
+	d.restart(t, func(path string) { forgetToken(t, path, ids[0]) })
+	lists("ada", ids, []string{"", addresses[1]})
+	lists("cy", ids, []string{"", addresses[1]})
+	if _, err := d.st.OpenPageLink(ctx, d.page, tokens[0]); err != nil {
+		t.Errorf("a link kept with no token does not open: %v", err)
 	}
 
 	var ended store.PageLink
@@ -150,9 +236,11 @@ func TestDeviceMakesListsAndEndsPageLinks(t *testing.T) {
 	if _, err := d.st.OpenPageLink(ctx, d.page, tokens[1]); err != nil {
 		t.Errorf("the other link does not open: %v", err)
 	}
-	d.ok(t, "ada", "LinksOfPage", "{"+page+"}", &listed)
-	if len(listed) != 1 || listed[0].ID != ids[1] {
-		t.Errorf("after one ended, LinksOfPage = %+v, want %s", listed, ids[1])
+	lists("ada", ids[1:], addresses[1:])
+	d.ok(t, "cy", "EndPageLink", "{"+page+`,"link":"`+ids[1]+`"}`, &ended)
+	lists("cy", nil, nil)
+	if _, err := d.st.OpenPageLink(ctx, d.page, tokens[1]); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the ended link opens: %v", err)
 	}
 	d.keepsNo(t, tokens...)
 }

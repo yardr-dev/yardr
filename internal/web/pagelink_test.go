@@ -30,11 +30,19 @@ func (p linkPolicy) May(ctx context.Context, tx *bolt.Tx, actor string, act stor
 	return store.CorePolicy.May(ctx, tx, actor, act, obj)
 }
 
+// noTokens is a store that refuses a view the links' tokens, as the socket
+// refuses a view an agent started.
+type noTokens struct{ store.API }
+
+func (noTokens) PageLinkTokens(context.Context, string) (map[string]string, error) {
+	return nil, errors.New("PageLinkTokens is the operator's alone; this is a crew member's pane")
+}
+
 // Behind a gateway the page's originator and an operator see its links, make
-// one, whose address the answer shows once, and take one back; a member who
-// only reads the page is shown none and changes none. The yard stands behind an
-// edge with no edge running: the page has a link's host on its row already, so
-// a new link's address is answered at once.
+// one, are shown the address of one that stands again, and take one back; a
+// member who only reads the page is shown none and changes none. The yard
+// stands behind an edge with no edge running: the page has a link's host on its
+// row already, so a new link's address is answered at once.
 func TestPageLinksBehindTheGateway(t *testing.T) {
 	t.Parallel()
 	y := newApproveYard(t, true)
@@ -96,8 +104,8 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 			t.Fatalf("%s makes a link = %d: %.600s", c.who, r.status, r.body)
 		}
 		if strings.Contains(r.body, "wv-live") || !strings.Contains(r.body, `<article class="wv-page" data-kind="bead" hx-history="false">`) ||
-			!strings.Contains(r.body, "It is shown this once.") || r.header.Get("Cache-Control") != "no-store" {
-			t.Errorf("%s's answer (Cache-Control %q) keeps what it shows once:\n%s", c.who, r.header.Get("Cache-Control"), r.body)
+			strings.Contains(r.body, "shown this once") || r.header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s's answer (Cache-Control %q) keeps the address, or says it is shown once:\n%s", c.who, r.header.Get("Cache-Control"), r.body)
 		}
 		token := found[2]
 		tokens = append(tokens, token)
@@ -108,7 +116,11 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 		if ends := l.Expires.Local().Format("2 Jan 2006"); !strings.Contains(r.body, "ends "+ends) || !strings.Contains(r.body, "until "+ends+".") {
 			t.Errorf("%s's answer does not say the day %s it ends:\n%s", c.who, ends, r.body)
 		}
+		if !strings.Contains(r.body, `<h1 class="wv-title">Link made</h1>`) {
+			t.Errorf("%s's answer is not headed Link made:\n%s", c.who, r.body)
+		}
 	}
+	tokens = append([]string{standing[mine].Token}, tokens...)
 
 	// The page then lists each link, by its id and never by its address, to
 	// both, in HTML and in JSON.
@@ -135,6 +147,36 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 				t.Errorf("%s's /pages/<id> holds a link's address", who)
 			}
 		}
+		if n := strings.Count(body, `name="action" value="address">Show address</button>`); n != len(made) {
+			t.Errorf("%s's /pages/<id> has %d Show address buttons, want %d:\n%s", who, n, len(made), body)
+		}
+	}
+
+	// Show address answers with the address of the link it names, on a page of
+	// its own, as Make a link does.
+	shown := func(id string) url.Values { return url.Values{"action": {"address"}, "link": {id}} }
+	for i, id := range made {
+		r := y.post(path, sam, shown(id))
+		found := address.FindStringSubmatch(r.body)
+		if r.status != http.StatusOK || found == nil || found[2] != tokens[i] || !strings.Contains(r.body, `<h1 class="wv-title">Outside link</h1>`) ||
+			strings.Contains(r.body, "wv-live") || !strings.Contains(r.body, `hx-history="false"`) || r.header.Get("Cache-Control") != "no-store" {
+			t.Errorf("Show address of link %d = %d (Cache-Control %q):\n%.900s", i, r.status, r.header.Get("Cache-Control"), r.body)
+		}
+	}
+
+	// A page whose row has no host for its links has no address to show.
+	for _, c := range []struct {
+		host string
+		want int
+	}{{"", 0}, {host, len(made)}} {
+		_, err = y.own.UpdatePreview(ctx, store.WatchApp(mine), store.PreviewUpdate{LinkHost: &c.host})
+		must(t, err)
+		if n := strings.Count(y.surfaceBody(path, sam), "Show address</button>"); n != c.want {
+			t.Errorf("with the host %q the page has %d Show address buttons, want %d", c.host, n, c.want)
+		}
+		if r := y.post(path, sam, shown(made[0])); c.host == "" && !strings.Contains(r.body, "no address can be shown for link &#34;"+made[0]) {
+			t.Errorf("Show address with no host = %d: %.900s", r.status, r.body)
+		}
 	}
 
 	// What is refused redraws the page with why, and makes and ends nothing.
@@ -151,6 +193,7 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 		{"an unknown action", url.Values{"action": {"share"}}, "no page write is named &#34;share&#34;"},
 		{"unlink with no link", url.Values{"action": {"unlink"}}, "no link is named to take back"},
 		{"unlink of no link", url.Values{"action": {"unlink"}, "link": {"nothing0"}}, "has no link nothing0 that stands"},
+		{"address of no link", shown("nothing0"), "no address can be shown for link &#34;nothing0&#34;"},
 	} {
 		r := y.post(path, sam, c.form)
 		if r.status != http.StatusOK || !strings.Contains(r.body, c.want) || !strings.Contains(r.body, "Sam&#39;s report") {
@@ -160,8 +203,10 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 			t.Errorf("%s changed the links: %v, want %v", c.name, now, made)
 		}
 	}
-	if r := y.post(path, sam, form("0", "7"), "Origin", "https://other.example.net"); r.status != http.StatusForbidden {
-		t.Errorf("a link posted from another origin = %d", r.status)
+	for _, f := range []url.Values{form("0", "7"), shown(made[0])} {
+		if r := y.post(path, sam, f, "Origin", "https://other.example.net"); r.status != http.StatusForbidden {
+			t.Errorf("a %s posted from another origin = %d", f.Get("action"), r.status)
+		}
 	}
 	if now := links(mine); !slices.Equal(now, made) {
 		t.Errorf("another origin changed the links: %v, want %v", now, made)
@@ -180,7 +225,7 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 	other := "/pages/" + theirs
 	body := y.surfaceBody(other, sam)
 	asJSON := y.getNoFollow(other, sam, "Accept", "application/json").body
-	for _, none := range []string{`id="links"`, "Take back", "Make a link", standing[theirs].ID} {
+	for _, none := range []string{`id="links"`, "Take back", "Make a link", "Show address", standing[theirs].ID} {
 		if strings.Contains(body, none) {
 			t.Errorf("a reader of a shared page is shown %q:\n%s", none, body)
 		}
@@ -190,7 +235,7 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 			t.Errorf("a reader's JSON of a shared page holds %q: %s", none, asJSON)
 		}
 	}
-	for _, f := range []url.Values{form("0", "7"), {"action": {"unlink"}, "link": {standing[theirs].ID}}} {
+	for _, f := range []url.Values{form("0", "7"), shown(standing[theirs].ID), {"action": {"unlink"}, "link": {standing[theirs].ID}}} {
 		if r := y.post(other, sam, f); r.status != http.StatusOK || !strings.Contains(r.body, "only the page&#39;s originator or an operator") {
 			t.Errorf("a reader's %s = %d: %.400s", f.Get("action"), r.status, r.body)
 		}
@@ -206,13 +251,26 @@ func TestPageLinksBehindTheGateway(t *testing.T) {
 	if body := y.surfaceBody(path, sam); strings.Contains(body, `id="links"`) {
 		t.Errorf("an originator the policy refuses is shown the links:\n%s", body)
 	}
-	if r := y.post(path, sam, url.Values{"action": {"unlink"}, "link": {made[0]}}); r.status != http.StatusOK || !strings.Contains(r.body, "only the page&#39;s originator or an operator") {
-		t.Errorf("Take back by an originator the policy refuses = %d: %.400s", r.status, r.body)
+	for _, f := range []url.Values{shown(made[0]), {"action": {"unlink"}, "link": {made[0]}}} {
+		if r := y.post(path, sam, f); r.status != http.StatusOK || !strings.Contains(r.body, "only the page&#39;s originator or an operator") || strings.Contains(r.body, tokens[0]) {
+			t.Errorf("%s by an originator the policy refuses = %d: %.400s", f.Get("action"), r.status, r.body)
+		}
 	}
 	if now, want := links(mine), []string{made[0], made[2]}; !slices.Equal(now, want) {
 		t.Errorf("an originator the policy refuses changed the links: %v, want %v", now, want)
 	}
 	y.own.SetPolicy(store.CorePolicy)
+
+	// A view refused the tokens lists the links without the button, and says why
+	// to a post.
+	y.serve(noTokens{y.st})
+	if body := y.surfaceBody(path, sam); !strings.Contains(body, "Take back") || strings.Contains(body, "Show address") {
+		t.Errorf("a view refused the tokens:\n%s", body)
+	}
+	if r := y.post(path, sam, shown(made[0])); r.status != http.StatusOK || !strings.Contains(r.body, "the operator&#39;s alone") {
+		t.Errorf("Show address on a view refused the tokens = %d: %.400s", r.status, r.body)
+	}
+	y.serve(y.st)
 
 	// With no edge the page says so, and no link stands.
 	must(t, y.st.SetSetting(ctx, store.EdgeSetting, "", "jo"))

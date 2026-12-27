@@ -208,6 +208,9 @@ func (c *Client) LinkPage(ctx context.Context, id string, version, days int, act
 func (c *Client) PageLinks(ctx context.Context, id string) ([]store.PageLink, error) {
 	return callV[[]store.PageLink](c, ctx, "PageLinks", id)
 }
+func (c *Client) PageLinkTokens(ctx context.Context, page string) (map[string]string, error) {
+	return callV[map[string]string](c, ctx, "PageLinkTokens", page)
+}
 func (c *Client) UnlinkPage(ctx context.Context, id, link, actor string) ([]store.PageLink, error) {
 	return callV[[]store.PageLink](c, ctx, "UnlinkPage", id, link, actor)
 }

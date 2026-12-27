@@ -652,9 +652,13 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 	}
 
 	// A view with --as lists a page's links to its originator and takes one
-	// back, and makes none: an agent on the machine could read its token file
-	// and act as them (pagelink.go). Its plain form carries the CSRF value.
+	// back, and makes none and shows no address: an agent on the machine could
+	// read its token file and act as them (pagelink.go). Its plain form carries
+	// the CSRF value.
 	made, err := st.LinkPage(ctx, shared.Bead.ID, 0, 7, "ada")
+	must(t, err)
+	linkHost := "s-1.preview.example.net"
+	_, err = st.(*store.Store).UpdatePreview(ctx, store.WatchApp(shared.Bead.ID), store.PreviewUpdate{LinkHost: &linkHost})
 	must(t, err)
 	sharedPath := "/pages/" + shared.Bead.ID
 	linked := ada.get(sharedPath).body
@@ -667,16 +671,20 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		}
 	}
 	takeBack := regexp.MustCompile(`action="` + sharedPath + `" hx-boost="false">\s*<input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="link" value="` + made.ID + `">`)
-	if !takeBack.MatchString(linked) || strings.Contains(linked, "Make a link</button>") || strings.Contains(linked, `name="days"`) {
-		t.Errorf("a --as view draws no Take back with the CSRF value, or a form to make a link:\n%s", linked)
+	if !takeBack.MatchString(linked) || strings.Contains(linked, "Make a link</button>") || strings.Contains(linked, `name="days"`) || strings.Contains(linked, "Show address") {
+		t.Errorf("a --as view draws no Take back with the CSRF value, or a form to make a link or an address:\n%s", linked)
 	}
 	if r := ada.postForm(sharedPath, url.Values{"action": {"link"}, "version": {"0"}, "days": {"7"}}, "Origin", ada.ts.URL); r.status != 200 || !strings.Contains(r.body, "this view makes no link") {
 		t.Errorf("a posted link on a --as view = %d: %.400s", r.status, r.body)
 	}
-	// The view checks both link writes as it does any other: one without its
+	if r := ada.postForm(sharedPath, url.Values{"action": {"address"}, "link": {made.ID}}, "Origin", ada.ts.URL); r.status != 200 || !strings.Contains(r.body, "this view shows no address") || strings.Contains(r.body, made.Token) {
+		t.Errorf("a posted address on a --as view = %d: %.400s", r.status, r.body)
+	}
+	// The view checks the link posts as it does any other: one without its
 	// cookie, or with a CSRF value that is not its own, is not taken.
 	for _, form := range []url.Values{
 		{"action": {"link"}, "version": {"0"}, "days": {"7"}},
+		{"action": {"address"}, "link": {made.ID}},
 		{"action": {"unlink"}, "link": {made.ID}},
 	} {
 		if r := ada.bare().postForm(sharedPath, form, "Origin", ada.ts.URL); r.status != http.StatusForbidden {

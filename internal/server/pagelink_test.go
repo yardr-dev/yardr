@@ -10,10 +10,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/config"
@@ -169,36 +172,77 @@ func (y *pageLinkYard) shows(t *testing.T, address, text string) {
 	}
 }
 
-// keepsNo stops the server and reads its whole store, free pages and all, its
-// other files and its log for each address's token.
-func (y *pageLinkYard) keepsNo(t *testing.T, addresses ...string) {
+// keepsNo stops the server and reads its store's records, its other files and
+// its log for each address's token. The record of a link that stands keeps it
+// and nothing else does; the store's free pages, which may hold an old copy of
+// a record, are not read.
+func (y *pageLinkYard) keepsNo(t *testing.T, standing bool, addresses ...string) {
 	t.Helper()
 	y.stop()
 	held := map[string][]byte{"the server's log": []byte(y.log.String())}
 	err := filepath.WalkDir(y.c.Home, func(path string, d os.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
+		if err != nil || !d.Type().IsRegular() || path == y.c.DBPath() {
 			return err
 		}
 		held[path], err = os.ReadFile(path)
 		return err
 	})
-	if err != nil || len(held[y.c.DBPath()]) == 0 {
-		t.Fatalf("the store was not read: %v", err)
+	if err != nil {
+		t.Fatal(err)
 	}
+	records := storeRecords(t, y.c.DBPath())
 	for _, address := range addresses {
-		token := linkAddress.FindStringSubmatch(address)[1]
+		token := []byte(linkAddress.FindStringSubmatch(address)[1])
 		for where, b := range held {
-			if bytes.Contains(b, []byte(token)) {
+			if bytes.Contains(b, token) {
 				t.Errorf("the token of an address is in %s", where)
 			}
 		}
+		var in []string
+		for record, b := range records {
+			if bytes.Contains(b, token) {
+				in = append(in, record)
+			}
+		}
+		if standing && (len(in) != 1 || !strings.HasPrefix(in[0], "page_links/")) || !standing && len(in) != 0 {
+			t.Errorf("the token of an address (standing %v) is in the records %q", standing, in)
+		}
 	}
+}
+
+// storeRecords are the key and value of every record of the store at path, by
+// its buckets and key.
+func storeRecords(t *testing.T, path string) map[string][]byte {
+	t.Helper()
+	db, err := bolt.Open(path, 0o600, &bolt.Options{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	out := map[string][]byte{}
+	var walk func(name string, b *bolt.Bucket) error
+	walk = func(name string, b *bolt.Bucket) error {
+		return b.ForEach(func(k, v []byte) error {
+			if sub := b.Bucket(k); v == nil && sub != nil {
+				return walk(name+"/"+string(k), sub)
+			}
+			out[name+"/"+string(k)] = slices.Concat(k, v)
+			return nil
+		})
+	}
+	err = db.View(func(tx *bolt.Tx) error {
+		return tx.ForEach(func(name []byte, b *bolt.Bucket) error { return walk(string(name), b) })
+	})
+	if err != nil || len(out) == 0 {
+		t.Fatalf("the store was not read: %v", err)
+	}
+	return out
 }
 
 // A link made as the command makes it opens its page over the edge's link,
 // inert: the current version, or the one it names whatever is
 // published after. Taken back, it is a 404 at once, and so is the last one once
-// the page is erased. Its token is in no store, event or log.
+// the page is erased. An ended link's token is in no record, event or log.
 func TestPageLinkOverTheEdge(t *testing.T) {
 	y := newPageLinkYard(t)
 	ctx := context.Background()
@@ -228,7 +272,7 @@ func TestPageLinkOverTheEdge(t *testing.T) {
 	if a := y.open(t, current); a.Status != http.StatusNotFound {
 		t.Errorf("a link of an erased page answered %d", a.Status)
 	}
-	y.keepsNo(t, current, one)
+	y.keepsNo(t, false, current, one)
 }
 
 // asks are the asks on the work, by seq.
@@ -289,7 +333,8 @@ func (y *pageLinkYard) codeCard(t *testing.T) (store.ResolvedAsk, string) {
 // A link a crew member proposes is made once the operator approves it, and its
 // address stands on a code card for them alone: not for another user, not after
 // Done, and not after the server started again, while the link stands. The run
-// card names the link and never the address, whose token the yard keeps nowhere.
+// card names the link and never the address, whose token only the link's record
+// keeps.
 func TestPageLinkOnACard(t *testing.T) {
 	y := newPageLinkYard(t)
 	ctx := context.Background()
@@ -326,7 +371,7 @@ func TestPageLinkOnACard(t *testing.T) {
 	y.start(t)
 	gone("after the server started again", card.Note.Seq, "jo")
 	y.shows(t, second, `of 1 versions: ""`)
-	y.keepsNo(t, first, second)
+	y.keepsNo(t, true, first, second)
 }
 
 // Where the edge names no host for links, the run card reads failed, no code
