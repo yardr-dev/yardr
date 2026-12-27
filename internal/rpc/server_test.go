@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -64,10 +65,13 @@ func checkProvidersKindsSayInstallLoginAndKeyStatus(t *testing.T) {
 	must(os.WriteFile(claude, []byte("#!/bin/sh\n"), 0o755))
 	t.Setenv("PATH", bin)
 
+	oldInstalled := providerInstalled
 	oldGOOS, oldGOARCH := providerGOOS, providerGOARCH
 	t.Cleanup(func() {
+		providerInstalled = oldInstalled
 		providerGOOS, providerGOARCH = oldGOOS, oldGOARCH
 	})
+	providerInstalled = agents.Installed
 	providerGOOS, providerGOARCH = "darwin", "arm64"
 
 	key, err := store.HarnessKeyFile(st.HomeDir(), "claude", "jo")
@@ -75,7 +79,7 @@ func checkProvidersKindsSayInstallLoginAndKeyStatus(t *testing.T) {
 	must(os.MkdirAll(filepath.Dir(key), 0o700))
 	must(os.WriteFile(key, []byte("ANTHROPIC_API_KEY=stand-in-key\n"), 0o600))
 
-	board, err := providersBoard(ctx, st, false)
+	board, err := providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{})
 	must(err)
 	byKind := map[string]ProviderKind{}
 	for _, row := range board.Kinds {
@@ -128,7 +132,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	}
 	defer st.Close(context.Background())
 	ctx := context.Background()
-	empty, err := providersBoard(ctx, st, false)
+	empty, err := providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,22 +160,16 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	_, err = st.PutCrew(ctx, store.CrewMember{Name: "coder", Runner: "herdr", Config: map[string]any{"kind": "codex"}}, "jo")
 	must(err)
 
-	oldModels, oldLister := providersModels, providersHasModelLister
-	t.Cleanup(func() {
-		providersModels, providersHasModelLister = oldModels, oldLister
-	})
-	providersHasModelLister = func(kind string) bool { return kind == "claude" || kind == "codex" }
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
-		if h.Kind == "claude" {
-			return []string{"opus", "sonnet"}, "", nil
-		}
-		if h.Kind == "codex" {
-			return nil, "", errors.New("codex models unavailable")
-		}
-		return nil, "", nil
-	}
+	oldInstalled := providerInstalled
+	t.Cleanup(func() { providerInstalled = oldInstalled })
+	providerInstalled = func(kind string) bool { return kind == "claude" || kind == "codex" }
+	bin := t.TempDir()
+	ran := filepath.Join(bin, "ran")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	scripttest.Write(t, filepath.Join(bin, "claude"), "echo claude >>'"+ran+"'\necho \"  --model <model>  'opus' or 'sonnet'\"\n")
+	scripttest.Write(t, filepath.Join(bin, "codex"), "echo codex >>'"+ran+"'\necho model list unavailable >&2\nexit 1\n")
 
-	board, err := providersBoard(ctx, st, false)
+	board, err := providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,30 +216,8 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	if len(claude.Models) != 2 || claude.ModelsUnknown != "" {
 		t.Fatalf("claude models = %v, unknown %q", claude.Models, claude.ModelsUnknown)
 	}
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
-		if h.Kind == "claude" {
-			return []string{"opus", "sonnet"}, "claude list timed out", nil
-		}
-		return nil, "", nil
-	}
-	earlierBoard, err := providersBoard(ctx, st, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var earlierClaude *ProviderKind
-	for i := range earlierBoard.Kinds {
-		if earlierBoard.Kinds[i].Kind == "claude" {
-			earlierClaude = &earlierBoard.Kinds[i]
-		}
-	}
-	if earlierClaude == nil || !slices.Equal(earlierClaude.Models, []string{"opus", "sonnet"}) ||
-		earlierClaude.ModelsUnknown != "" || earlierClaude.ModelsEarlier != "claude list timed out" {
-		t.Fatalf("earlier claude row = %+v", earlierClaude)
-	}
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
-		t.Fatalf("providersModels called for %s with skip_models", h.Kind)
-		return nil, "", nil
-	}
+	before, err := os.ReadFile(ran)
+	must(err)
 	api := newAPI(st, time.Second)
 	result, _, err := invoke(ctx, api.methods["Providers"], json.RawMessage(`{"skip_models":true}`))
 	if err != nil {
@@ -260,21 +236,19 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 		if full.Kind != shortRow.Kind || full.Label != shortRow.Label || full.Provider != shortRow.Provider ||
 			full.Installed != shortRow.Installed || full.Fetch != shortRow.Fetch || !slices.Equal(full.Ways, shortRow.Ways) ||
 			full.SignedIn != shortRow.SignedIn || full.InUse != shortRow.InUse ||
-			!slices.Equal(full.Groups, shortRow.Groups) || !slices.Equal(full.Crew, shortRow.Crew) {
+			!reflect.DeepEqual(full.Groups, shortRow.Groups) || !reflect.DeepEqual(full.Crew, shortRow.Crew) {
 			t.Errorf("short row changed: full %+v, short %+v", full, shortRow)
+		}
+		// Only claude's list was read, and it is kept for a call that reads none.
+		if kept := len(shortRow.Lists); shortRow.Lists == nil || (shortRow.Kind == "claude") != (kept == 1) {
+			t.Errorf("short %s lists = %#v", shortRow.Kind, shortRow.Lists)
 		}
 		if shortRow.Models == nil || len(shortRow.Models) != 0 || shortRow.ModelsUnknown != "not asked" {
 			t.Errorf("short %s models = %#v, unknown %q", shortRow.Kind, shortRow.Models, shortRow.ModelsUnknown)
 		}
 	}
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
-		if h.Kind == "claude" {
-			return []string{"opus", "sonnet"}, "", nil
-		}
-		if h.Kind == "codex" {
-			return nil, "", errors.New("codex models unavailable")
-		}
-		return nil, "", nil
+	if after, err := os.ReadFile(ran); err != nil || string(after) != string(before) {
+		t.Errorf("skip_models ran a tool: %q, then %q (%v)", before, after, err)
 	}
 	var codex *ProviderKind
 	for i := range board.Kinds {
@@ -283,7 +257,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 		}
 	}
 	if codex == nil || !codex.InUse || len(codex.Crew) != 1 || codex.Crew[0].Name != "coder" ||
-		codex.Crew[0].Model != "" || codex.ModelsUnknown != "codex models unavailable" {
+		codex.Crew[0].Model != "" || codex.ModelsUnknown != "model list unavailable" {
 		t.Fatalf("codex row = %+v", codex)
 	}
 	// A word takes the first maker, by source name and then kind name, and
@@ -298,7 +272,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	declare("bee", "{ grok: shared, copilot: github, pi: bare }")
 	wantProviders := []ProviderName{{Name: "claude", Label: "Anthropic"}, {Name: "github", Label: "GitHub"}, {Name: "shared", Label: "OpenAI"}}
 	for range 20 {
-		ordered, err := providersBoard(ctx, st, false)
+		ordered, err := providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -310,7 +284,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`{"name":"keepers","model":"","provider":"claude-team","routed":false}`, `"providers":[{"name":"claude","label":"Anthropic"}]`} {
+	for _, want := range []string{`{"name":"keepers","model":"","provider":"claude-team","routed":false,"unlisted":[]}`, `"providers":[{"name":"claude","label":"Anthropic"}]`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("board JSON lacks %s: %s", want, data)
 		}
@@ -328,7 +302,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	}
 	for _, row := range encoded.Kinds {
 		if row.Kind == "codex" {
-			if string(row.Models) != `[]` || row.ModelsUnknown != "codex models unavailable" {
+			if string(row.Models) != `[]` || row.ModelsUnknown != "model list unavailable" {
 				t.Fatalf("codex JSON row = %s", data)
 			}
 			checkProvidersKindsSayInstallLoginAndKeyStatus(t)
@@ -336,6 +310,80 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 		}
 	}
 	t.Fatalf("codex JSON row absent: %s", data)
+}
+
+// Providers takes whose list to read by name, in the order docs/api.md names
+// its arguments, refuses what names none, and answers with no path of a file
+// a login comes from, a file that does not read included.
+func TestProvidersReadsTheListOfOneByName(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "yard.db"), agents.Catalogue())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close(context.Background())
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	bin, files := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	scripttest.Write(t, filepath.Join(bin, "opencode"), "echo \"zai/$ZHIPU_API_KEY\"\n")
+	oldInstalled := providerInstalled
+	t.Cleanup(func() { providerInstalled = oldInstalled })
+	providerInstalled = func(kind string) bool { return kind == "opencode" }
+	must(st.SetSetting(ctx, store.OperatorSetting, "jo", "jo"))
+	for _, name := range []string{"ada", "hal"} {
+		env := filepath.Join(files, name+".env")
+		must(os.WriteFile(env, []byte("ZHIPU_API_KEY="+name+"\n"), 0o600))
+		_, err := st.PutCrew(ctx, store.CrewMember{Name: name, Runner: "herdr", Config: map[string]any{"kind": "opencode", "model": "zai/ada", "env_file": env}}, "jo")
+		must(err)
+	}
+	must(st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Config: map[string]any{"kind": "opencode", "env_file": filepath.Join(files, "ada.env")}}, "jo"))
+	must(os.Chmod(filepath.Join(files, "hal.env"), 0o644))
+	providers := newAPI(st, time.Second).methods["Providers"]
+	ask := func(body string) (ProviderKind, string) {
+		t.Helper()
+		result, _, err := invoke(ctx, providers, json.RawMessage(body))
+		must(err)
+		data, err := json.Marshal(result)
+		must(err)
+		kinds := result.(*ProvidersBoard).Kinds
+		return kinds[slices.IndexFunc(kinds, func(k ProviderKind) bool { return k.Kind == "opencode" })], string(data)
+	}
+	sock := socket(t)
+	serve(t, sock, Handler(st, nil).ServeHTTP)
+	clientRow, err := NewClient(sock).Providers(ctx, false, "opencode", "", "ada")
+	must(err)
+	clientKinds := clientRow.Kinds
+	clientKind := clientKinds[slices.IndexFunc(clientKinds, func(k ProviderKind) bool { return k.Kind == "opencode" })]
+	if len(clientKind.Lists) != 2 || !slices.Equal(agents.ModelIDs(clientKind.Lists[0].Rows), []string{"zai/ada"}) {
+		t.Fatalf("typed Providers query = %+v, want ada's list and hal's unread list", clientKind.Lists)
+	}
+	row, data := ask(`{"kind":"opencode","crew":"ada"}`)
+	if len(row.Lists) != 2 || !slices.Equal(row.Lists[0].Groups, []string{"builders"}) || !slices.Equal(row.Lists[0].Crew, []string{"ada"}) ||
+		!slices.Equal(agents.ModelIDs(row.Lists[0].Rows), []string{"zai/ada"}) || len(row.Lists[1].Rows) != 0 || !strings.Contains(row.Lists[1].Unknown, "open to others") {
+		t.Errorf("lists = %+v, want ada's with builders and hal's unread", row.Lists)
+	}
+	if strings.Contains(data, files) || strings.Contains(data, st.HomeDir()) || strings.Contains(data, ".env") {
+		t.Errorf("the answer holds a path: %s", data)
+	}
+	must(os.Chmod(filepath.Join(files, "hal.env"), 0o600))
+	row, _ = ask(`{"kind":"opencode","crew":"hal"}`)
+	for _, u := range row.Crew {
+		if want := map[string][]string{"ada": {}, "hal": {"model"}}[u.Name]; !slices.Equal(u.Unlisted, want) {
+			t.Errorf("%s: unlisted %q, want %q", u.Name, u.Unlisted, want)
+		}
+	}
+	for _, body := range []string{`{"group":"builders"}`, `{"crew":"ada"}`, `{"kind":"opencode","group":"builders","crew":"ada"}`,
+		`{"skip_models":true,"kind":"opencode"}`, `{"skip_models":true,"group":"builders"}`, `{"skip_models":true,"crew":"ada"}`,
+		`{"kind":"nope"}`, `{"kind":"opencode","group":"ada"}`, `{"kind":"opencode","crew":"nobody"}`} {
+		if _, _, err := invoke(ctx, providers, json.RawMessage(body)); err == nil {
+			t.Errorf("%s is answered, want a refusal", body)
+		}
+	}
 }
 
 // Routes carries what each link would do now, judged from the windows the

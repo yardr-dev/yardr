@@ -1568,11 +1568,20 @@ var apiOperatorCalls = []apiCall{
 	},
 	{
 		method: "Providers",
-		says:   "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use with no lister names that in `models_unknown`. If a kind's lister has never listed successfully, `models_unknown` carries the error; if a successful list is kept and a later read fails, `models` keeps the earlier list and `models_earlier` names the refresh failure. With `skip_models` true, it stops before those listers and every row has `models` empty and `models_unknown` `not asked`; a yard from before the argument refuses it as it refuses any unknown argument. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.",
+		says: "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.\n\n" +
+			"A list is what the installed harness said it can run, for one login: groups and crew members whose sessions sign in from the same files share one, and `lists` names them. The yard keeps the last good list of each and answers from it. A call runs a harness's own list command, once and for at most 20 seconds, only for a list it asks for: it waits for one that was never read, or that was read before the harness or a file of the login changed; it has one read less than 10 minutes ago as it is; and it has an older one at once, which is then read again for the next call. A read that fails or finds nothing leaves the rows that were there, with the time they were read, and `unknown` says why; with none there the list is in this answer alone, with its reason. The command is given the variables of that login's env file or key file, as a session is.\n\n" +
+			"What a call asks for:\n\n" +
+			"- `skip_models`: no list, so it runs nothing. The kept lists come as they are, however old, with `models` empty and `models_unknown` `not asked`. A client's first call is this one: a yard whose kinds have no `lists` is an older one, which knows neither `kind`, `group` nor `crew`.\n" +
+			"- `kind`, with `group` or `crew`: the one list that group or crew member would have under that kind, whether they run it or not. With `kind` alone, the one a member not made yet would have.\n" +
+			"- no argument: the list of each group and crew member under the kind they run, and for each of those kinds the one of a member not made yet. It can run many commands and is there for older clients.\n\n" +
+			"Refused are `group` or `crew` without `kind`, both of them, any of the three with `skip_models`, and a kind, group or crew member the yard does not have. It changes nothing in the store. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.",
 		args: []field{
-			{"skip_models", "bool", "`true` leaves out model listers and returns every row with `models` empty and `models_unknown` `not asked`; left out, `false`, keeps the listers and answer of today"},
+			{"skip_models", "bool", "`true` runs no list command and answers what is kept"},
+			{"kind", "string", "the harness kind whose list is asked for"},
+			{"group", "string", "the group it is asked for, with `kind`"},
+			{"crew", "string", "the crew member it is asked for, with `kind`"},
 		},
-		requests: []string{`{}`, `{"skip_models":true}`},
+		requests: []string{`{}`, `{"skip_models":true}`, `{"kind":"claude","crew":"signalman"}`},
 		fields: []field{
 			{"kinds", "array", "the harness kinds in display order"},
 			{"kinds[].kind", "string", "the harness kind"},
@@ -1593,9 +1602,24 @@ var apiOperatorCalls = []apiCall{
 			{"kinds[].crew[].model", "string", "the configured model, empty for the harness's own default"},
 			{"kinds[].crew[].provider", "string", "the provider the crew member burns, as a group's is"},
 			{"kinds[].crew[].routed", "bool", "always false: routes name groups, not crew members"},
-			{"kinds[].models", "array", "models the installed agent offers, empty while not in use or unavailable"},
-			{"kinds[].models_unknown", "string", "`not in use`, `no model lister`, `not asked`, or the lister's error; empty when models were listed"},
-			{"kinds[].models_earlier", "string", "the later lister error when models keep a successfully listed list from earlier; empty for a fresh or never-listed list"},
+			{"kinds[].groups[].unlisted", "array of string", "which of its settings, `model` or `effort`, its list under this kind lacks; empty also where that cannot be told: no list is kept, it is `partial`, or no model is set"},
+			{"kinds[].crew[].unlisted", "array of string", "as a group's is; empty too for a crew member with an `env_command`, whose login the yard does not know"},
+			{"kinds[].models", "array", "for a client from before `lists`: the ids of the list with `new`, empty where there is none and while the kind is not in use and not asked for"},
+			{"kinds[].models_unknown", "string", "why `models` is empty: `not in use`, `no model lister`, `not installed`, `not asked`, or why the list could not be read; empty when models were listed"},
+			{"kinds[].models_earlier", "string", "why the last read of that list failed, where `models` are of an earlier one; else empty"},
+			{"kinds[].lists", "array", "the kept lists of the kind's models, one for each login; empty where none was read, for a kind that is not installed and for one with no way to list its models"},
+			{"kinds[].lists[].new", "bool", "whether a group or crew member not made yet would have this list"},
+			{"kinds[].lists[].groups", "array of string", "the groups that would have this list under this kind, whichever kind they run"},
+			{"kinds[].lists[].crew", "array of string", "the crew members that would, as `groups`"},
+			{"kinds[].lists[].read_at", "time?", "when the rows were read; absent where there are none"},
+			{"kinds[].lists[].unknown", "string", "why the last read failed, in the harness's own last line where it said one, or why a file of the login does not read, when no command is run; else empty"},
+			{"kinds[].lists[].partial", "bool", "`true`: the harness lists examples, and takes models that are not among the rows"},
+			{"kinds[].lists[].rows", "array", "the models, in the harness's order"},
+			{"kinds[].lists[].rows[].id", "string", "what the `model` setting takes"},
+			{"kinds[].lists[].rows[].label", "string", "the name a person reads, empty where the harness gives none: show the `id`"},
+			{"kinds[].lists[].rows[].efforts", "array of string", "the reasoning effort levels this model takes; empty where the harness names none and the kind's `efforts` hold"},
+			{"kinds[].lists[].rows[].effort", "string", "the level the model runs at when none is set, empty where the harness does not say"},
+			{"kinds[].lists[].rows[].subscription", "string", "whose allowance the model burns, for a harness that reaches several; else empty"},
 			{"kinds[].efforts", "array of string", "the reasoning effort levels the kind takes, lowest first; empty for a kind that takes none"},
 			{"kinds[].presets", "array", "the permission presets of the kind, in the order a menu shows them; empty for a kind with none"},
 			{"kinds[].presets[].label", "string", "the preset's name, as `preset` of [`PutCrewSettings`](#putcrewsettings) takes it"},
@@ -4312,21 +4336,15 @@ func runAPI(t *testing.T, network bool) *apiRun {
 	// Pin what Providers reads from the host so the doc and contract tests
 	// answer the same on any machine, showing installed and uninstalled
 	// kinds as well as fetchable and non-fetchable ones.
-	oldModels, oldLister := providersModels, providersHasModelLister
 	oldInstalled := providerInstalled
 	oldGOOS, oldGOARCH := providerGOOS, providerGOARCH
 	t.Cleanup(func() {
-		providersModels, providersHasModelLister = oldModels, oldLister
 		providerInstalled = oldInstalled
 		providerGOOS, providerGOARCH = oldGOOS, oldGOARCH
 	})
-	providersHasModelLister = func(kind string) bool { return kind == "claude" }
-	providersModels = func(h store.Harness, ctx context.Context) ([]string, string, error) {
-		if h.Kind == "claude" {
-			return []string{"opus", "sonnet"}, "claude list timed out", nil
-		}
-		return nil, "", nil
-	}
+	bin := t.TempDir()
+	scripttest.Write(t, filepath.Join(bin, "claude"), "echo \"  --model <model>  'opus' or 'sonnet'\"\n")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	providerInstalled = func(kind string) bool { return kind == "claude" }
 	providerGOOS, providerGOARCH = "darwin", "arm64"
 	var hc *http.Client

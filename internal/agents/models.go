@@ -16,14 +16,17 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"yardr.dev/yardr/internal/store"
 )
 
-var modelsKeptMu sync.Mutex
-var modelsKept = map[string][]string{}
+// modelsWait is how long a tool has to list its models, and modelsSaid the
+// characters kept of what one says when it fails.
+const (
+	modelsWait = 20 * time.Second
+	modelsSaid = 200
+)
 
 // ModelRow is one model of a kind's list: the id that model= takes, the name a
 // person reads, the levels of effort the model takes and the one it runs at
@@ -48,16 +51,17 @@ func ModelIDs(rows []ModelRow) []string {
 }
 
 // Models lists the installed agent's models as its file's models word says,
-// bounded in time. A kind whose file names no way lists none, with no
+// bounded in time, a command being given env, a login's entries, over the
+// yard's own environment. A kind whose file names no way lists none, with no
 // error. Whatever the way, one rule for errors holds for every kind: a
-// command that fails and prints nothing returns its error, and one that
-// prints something has that read as if it had succeeded (a tool that lists
-// its models and then complains of a login still lists them); a single
+// command that fails with no model in what it printed returns its error, and
+// one that printed some has that read as if it had succeeded (a tool that
+// lists its models and then complains of a login still lists them); a single
 // file that cannot be read returns its error, a glob skips a file it cannot
 // read and returns an error when it matches none; a text read as JSON that is
 // none returns an error; and nothing picked from what was read is an empty
 // list, not an error.
-func Models(h store.Harness, ctx context.Context) ([]ModelRow, error) {
+func Models(h store.Harness, ctx context.Context, env []string) ([]ModelRow, error) {
 	m := h.Models
 	if m == nil {
 		return nil, nil
@@ -69,46 +73,30 @@ func Models(h store.Harness, ctx context.Context) ([]ModelRow, error) {
 		}
 		return uniqRows(rows), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, modelsWait)
 	defer cancel()
-	text, err := modelText(ctx, m)
-	if err != nil {
+	text, err := modelText(ctx, m, env)
+	rows, unread := readModels(m, text)
+	if err != nil && len(rows) == 0 {
 		return nil, err
 	}
-	return readModels(m, text)
+	return rows, unread
 }
 
-// ModelsKept keeps successful non-empty model lists, of ids, for this server
-// run. A later lister failure returns the kept list with the reason it could
-// not refresh, while a kind that has never listed returns the original error.
-func ModelsKept(h store.Harness, ctx context.Context) ([]string, string, error) {
-	rows, err := Models(h, ctx)
-	models := ModelIDs(rows)
-	if err == nil && len(models) > 0 {
-		modelsKeptMu.Lock()
-		modelsKept[h.Kind] = append([]string{}, models...)
-		modelsKeptMu.Unlock()
-		return models, "", nil
-	}
-	if err != nil {
-		modelsKeptMu.Lock()
-		kept := append([]string{}, modelsKept[h.Kind]...)
-		modelsKeptMu.Unlock()
-		if len(kept) > 0 {
-			return kept, err.Error(), nil
-		}
-	}
-	return models, "", err
-}
-
-// modelText is what m's command prints or its files hold.
-func modelText(ctx context.Context, m *store.ModelList) (string, error) {
+// modelText is what m's command, given env, prints or its files hold. A
+// command that fails gives what it printed beside its error.
+func modelText(ctx context.Context, m *store.ModelList, env []string) (string, error) {
 	if len(m.Run) > 0 {
-		out, err := exec.CommandContext(ctx, m.Run[0], m.Run[1:]...).Output()
-		if err != nil && len(out) == 0 {
-			return "", err
+		cmd := exec.CommandContext(ctx, m.Run[0], m.Run[1:]...)
+		cmd.Env = append(os.Environ(), env...)
+		// A process the tool left behind may hold its output open for good, and
+		// every call for the list waits for this one run.
+		cmd.WaitDelay = 2 * time.Second
+		out, err := cmd.Output()
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			err = fmt.Errorf("%s did not answer within %s", m.Run[0], modelsWait)
 		}
-		return string(out), nil
+		return string(out), toolError(err, cmd.Env)
 	}
 	path := homePath(m.File)
 	if !strings.ContainsAny(path, `*?[\`) {
@@ -127,6 +115,30 @@ func modelText(ctx context.Context, m *store.ModelList) (string, error) {
 		}
 	}
 	return b.String(), nil
+}
+
+// toolError is err with the last line the tool said on its stderr for its
+// words, where it said one. A line that holds a value of env is passed over:
+// the words are kept and shown, and env is a login's.
+func toolError(err error, env []string) error {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return err
+	}
+	for _, line := range slices.Backward(strings.Split(string(exit.Stderr), "\n")) {
+		said := strings.TrimSpace(store.OneLine(line))
+		if said == "" || slices.ContainsFunc(env, func(entry string) bool {
+			_, value, _ := strings.Cut(entry, "=")
+			return value != "" && (strings.Contains(line, value) || strings.Contains(said, value))
+		}) {
+			continue
+		}
+		if r := []rune(said); len(r) > modelsSaid {
+			said = string(r[:modelsSaid])
+		}
+		return errors.New(said)
+	}
+	return err
 }
 
 // homePath is path with a leading ~ read as the user's home.

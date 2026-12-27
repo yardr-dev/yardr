@@ -317,8 +317,10 @@ func callV[T any](c *Client, ctx context.Context, method string, args ...any) (T
 }
 
 // Providers lists the harness kinds and the parts of the yard that use them.
-func (c *Client) Providers(ctx context.Context) (*ProvidersBoard, error) {
-	return callV[*ProvidersBoard](c, ctx, "Providers")
+// skipModels asks for kept lists without running a lister; kind, group and
+// crew ask for one list by who would use it.
+func (c *Client) Providers(ctx context.Context, skipModels bool, kind, group, crew string) (*ProvidersBoard, error) {
+	return callV[*ProvidersBoard](c, ctx, "Providers", skipModels, kind, group, crew)
 }
 
 // ProviderStatus is what the store holds of the providers: the limits the

@@ -613,6 +613,7 @@ Everything yardr keeps for itself lives in one directory, the yard's
 | `otelexports/` | a record per running telemetry export, as `webviews/` holds the views', which its `stop` and `status` read |
 | `otel-export.json` | what `yardr otel export` has sent, where the next run continues ([otel.md](otel.md#what-it-remembers)) |
 | `telemetry.json`, `telemetry.json.lock` | the install id and the consent bookkeeping of yardr's opt-in telemetry, made by the first `yardr telemetry on`, mode 0600: when consent was given and withdrawn, the day batches count from, the day of the latest attempt to send, and the last day sent. The lock is held for a moment by whichever of the daemon and the `yardr telemetry` commands writes the file. Deleting `telemetry.json` forgets the id ([telemetry.md](telemetry.md#the-install-id)) |
+| `models.json` | the last good list of models of each harness and login, which `Providers` answers from ([api.md](api.md#providers)), mode 0600: the models, when they were read, and the paths and change times of the files each login comes from, never what is in them; delete it and each list is read again when it is next asked for |
 | `logs/sessions/yard-<session>.log` | what the command of an exec group's session printed, for a group that sets no `log` ([groups.md](groups.md#runners)); nothing prunes them |
 | `worktrees/<depot>/<bead>` | herdr bead worktrees |
 | `depots/<name>` | depots registered with `depot add --clone`; `depot rm` leaves the clone here, and so does `yardr uninstall --purge` |

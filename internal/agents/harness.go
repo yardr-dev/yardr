@@ -212,13 +212,6 @@ func signInStep(h store.Harness, ask store.Ask) string {
 	return ""
 }
 
-// HasModelLister reports whether kind's file says how its installed
-// agent's models are listed.
-func HasModelLister(kind string) bool {
-	h, _ := Lookup(kind)
-	return h.Models != nil
-}
-
 // Kind returns the kind a herdr config names, or the runner's default when
 // it does not name one.
 func Kind(cfg map[string]any) string {

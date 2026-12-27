@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/hooks"
 	"yardr.dev/yardr/internal/limits"
@@ -325,7 +326,9 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// One limits reader for the socket and the listener, so a target's
 	// command runs at most once a minute whichever surface asks.
 	lim := limits.NewReader()
-	h := r.handler(st, offer, streams, lim)
+	// And one keeper of the lists of models, so two calls share one run.
+	lists := agents.NewModelLists(c.Home)
+	h := r.handler(st, offer, streams, lim, lists)
 	counted := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		inflight.Add(1)
 		defer inflight.Done()
@@ -335,7 +338,7 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// Streams (events, wake) never finish on their own; end them when
 	// shutdown starts so it only waits for calls in flight.
 	srv.RegisterOnShutdown(stopStreams)
-	stopHooks := serveHooks(ctx, c, st, log, lim, r.hookGrace)
+	stopHooks := serveHooks(ctx, c, st, log, lim, lists, r.hookGrace)
 	// The preview supervisor: part of this server, holding its registry
 	// in the store, starting approved previews and carrying their
 	// traffic on its yard-side endpoint, served over a preview link
@@ -471,8 +474,8 @@ func waitWithin(wg *sync.WaitGroup, bound time.Duration) bool {
 
 // handler serves the store API, stamps replies with this build, and offers
 // a replace when a client of another build calls.
-func (r *runner) handler(st *store.Store, offer func(string) bool, streams context.Context, lim *limits.Reader) http.Handler {
-	h := rpc.HandlerLimits(st, r.log, lim)
+func (r *runner) handler(st *store.Store, offer func(string) bool, streams context.Context, lim *limits.Reader, lists *agents.ModelLists) http.Handler {
+	h := rpc.HandlerLimits(st, r.log, lim, lists)
 	if r.wrap != nil {
 		h = r.wrap(h)
 	}
@@ -539,7 +542,7 @@ func (r *runner) handler(st *store.Store, offer func(string) bool, streams conte
 // webhook deliveries in hand (deliveries), then the link, and has the
 // receivers log the refusals they had still counted (hooks.Receiver.Run,
 // rpc.UserServer.Run); it is called while the store is open.
-func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slog.Logger, lim *limits.Reader, grace time.Duration) (stop func()) {
+func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slog.Logger, lim *limits.Reader, lists *agents.ModelLists, grace time.Duration) (stop func()) {
 	l := hooks.Listener{Addr: c.HookAddr, From: hooks.FromVariable}
 	if l.Addr == "" {
 		all, err := st.Settings(ctx)
@@ -573,8 +576,9 @@ func serveHooks(ctx context.Context, c *config.Config, st *store.Store, log *slo
 	// A push registration voucher is signed with the yard's identity,
 	// read from its file for each one (rpc.SetIdentityKeyFile).
 	users.SetIdentityKeyFile(c.PeerKey())
-	// Its Limits call shares the socket's reader.
+	// Its Limits and Providers calls share the socket's.
 	users.SetLimits(lim)
+	users.SetModelLists(lists)
 	// Its page link calls are preview's, which rpc cannot import.
 	users.SetPageLinks(preview.DeviceLinks{Store: st, Seen: users.CheckBeadPage}.Methods())
 	running, stopRunning := context.WithCancel(context.Background())

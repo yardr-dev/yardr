@@ -64,8 +64,10 @@ it lists every exported name with its comment, faster than grepping.
 
 - `agents`: what yardr knows of each harness kind (models, login recipes)
   and the fetch data `yardr doctor` reports; not herdr's agent state. It also
-  holds the kinds herdr starts and their programs (`kinds.go`) and builds the
-  `store.Catalogue` the store is opened with (`agents.Catalogue`).
+  holds the kinds herdr starts and their programs (`kinds.go`), keeps the last
+  good list of models of each kind and login (`modellists.go`, one
+  `ModelLists` in the server) and builds the `store.Catalogue` the store is
+  opened with (`agents.Catalogue`).
 - `blobpart`: a file a device gives the yard in parts (`PutBlobPart`), each
   part one call that fits the 1 MiB bound on a device's call: the parts wait
   in one file per upload under `<home>/blobs/parts/` until the file is whole

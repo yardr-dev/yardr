@@ -139,7 +139,7 @@ func TestKindWithNoFile(t *testing.T) {
 		if UnattendedArgs(kind) != nil || VersionArgs(kind) != nil || VersionContains(kind) != "" || OneShotArgs(kind, "x") != nil || TrustEnv(kind, false) != nil {
 			t.Errorf("%q has flags", kind)
 		}
-		if ms, err := Models(h, t.Context()); ms != nil || err != nil {
+		if ms, err := Models(h, t.Context(), nil); ms != nil || err != nil {
 			t.Errorf("%q lists models: %v, %v", kind, ms, err)
 		}
 	}

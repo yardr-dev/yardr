@@ -137,7 +137,7 @@ display_name = "not a model's"
 	seen["copilot"] = true
 	copilot, _ := Lookup("copilot")
 	want := []ModelRow{{ID: "auto", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("fusion")}
-	if got, err := Models(copilot, context.Background()); err != nil || !reflect.DeepEqual(got, want) {
+	if got, err := Models(copilot, context.Background(), nil); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("copilot: %+v, %v; want %+v", got, err, want)
 	}
 	for _, h := range Harnesses {
@@ -181,8 +181,8 @@ display_name = "not a model's"
 	}
 }
 
-// One rule for errors, the same for every kind: a command that fails with
-// nothing printed fails the list, one that prints something is read; a single
+// One rule for errors, the same for every kind: a command that fails with no
+// model printed fails the list, one that prints some is read; a single
 // file that cannot be read fails it, a glob skips such a file and fails when
 // it matches none; a text read as JSON that is none fails it; and nothing
 // picked is an empty list with no error.
@@ -210,6 +210,7 @@ func TestModelsErrors(t *testing.T) {
 		wantErr string
 	}{
 		"a failing command, nothing printed": {store.ModelList{Run: []string{"sh", "-c", "exit 3"}, Pick: pick}, nil, "exit status 3"},
+		"a failing command that said why":    {store.ModelList{Run: []string{"sh", "-c", "echo banner; echo log in first >&2; exit 3"}, Pick: pick}, nil, "log in first"},
 		"a failing command that printed":     {store.ModelList{Run: []string{"sh", "-c", `echo '"id": "two"'; exit 3`}, Pick: pick}, []string{"two"}, ""},
 		"a single file unread":               {store.ModelList{File: filepath.Join(dir, "none.toml"), Pick: pick}, nil, "no such file"},
 		"a glob past a file unread":          {store.ModelList{File: filepath.Join(dir, "*.json"), Pick: pick}, []string{"one"}, ""},
@@ -221,7 +222,7 @@ func TestModelsErrors(t *testing.T) {
 		"no output to read as JSON":          {store.ModelList{Run: []string{"true"}, JSON: paths}, nil, "the models are not JSON"},
 	} {
 		m := c.models
-		rows, err := Models(store.Harness{HarnessWords: store.HarnessWords{Models: &m}}, ctx)
+		rows, err := Models(store.Harness{HarnessWords: store.HarnessWords{Models: &m}}, ctx, nil)
 		got := ModelIDs(rows)
 		switch {
 		case c.wantErr == "" && err != nil, c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)):
@@ -230,43 +231,19 @@ func TestModelsErrors(t *testing.T) {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
 	}
-	if got, err := Models(store.Harness{}, ctx); got != nil || err != nil {
+	if got, err := Models(store.Harness{}, ctx, nil); got != nil || err != nil {
 		t.Errorf("a kind with no models word: %v, %v; want none", got, err)
 	}
 }
 
-func TestModelsKept(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	fresh := store.Harness{
-		Kind: "kept-test",
-		HarnessWords: store.HarnessWords{
-			Models: &store.ModelList{List: []string{"opus", "sonnet"}},
-		},
-	}
-	got, earlier, err := ModelsKept(fresh, ctx)
-	if err != nil || earlier != "" || !slices.Equal(got, []string{"opus", "sonnet"}) {
-		t.Fatalf("first list: models %v, earlier %q, err %v", got, earlier, err)
-	}
-	failing := store.Harness{
-		Kind: "kept-test",
-		HarnessWords: store.HarnessWords{
-			Models: &store.ModelList{File: filepath.Join(t.TempDir(), "missing.json"), Pick: `"id": "([^"]+)"`},
-		},
-	}
-	got, earlier, err = ModelsKept(failing, ctx)
-	if err != nil || !strings.Contains(earlier, "no such file or directory") || !slices.Equal(got, []string{"opus", "sonnet"}) {
-		t.Fatalf("kept list: models %v, earlier %q, err %v", got, earlier, err)
-	}
-	never := store.Harness{
-		Kind: "never-kept-test",
-		HarnessWords: store.HarnessWords{
-			Models: &store.ModelList{File: filepath.Join(t.TempDir(), "missing.json"), Pick: `"id": "([^"]+)"`},
-		},
-	}
-	got, earlier, err = ModelsKept(never, ctx)
-	if err == nil || earlier != "" || got != nil {
-		t.Fatalf("never kept: models %v, earlier %q, err %v", got, earlier, err)
+func TestModelsErrorsDoNotExposeTheServerEnvironment(t *testing.T) {
+	const value = "model-list-secret-from-server-environment"
+	t.Setenv("YARDR_MODEL_LIST_SECRET", value)
+	m := store.ModelList{Run: []string{"sh", "-c", "printf '%s\\n' \"$YARDR_MODEL_LIST_SECRET\" >&2; exit 1"}, Pick: `"id": "([^"]+)"`}
+	h := store.Harness{HarnessWords: store.HarnessWords{Models: &m}}
+	_, err := Models(h, context.Background(), nil)
+	if err == nil || strings.Contains(err.Error(), value) {
+		t.Fatalf("model list error = %v, want no value from the server environment", err)
 	}
 }
 

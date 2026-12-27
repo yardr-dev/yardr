@@ -131,6 +131,8 @@ type ProviderKind struct {
 	Models        []string      `json:"models"`
 	ModelsUnknown string        `json:"models_unknown"`
 	ModelsEarlier string        `json:"models_earlier"`
+	// Lists are the kept lists of the kind's models, each with whom it is for.
+	Lists []agents.ListedModels `json:"lists"`
 	// Efforts, Presets and Offers are what the kind's harness file says it can
 	// be set to, in the file's order: for a menu, which shows Offers where no
 	// lister ran for Models.
@@ -148,12 +150,14 @@ type ProviderPreset struct {
 }
 
 // ProviderUse names a group or crew member, the model it requests and the
-// provider it burns, which is empty where nothing says.
+// provider it burns, which is empty where nothing says. Unlisted are its
+// settings, model or effort, that its list of models lacks.
 type ProviderUse struct {
-	Name     string `json:"name"`
-	Model    string `json:"model"`
-	Provider string `json:"provider"`
-	Routed   bool   `json:"routed"`
+	Name     string   `json:"name"`
+	Model    string   `json:"model"`
+	Provider string   `json:"provider"`
+	Routed   bool     `json:"routed"`
+	Unlisted []string `json:"unlisted"`
 }
 
 // ProviderStatusBoard is what the store holds of the yard's providers: the

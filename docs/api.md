@@ -9211,11 +9211,24 @@ POST /call/InterruptSession
 
 ### `Providers`
 
-Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the installed agent's available models. Model listers run only for kinds in use, concurrently, under the lister's 20-second bound. A kind not in use has no models and `models_unknown` is `not in use`; a kind in use with no lister names that in `models_unknown`. If a kind's lister has never listed successfully, `models_unknown` carries the error; if a successful list is kept and a later read fails, `models` keeps the earlier list and `models_earlier` names the refresh failure. With `skip_models` true, it stops before those listers and every row has `models` empty and `models_unknown` `not asked`; a yard from before the argument refuses it as it refuses any unknown argument. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.
+Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.
+
+A list is what the installed harness said it can run, for one login: groups and crew members whose sessions sign in from the same files share one, and `lists` names them. The yard keeps the last good list of each and answers from it. A call runs a harness's own list command, once and for at most 20 seconds, only for a list it asks for: it waits for one that was never read, or that was read before the harness or a file of the login changed; it has one read less than 10 minutes ago as it is; and it has an older one at once, which is then read again for the next call. A read that fails or finds nothing leaves the rows that were there, with the time they were read, and `unknown` says why; with none there the list is in this answer alone, with its reason. The command is given the variables of that login's env file or key file, as a session is.
+
+What a call asks for:
+
+- `skip_models`: no list, so it runs nothing. The kept lists come as they are, however old, with `models` empty and `models_unknown` `not asked`. A client's first call is this one: a yard whose kinds have no `lists` is an older one, which knows neither `kind`, `group` nor `crew`.
+- `kind`, with `group` or `crew`: the one list that group or crew member would have under that kind, whether they run it or not. With `kind` alone, the one a member not made yet would have.
+- no argument: the list of each group and crew member under the kind they run, and for each of those kinds the one of a member not made yet. It can run many commands and is there for older clients.
+
+Refused are `group` or `crew` without `kind`, both of them, any of the three with `skip_models`, and a kind, group or crew member the yard does not have. It changes nothing in the store. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.
 
 | argument | type | |
 |---|---|---|
-| `skip_models` | bool | `true` leaves out model listers and returns every row with `models` empty and `models_unknown` `not asked`; left out, `false`, keeps the listers and answer of today |
+| `skip_models` | bool | `true` runs no list command and answers what is kept |
+| `kind` | string | the harness kind whose list is asked for |
+| `group` | string | the group it is asked for, with `kind` |
+| `crew` | string | the crew member it is asked for, with `kind` |
 
 ```
 POST /call/Providers
@@ -9238,19 +9251,22 @@ POST /call/Providers
             "name": "builders",
             "model": "opus",
             "provider": "claude",
-            "routed": true
+            "routed": true,
+            "unlisted": []
           },
           {
             "name": "keepers",
             "model": "",
             "provider": "claude",
-            "routed": true
+            "routed": true,
+            "unlisted": []
           },
           {
             "name": "workers",
             "model": "",
             "provider": "claude",
-            "routed": true
+            "routed": true,
+            "unlisted": []
           }
         ],
         "crew": [
@@ -9258,18 +9274,46 @@ POST /call/Providers
             "name": "signalman",
             "model": "sonnet",
             "provider": "claude",
-            "routed": false
+            "routed": false,
+            "unlisted": []
           },
           {
             "name": "yardmaster",
             "model": "opus",
             "provider": "claude",
-            "routed": false
+            "routed": false,
+            "unlisted": []
           }
         ],
         "models": ["opus", "sonnet"],
         "models_unknown": "",
-        "models_earlier": "claude list timed out",
+        "models_earlier": "",
+        "lists": [
+          {
+            "new": true,
+            "groups": ["builders", "joiners", "keepers", "workers"],
+            "crew": ["signalman", "yardmaster"],
+            "read_at": "2026-10-08T09:30:00Z",
+            "unknown": "",
+            "partial": true,
+            "rows": [
+              {
+                "id": "opus",
+                "label": "",
+                "efforts": [],
+                "effort": "",
+                "subscription": ""
+              },
+              {
+                "id": "sonnet",
+                "label": "",
+                "efforts": [],
+                "effort": "",
+                "subscription": ""
+              }
+            ]
+          }
+        ],
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "presets": [
           {
@@ -9309,6 +9353,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
         "presets": [
           {
@@ -9343,6 +9388,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
         "presets": [
           {
@@ -9367,6 +9413,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": ["auto", "fusion"]
@@ -9385,6 +9432,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9409,6 +9457,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9438,6 +9487,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9462,6 +9512,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": []
@@ -9480,6 +9531,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9509,6 +9561,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not in use",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
         "presets": [
           {
@@ -9560,19 +9613,22 @@ POST /call/Providers
             "name": "builders",
             "model": "opus",
             "provider": "claude",
-            "routed": true
+            "routed": true,
+            "unlisted": []
           },
           {
             "name": "keepers",
             "model": "",
             "provider": "claude",
-            "routed": true
+            "routed": true,
+            "unlisted": []
           },
           {
             "name": "workers",
             "model": "",
             "provider": "claude",
-            "routed": true
+            "routed": true,
+            "unlisted": []
           }
         ],
         "crew": [
@@ -9580,18 +9636,46 @@ POST /call/Providers
             "name": "signalman",
             "model": "sonnet",
             "provider": "claude",
-            "routed": false
+            "routed": false,
+            "unlisted": []
           },
           {
             "name": "yardmaster",
             "model": "opus",
             "provider": "claude",
-            "routed": false
+            "routed": false,
+            "unlisted": []
           }
         ],
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [
+          {
+            "new": true,
+            "groups": ["builders", "joiners", "keepers", "workers"],
+            "crew": ["signalman", "yardmaster"],
+            "read_at": "2026-10-08T09:30:00Z",
+            "unknown": "",
+            "partial": true,
+            "rows": [
+              {
+                "id": "opus",
+                "label": "",
+                "efforts": [],
+                "effort": "",
+                "subscription": ""
+              },
+              {
+                "id": "sonnet",
+                "label": "",
+                "efforts": [],
+                "effort": "",
+                "subscription": ""
+              }
+            ]
+          }
+        ],
         "efforts": ["low", "medium", "high", "xhigh", "max"],
         "presets": [
           {
@@ -9631,6 +9715,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
         "presets": [
           {
@@ -9665,6 +9750,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
         "presets": [
           {
@@ -9689,6 +9775,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": ["auto", "fusion"]
@@ -9707,6 +9794,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9731,6 +9819,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9760,6 +9849,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9784,6 +9874,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
         "presets": [],
         "offers": []
@@ -9802,6 +9893,7 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
         "efforts": [],
         "presets": [
           {
@@ -9831,6 +9923,369 @@ POST /call/Providers
         "models": [],
         "models_unknown": "not asked",
         "models_earlier": "",
+        "lists": [],
+        "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+        "presets": [
+          {
+            "label": "yolo",
+            "description": "never asks, no sandbox, trusts the workspace for the run",
+            "strong": true
+          },
+          {
+            "label": "no approval",
+            "description": "no approval prompts; the sandbox still applies",
+            "strong": true
+          }
+        ],
+        "offers": ["muse-spark-1.3-contributor", "muse-wonder-1.0"]
+      }
+    ],
+    "providers": [
+      {
+        "name": "claude",
+        "label": "Anthropic"
+      },
+      {
+        "name": "moonshot",
+        "label": "Moonshot"
+      }
+    ]
+  }
+}
+```
+
+```
+POST /call/Providers
+{"kind":"claude","crew":"signalman"}
+
+{
+  "result": {
+    "kinds": [
+      {
+        "kind": "claude",
+        "label": "Claude Code",
+        "provider": "Anthropic",
+        "installed": true,
+        "fetch": true,
+        "ways": ["Claude subscription", "Anthropic Console (API usage billing)", "API key"],
+        "signed_in": "key",
+        "in_use": true,
+        "groups": [
+          {
+            "name": "builders",
+            "model": "opus",
+            "provider": "claude",
+            "routed": true,
+            "unlisted": []
+          },
+          {
+            "name": "keepers",
+            "model": "",
+            "provider": "claude",
+            "routed": true,
+            "unlisted": []
+          },
+          {
+            "name": "workers",
+            "model": "",
+            "provider": "claude",
+            "routed": true,
+            "unlisted": []
+          }
+        ],
+        "crew": [
+          {
+            "name": "signalman",
+            "model": "sonnet",
+            "provider": "claude",
+            "routed": false,
+            "unlisted": []
+          },
+          {
+            "name": "yardmaster",
+            "model": "opus",
+            "provider": "claude",
+            "routed": false,
+            "unlisted": []
+          }
+        ],
+        "models": ["opus", "sonnet"],
+        "models_unknown": "",
+        "models_earlier": "",
+        "lists": [
+          {
+            "new": true,
+            "groups": ["builders", "joiners", "keepers", "workers"],
+            "crew": ["signalman", "yardmaster"],
+            "read_at": "2026-10-08T09:30:00Z",
+            "unknown": "",
+            "partial": true,
+            "rows": [
+              {
+                "id": "opus",
+                "label": "",
+                "efforts": [],
+                "effort": "",
+                "subscription": ""
+              },
+              {
+                "id": "sonnet",
+                "label": "",
+                "efforts": [],
+                "effort": "",
+                "subscription": ""
+              }
+            ]
+          }
+        ],
+        "efforts": ["low", "medium", "high", "xhigh", "max"],
+        "presets": [
+          {
+            "label": "auto",
+            "description": "Claude judges each action; asks only about risky ones",
+            "strong": false
+          },
+          {
+            "label": "accept edits",
+            "description": "file edits allowed; shell commands still ask",
+            "strong": false
+          },
+          {
+            "label": "bypass",
+            "description": "never asks; runs as you with full access",
+            "strong": true
+          },
+          {
+            "label": "read only",
+            "description": "reads in a read-only sandbox, no network but the yard's socket; asks for anything else",
+            "strong": false
+          }
+        ],
+        "offers": ["opus", "fable", "sonnet"]
+      },
+      {
+        "kind": "codex",
+        "label": "Codex",
+        "provider": "OpenAI",
+        "installed": false,
+        "fetch": true,
+        "ways": ["ChatGPT", "API key"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
+        "presets": [
+          {
+            "label": "approve for me",
+            "description": "automatic review inside a workspace-write sandbox",
+            "strong": false
+          },
+          {
+            "label": "bypass",
+            "description": "never asks, no sandbox",
+            "strong": true
+          },
+          {
+            "label": "read only",
+            "description": "reads in a read-only sandbox, writes only to a private temporary directory, no network but the yard's socket; asks for anything else; needs Codex's network_proxy feature",
+            "strong": false
+          }
+        ],
+        "offers": ["gpt-6-luna", "gpt-6-astra", "gpt-6.3-astra"]
+      },
+      {
+        "kind": "agy",
+        "label": "Antigravity",
+        "provider": "Google",
+        "installed": false,
+        "fetch": true,
+        "ways": ["Antigravity"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": ["none", "low", "medium", "high", "xhigh", "max"],
+        "presets": [
+          {
+            "label": "always approve",
+            "description": "auto-approves all tool permission requests without prompting",
+            "strong": true
+          }
+        ],
+        "offers": ["gemini-helium-high", "gemini-4-hydrogen-high", "gemini-4-neon-high"]
+      },
+      {
+        "kind": "copilot",
+        "label": "Copilot",
+        "provider": "GitHub",
+        "installed": false,
+        "fetch": true,
+        "ways": ["GitHub"],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+        "presets": [],
+        "offers": ["auto", "fusion"]
+      },
+      {
+        "kind": "grok",
+        "label": "Grok",
+        "provider": "xAI",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": [],
+        "presets": [
+          {
+            "label": "always approve",
+            "description": "auto-approves all tool executions",
+            "strong": true
+          }
+        ],
+        "offers": []
+      },
+      {
+        "kind": "kimi",
+        "label": "Kimi",
+        "provider": "Moonshot",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": [],
+        "presets": [
+          {
+            "label": "yolo",
+            "description": "auto-approves tool calls; may still ask questions",
+            "strong": true
+          },
+          {
+            "label": "auto",
+            "description": "fully autonomous; asks nothing",
+            "strong": true
+          }
+        ],
+        "offers": ["kimi-code/k3", "kimi-code/k3-256k", "kimi-code/kimi-for-coding"]
+      },
+      {
+        "kind": "opencode",
+        "label": "opencode",
+        "provider": "",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": [],
+        "presets": [
+          {
+            "label": "auto",
+            "description": "auto-approves anything not explicitly denied",
+            "strong": true
+          }
+        ],
+        "offers": []
+      },
+      {
+        "kind": "pi",
+        "label": "pi",
+        "provider": "",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
+        "presets": [],
+        "offers": []
+      },
+      {
+        "kind": "kiro",
+        "label": "Kiro",
+        "provider": "AWS",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
+        "efforts": [],
+        "presets": [
+          {
+            "label": "allow all tools",
+            "description": "every built-in tool without asking; a Hook confirmation is denied",
+            "strong": true
+          },
+          {
+            "label": "trust all tools",
+            "description": "everything without asking, after one warning acknowledged at every start",
+            "strong": true
+          }
+        ],
+        "offers": ["claude-opus-5.5", "auto", "claude-sonnet-4.5"]
+      },
+      {
+        "kind": "muse",
+        "label": "Muse Code",
+        "provider": "Meta",
+        "installed": false,
+        "fetch": false,
+        "ways": [],
+        "signed_in": "",
+        "in_use": false,
+        "groups": [],
+        "crew": [],
+        "models": [],
+        "models_unknown": "not in use",
+        "models_earlier": "",
+        "lists": [],
         "efforts": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
         "presets": [
           {
@@ -9882,9 +10337,24 @@ POST /call/Providers
 | `kinds[].crew[].model` | string | the configured model, empty for the harness's own default |
 | `kinds[].crew[].provider` | string | the provider the crew member burns, as a group's is |
 | `kinds[].crew[].routed` | bool | always false: routes name groups, not crew members |
-| `kinds[].models` | array | models the installed agent offers, empty while not in use or unavailable |
-| `kinds[].models_unknown` | string | `not in use`, `no model lister`, `not asked`, or the lister's error; empty when models were listed |
-| `kinds[].models_earlier` | string | the later lister error when models keep a successfully listed list from earlier; empty for a fresh or never-listed list |
+| `kinds[].groups[].unlisted` | array of string | which of its settings, `model` or `effort`, its list under this kind lacks; empty also where that cannot be told: no list is kept, it is `partial`, or no model is set |
+| `kinds[].crew[].unlisted` | array of string | as a group's is; empty too for a crew member with an `env_command`, whose login the yard does not know |
+| `kinds[].models` | array | for a client from before `lists`: the ids of the list with `new`, empty where there is none and while the kind is not in use and not asked for |
+| `kinds[].models_unknown` | string | why `models` is empty: `not in use`, `no model lister`, `not installed`, `not asked`, or why the list could not be read; empty when models were listed |
+| `kinds[].models_earlier` | string | why the last read of that list failed, where `models` are of an earlier one; else empty |
+| `kinds[].lists` | array | the kept lists of the kind's models, one for each login; empty where none was read, for a kind that is not installed and for one with no way to list its models |
+| `kinds[].lists[].new` | bool | whether a group or crew member not made yet would have this list |
+| `kinds[].lists[].groups` | array of string | the groups that would have this list under this kind, whichever kind they run |
+| `kinds[].lists[].crew` | array of string | the crew members that would, as `groups` |
+| `kinds[].lists[].read_at` | time, may be absent | when the rows were read; absent where there are none |
+| `kinds[].lists[].unknown` | string | why the last read failed, in the harness's own last line where it said one, or why a file of the login does not read, when no command is run; else empty |
+| `kinds[].lists[].partial` | bool | `true`: the harness lists examples, and takes models that are not among the rows |
+| `kinds[].lists[].rows` | array | the models, in the harness's order |
+| `kinds[].lists[].rows[].id` | string | what the `model` setting takes |
+| `kinds[].lists[].rows[].label` | string | the name a person reads, empty where the harness gives none: show the `id` |
+| `kinds[].lists[].rows[].efforts` | array of string | the reasoning effort levels this model takes; empty where the harness names none and the kind's `efforts` hold |
+| `kinds[].lists[].rows[].effort` | string | the level the model runs at when none is set, empty where the harness does not say |
+| `kinds[].lists[].rows[].subscription` | string | whose allowance the model burns, for a harness that reaches several; else empty |
 | `kinds[].efforts` | array of string | the reasoning effort levels the kind takes, lowest first; empty for a kind that takes none |
 | `kinds[].presets` | array | the permission presets of the kind, in the order a menu shows them; empty for a kind with none |
 | `kinds[].presets[].label` | string | the preset's name, as `preset` of [`PutCrewSettings`](#putcrewsettings) takes it |

@@ -336,7 +336,7 @@ func TestLimitsSharedBySocketAndListener(t *testing.T) {
 			lim := limits.NewReader()
 			u.SetLimits(lim)
 			sock := socket(t)
-			serve(t, sock, HandlerLimits(st, nil, lim).ServeHTTP)
+			serve(t, sock, HandlerLimits(st, nil, lim, nil).ServeHTTP)
 			hc := overSocket(sock)
 			reads := map[string]func(body string) limits.Snapshot{
 				"socket": func(body string) limits.Snapshot { return limitsOf(t, hc, body) },

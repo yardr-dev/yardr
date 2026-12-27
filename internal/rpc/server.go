@@ -30,7 +30,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
@@ -42,10 +41,6 @@ import (
 	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/store"
 )
-
-var providersModels = agents.ModelsKept
-
-var providersHasModelLister = agents.HasModelLister
 
 // StreamWriteTimeout bounds each write on an event or wake stream. A reader
 // that has stopped taking (a watcher paused for good) fills the socket and
@@ -97,22 +92,26 @@ type method struct {
 
 // Handler serves st with its own limits reader.
 func Handler(st *store.Store, log *slog.Logger) http.Handler {
-	return HandlerLimits(st, log, nil)
+	return HandlerLimits(st, log, nil, nil)
 }
 
-// HandlerLimits serves st with a reader the listener can share via SetLimits.
-func HandlerLimits(st *store.Store, log *slog.Logger, lim *limits.Reader) http.Handler {
-	return handler(st, log, StreamWriteTimeout, lim)
+// HandlerLimits serves st with a limits reader and the kept lists of models,
+// which the listener can share via SetLimits and SetModelLists.
+func HandlerLimits(st *store.Store, log *slog.Logger, lim *limits.Reader, lists *agents.ModelLists) http.Handler {
+	return handler(st, log, StreamWriteTimeout, lim, lists)
 }
 
 // handler also lets tests set the stream write timeout.
-func handler(st *store.Store, log *slog.Logger, writeTimeout time.Duration, lim *limits.Reader) http.Handler {
+func handler(st *store.Store, log *slog.Logger, writeTimeout time.Duration, lim *limits.Reader, lists *agents.ModelLists) http.Handler {
 	if log != nil {
 		st.SetLogger(log)
 	}
 	a := newAPI(st, writeTimeout)
 	if lim != nil {
 		a.readLimits(lim)
+	}
+	if lists != nil {
+		a.lists = lists
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) })
@@ -158,6 +157,7 @@ func handler(st *store.Store, log *slog.Logger, writeTimeout time.Duration, lim 
 type api struct {
 	st           *store.Store
 	methods      map[string]method
+	lists        *agents.ModelLists // what Providers answers from
 	writeTimeout time.Duration
 	beat         time.Duration // of a screen stream (ScreenBeat)
 	// shapeErr rewrites a user's request error before it is answered, nil
@@ -174,6 +174,9 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 	t := reflect.TypeOf((*store.API)(nil)).Elem()
 	methods := map[string]method{}
 	a := &api{st: st, methods: methods, writeTimeout: writeTimeout, beat: ScreenBeat}
+	if st != nil {
+		a.lists = agents.NewModelLists(st.HomeDir())
+	}
 	v := reflect.ValueOf(st)
 	for i := 0; i < t.NumMethod(); i++ {
 		name := t.Method(i).Name
@@ -201,8 +204,8 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 		methods[name] = method{name, reflect.ValueOf(fn)}
 	}
 	methods["Providers"] = method{"Providers", reflect.ValueOf(
-		func(ctx context.Context, skipModels bool) (*ProvidersBoard, error) {
-			return providersBoard(ctx, st, skipModels)
+		func(ctx context.Context, skipModels bool, kind, group, crew string) (*ProvidersBoard, error) {
+			return providersBoard(ctx, st, a.lists, agents.ModelAsk{Skip: skipModels, Kind: kind, Group: group, Crew: crew})
 		})}
 	// What the daemon last told of the providers' limits, read from the store
 	// alone: no agent and no limits command, unlike Providers.
@@ -287,7 +290,10 @@ func (a *api) readLimits(lim *limits.Reader) {
 // SetLimits shares the socket's reader with the listener before it starts.
 func (u *UserServer) SetLimits(lim *limits.Reader) { u.api.readLimits(lim) }
 
-func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*ProvidersBoard, error) {
+// SetModelLists shares the socket's kept lists the same way.
+func (u *UserServer) SetModelLists(lists *agents.ModelLists) { u.api.lists = lists }
+
+func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLists, ask agents.ModelAsk) (*ProvidersBoard, error) {
 	board := &ProvidersBoard{Kinds: []ProviderKind{}, Providers: []ProviderName{}}
 	if st == nil {
 		return board, nil
@@ -320,7 +326,7 @@ func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*Pro
 			Kind: h.Kind, Label: h.Label, Provider: h.Provider,
 			Installed: providerInstalled(h.Kind), Fetch: providerFetch(h),
 			Ways:   append([]string{}, agents.LoginWays(h)...),
-			Groups: []ProviderUse{}, Crew: []ProviderUse{}, Models: []string{},
+			Groups: []ProviderUse{}, Crew: []ProviderUse{},
 			Efforts: []string{}, Presets: []ProviderPreset{}, Offers: []string{},
 		}
 		if h.Flags.Effort != nil {
@@ -373,51 +379,19 @@ func providersBoard(ctx context.Context, st *store.Store, skipModels bool) (*Pro
 	for i := range board.Kinds {
 		board.Kinds[i].SignedIn = signedIn[board.Kinds[i].Kind]
 	}
-	if skipModels {
-		for i := range board.Kinds {
-			board.Kinds[i].Models = []string{}
-			board.Kinds[i].ModelsUnknown = "not asked"
-		}
-		return board, nil
+	listed, err := lists.Answer(ctx, ask, settings, groups, crew, providerInstalled)
+	if err != nil {
+		return nil, err
 	}
-	type modelResult struct {
-		index   int
-		models  []string
-		earlier string
-		err     error
-	}
-	results := make(chan modelResult)
-	var wg sync.WaitGroup
 	for i := range board.Kinds {
 		row := &board.Kinds[i]
-		if !row.InUse {
-			row.ModelsUnknown = "not in use"
-			continue
+		k := listed[row.Kind]
+		row.Lists, row.Models, row.ModelsUnknown, row.ModelsEarlier = k.Lists, k.Models, k.Unknown, k.Earlier
+		for j := range row.Groups {
+			row.Groups[j].Unlisted = k.Groups[row.Groups[j].Name]
 		}
-		h, _ := agents.Lookup(row.Kind)
-		if !providersHasModelLister(row.Kind) {
-			row.ModelsUnknown = "no model lister"
-			continue
-		}
-		wg.Add(1)
-		go func(index int, harness store.Harness) {
-			defer wg.Done()
-			models, earlier, err := providersModels(harness, ctx)
-			results <- modelResult{index: index, models: models, earlier: earlier, err: err}
-		}(i, h)
-	}
-	go func() {
-		wg.Wait()
-		close(results)
-	}()
-	for result := range results {
-		row := &board.Kinds[result.index]
-		if result.models != nil {
-			row.Models = result.models
-		}
-		row.ModelsEarlier = result.earlier
-		if result.err != nil {
-			row.ModelsUnknown = result.err.Error()
+		for j := range row.Crew {
+			row.Crew[j].Unlisted = k.Crew[row.Crew[j].Name]
 		}
 	}
 	return board, nil

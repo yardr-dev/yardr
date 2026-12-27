@@ -1708,7 +1708,7 @@ func TestUserProviderStep(t *testing.T) {
 	if err := st.PutGroup(ctx, store.Group{Name: "codex-workers", Runner: "herdr", Config: map[string]any{"kind": "codex"}, Limit: 1}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	board, err := providersBoard(ctx, st, false)
+	board, err := providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -415,7 +415,7 @@ var listModels = func(ctx context.Context, kind string) (models []string, err er
 	preset, _ := agents.Lookup(kind)
 	var rows []agents.ModelRow
 	_ = spinner.New().Title("Asking " + kind + " for its models…").
-		Action(func() { rows, err = agents.Models(preset, ctx) }).Run()
+		Action(func() { rows, err = agents.Models(preset, ctx, nil) }).Run()
 	return agents.ModelIDs(rows), err
 }
 
