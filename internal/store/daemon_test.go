@@ -50,6 +50,14 @@ func TestDaemonWritesRefusedToAnotherCaller(t *testing.T) {
 		"SetHandle": func() error {
 			return s.SetHandle(other, "no-such-session", map[string]any{"agent": "jo"})
 		},
+		"HoldNudges": func() error {
+			_, err := s.HoldNudges(other, "no-such-session", "", "p1")
+			return err
+		},
+		"LiftNudges": func() error {
+			_, err := s.LiftNudges(other, "no-such-session", "", "held")
+			return err
+		},
 		"RecordUsage": func() error {
 			return s.RecordUsage(other, "no-such-session", map[string]any{"input": 1})
 		},
@@ -109,7 +117,7 @@ func TestDaemonWritesRefusedToAnotherCaller(t *testing.T) {
 			return s.MarkCountDue(other, "no-such-session")
 		},
 	}
-	for _, method := range []string{"Claim", "MarkRunning", "SetHandle", "RecordUsage", "MarkCleaned", "CrewStartingFor",
+	for _, method := range []string{"Claim", "MarkRunning", "SetHandle", "HoldNudges", "LiftNudges", "RecordUsage", "MarkCleaned", "CrewStartingFor",
 		"CrewStartedFor", "CrewSettledFor", "CrewSwitchBackFor", "CrewStatusFor", "SetCrewHandleFor",
 		"CrewGoneFor", "CrewLeftFor", "CrewStartFailedFor",
 		"MarkRotationAskedFor", "MarkContextAskedFor", "SetContextFor", "MarkNotifiedFor", "RecordCrewUsage",

@@ -28,12 +28,19 @@ func (h *Herdr) ownsPane(ctx context.Context, handle map[string]any) error {
 	if err := h.followSetting(ctx); err != nil {
 		return err
 	}
+	return h.recordedShell(handle, h.shellPID(ctx, pane))
+}
+
+// recordedShell is ownsPane for a caller that has asked herdr for shell, the
+// pid of the pane's shell now.
+func (h *Herdr) recordedShell(handle map[string]any, shell int) error {
+	pane, _ := handle["pane"].(string)
 	rec, _ := handle[store.HandleHerdrSession].(string)
 	if rec == "" || rec != sessionForSocket(h.SocketPath()) {
 		return fmt.Errorf("pane %s is not recorded in the herdr session the yard uses", pane)
 	}
 	pid, ok := runner.UintOf(handle["shell_pid"])
-	if !ok || pid == 0 || uint64(h.shellPID(ctx, pane)) != pid {
+	if !ok || pid == 0 || uint64(shell) != pid {
 		return fmt.Errorf("pane %s no longer runs the shell recorded for the session", pane)
 	}
 	if start, ok := runner.UintOf(handle["shell_start"]); ok && peer.HaveStat() && !peer.Alive(int(pid), start) {

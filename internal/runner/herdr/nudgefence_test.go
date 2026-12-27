@@ -116,8 +116,8 @@ esac`)
 		held = true
 		r, err := s.GetCrew(ctx, "yardmaster")
 		if err == nil {
-			r.Handle[store.NudgeStalled] = "held"
-			err = s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle)
+			pane, _ := r.Handle["pane"].(string)
+			_, err = s.HoldNudges(ctx, "yardmaster", "", pane)
 		}
 		if err != nil {
 			t.Error(err)

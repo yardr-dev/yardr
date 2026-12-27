@@ -1568,6 +1568,22 @@ var apiOperatorCalls = []apiCall{
 		},
 	},
 	{
+		method: "TypeSession",
+		says:   "Types into the pane of a running session, as a person at its terminal would. [Typing into a session's pane](#typing-into-a-sessions-pane) says what is typed, what the yard checks before each key and from where the call is taken. `session` is what [`SessionScreen`](#sessionscreen) takes. A check that stops the call is an answer with `refused` and `says`, and no error: what came before it is typed, and the rest is dropped. An error is a call the yard does not take at all, with nothing typed, or one cut short by a fault it names. It is the operator's alone: refused from every agent's pane, on the listener there for a device of the operator and for no other caller, and taken there in a sealed call alone.",
+		args: []field{
+			{"session", "string", "a session id, a live session's herdr agent name, or a crew member's name"},
+			{"typing", "object", "what is typed, and what the window that asks showed: its fields are [below the live screen](#typing-into-a-sessions-pane)"},
+		},
+		requests: []string{
+			`{"session":"yardmaster","typing":{"kind":"key","unlocked":true,"program":"4711.4720","rows":["","9f86d081884c7d659a2feaa0c55ad015"],"keys":[{"key":"enter"}]}}`,
+			`{"session":"yardmaster","typing":{"kind":"sentence","unlocked":true,"program":"4711.4720","rows":[],"keys":[{"text":"Good morning"},{"key":"enter"}]}}`,
+		},
+		fields: []field{
+			{"refused", "string?", "absent where all was typed; else the check that stopped it: `program_ended` (the program in front is not the one named), `not_reading` (it reads nothing, or lines and no keys), `question_changed` (the pane asks something the window did not show), `crew_text` (text at a crew member's own input), `line_break` (a line break or another control character in text). A client takes a word it does not know as a refusal too"},
+			{"says", "string?", "beside `refused`: the same in words for a person"},
+		},
+	},
+	{
 		method: "Providers",
 		says: "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.\n\n" +
 			"A list is what the installed harness said it can run, for one login: groups and crew members whose sessions sign in from the same files share one, and `lists` names them. The yard keeps the last good list of each and answers from it. A call runs a harness's own list command, once and for at most 20 seconds, only for a list it asks for: it waits for one that was never read, or that was read before the harness or a file of the login changed; it has one read less than 10 minutes ago as it is; and it has an older one at once, which is then read again for the next call. A read that fails or finds nothing leaves the rows that were there, with the time they were read, and `unknown` says why; with none there the list is in this answer alone, with its reason. The command is given the variables of that login's env file or key file, as a session is.\n\n" +
@@ -2699,6 +2715,21 @@ func (apiInterrupter) InterruptAgent(context.Context, map[string]any) (bool, err
 	return true, nil
 }
 
+// apiTypist is the runner of the yard of the doc that types: every key goes in,
+// and text is refused, as at a crew member's own input.
+type apiTypist struct{}
+
+func (apiTypist) Program(context.Context, map[string]any) (string, error) {
+	return "4711.4720", nil
+}
+
+func (apiTypist) Type(_ context.Context, _ map[string]any, t store.Typing, _ bool, _ func() error) error {
+	if t.Keys[0].Text != "" {
+		return &store.SessionTyped{Refused: "crew_text", Says: "text is not typed at a crew member's own input: write to them by mail, which is kept"}
+	}
+	return nil
+}
+
 // apiScreenReader is the screen reader of the yard of the doc: every session
 // shows the same screen, and its agent did the same last.
 type apiScreenReader string
@@ -2762,6 +2793,7 @@ func apiStore(t *testing.T) (*store.Store, string) {
 	// What SessionScreen answers with: the yardmaster's pane, styled.
 	st.SetScreenReader(apiScreenReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))
 	st.SetInterrupter(apiInterrupter{})
+	st.SetTypist(apiTypist{})
 	// What TelemetryShow and TelemetrySet answer with: the CLI's own
 	// switch, on a consent granted today, so the batch holds the
 	// sending-day snapshot and the running crew alone. The install id is
@@ -4312,11 +4344,15 @@ type apiRun struct {
 
 // networkRefusal is the refusal the listener answers for a request of
 // method: the socket-only calls are no method at all to a device, the
-// operator's included. ok is false where the network replays the call as
+// operator's included, and one taken sealed alone is refused plain. ok is false where the network replays the call as
 // the doc shows it, every approval among them.
 func networkRefusal(method string) (want string, ok bool) {
 	if socketOnly[method] {
 		return "no such method " + method, true
+	}
+	if transports[method].link == sealedOnly {
+		// TestTypeSessionIsTakenSealedAlone makes it sealed.
+		return inTheClear(clearRequest("127.0.0.1:40000", ""), method, "", doesNotCross, false), true
 	}
 	return "", false
 }
@@ -4799,8 +4835,8 @@ var deviceFields = map[string]string{"Bead": "older_notes"}
 
 func checkContract(t *testing.T, run *apiRun, network bool) {
 	for _, c := range append(slices.Clone(apiCalls), apiOperatorCalls...) {
-		if network && socketOnly[c.method] || !network && listenerOnly[c.method] {
-			// Every request was refused as no method at all
+		if network && (socketOnly[c.method] || transports[c.method].link == sealedOnly) || !network && listenerOnly[c.method] {
+			// Every request was refused, all but a plain TypeSession as no method at all
 			// (networkRefusal, socketRefusal), so no reply stands to check.
 			if len(run.replies[c.method]) != 0 {
 				t.Errorf("%s answers where it is no method", c.method)

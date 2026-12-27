@@ -270,3 +270,25 @@ func TestEnv(t *testing.T) {
 		t.Fatalf("Env of no process = %v, want an error", got)
 	}
 }
+
+// Comm names the program a process runs by its file, and a process that is not
+// there is an error.
+func TestComm(t *testing.T) {
+	t.Parallel()
+	if !HaveStat() {
+		t.Skip("the OS tells no program's name here")
+	}
+	cmd := exec.Command("/bin/sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	if got, err := Comm(pid); err != nil || got != "sleep" {
+		t.Errorf("Comm of sleep = %q, %v", got, err)
+	}
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
+	if got, err := Comm(pid); err == nil {
+		t.Errorf("Comm of a process that has gone = %q, want an error", got)
+	}
+}

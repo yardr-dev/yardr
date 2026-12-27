@@ -3170,6 +3170,7 @@ internal/hooks/testdata/       internal/hooks internal/dispatch
 internal/cli/testdata/         internal/cli
 internal/pack/testdata/        internal/pack
 internal/store/testdata/       internal/store
+internal/runner/herdr/testdata/ internal/runner/herdr
 internal/web/assets/README.md  internal/web
 contrib/assembly/merge-local   internal/cli internal/pack contrib/demo-line
 contrib/assembly/integrate-train internal/cli

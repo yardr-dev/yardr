@@ -170,10 +170,7 @@ func (d *Dispatcher) reap(ctx context.Context, groups map[string]store.Group) (m
 					// so a store that fails below leaves it kept.
 					d.takeMemory(s.ID, out.clone)
 					if pass.handle != nil {
-						if err := d.Store.SetHandle(ctx, s.ID, pass.handle); err != nil {
-							if pass.stalled { // held all the same, and the hold written again
-								d.holdStalled(ctx, beadSession{&s}, "the first prompt", "")
-							}
+						if err := d.putPrompted(ctx, beadSession{&s}, pass); err != nil {
 							unknown(s, err)
 							continue
 						}

@@ -2,7 +2,6 @@ package dispatch_test
 
 import (
 	"context"
-	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -1262,9 +1261,7 @@ func stallHeldCrewAtExpiredLoginIsMarkedAndLed(t *testing.T) {
 	must(t, d.Reconcile(ctx))
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
-	held := maps.Clone(r.Handle)
-	held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
-	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	must(t, putHold(s, "yardmaster"))
 	f.show(expired)
 	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
 
@@ -1280,8 +1277,8 @@ func stallHeldCrewAtExpiredLoginIsMarkedAndLed(t *testing.T) {
 	if r.Handle[dispatch.HarnessLoginKey] != expired {
 		t.Fatalf("after first pass: HarnessLoginKey = %v, want %q", r.Handle[dispatch.HarnessLoginKey], expired)
 	}
-	if r.Handle[store.NudgeStalled] == nil {
-		t.Fatalf("hold was lifted before any restart: handle = %v", r.Handle)
+	if n := len(eventKinds(t, s, r.Journal, "session_unstalled")); r.Handle[store.NudgeStalled] != nil || n != 1 {
+		t.Fatalf("after first pass: hold %v, told lifted %d times; want the login to lift it once, and the pass's later marks to leave it lifted", r.Handle[store.NudgeStalled], n)
 	}
 	if n := len(eventKinds(t, s, r.Journal, "session_harness_error")); n != 1 {
 		t.Fatalf("session_harness_error events = %d, want 1", n)
@@ -1331,17 +1328,13 @@ func stallHeldCrewAtExpiredLoginPastHarnessLook(t *testing.T) {
 	dispatch.SetClock(d, func() time.Time { return now })
 	must(t, d.Reconcile(ctx))
 	must(t, d.Reconcile(ctx))
-	r, err := s.GetCrew(ctx, "yardmaster")
-	must(t, err)
-	held := maps.Clone(r.Handle)
-	held[store.NudgeStalled] = now.UTC().Format(time.RFC3339)
-	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	must(t, putHold(s, "yardmaster"))
 	f.show("❯ ")
 	must(t, s.Mail(ctx, "yardmaster", "check in", "op"))
 
 	// First pass starts the idle look window while the pane is still clean.
 	must(t, d.Reconcile(ctx))
-	r, err = s.GetCrew(ctx, "yardmaster")
+	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
 	if r.Handle[dispatch.HarnessLoginKey] != nil {
 		t.Fatalf("marked before login expired: %v", r.Handle)
@@ -1379,9 +1372,7 @@ func stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart(t *testing.T) {
 	must(t, d.Reconcile(ctx))
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
-	held := maps.Clone(r.Handle)
-	held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
-	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	must(t, putHold(s, "yardmaster"))
 	f.show(expired)
 	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
 
@@ -1458,11 +1449,7 @@ func stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart(t *testing.T) {
 		must(t, d.Reconcile(ctx))
 		f.set(agent, "idle")
 		must(t, d.Reconcile(ctx))
-		r, err = s.GetCrew(ctx, "yardmaster")
-		must(t, err)
-		held := maps.Clone(r.Handle)
-		held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
-		must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+		must(t, putHold(s, "yardmaster"))
 		f.show(expired)
 		must(t, s.Mail(ctx, "yardmaster", "expired later", "op"))
 		d3 := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1,
@@ -1497,9 +1484,7 @@ func stallHeldCrewLiftsLoginHoldAfterDaemonStart(t *testing.T) {
 	f.set(first, "done")
 	r, err := s.GetCrew(ctx, "yardmaster")
 	must(t, err)
-	held := maps.Clone(r.Handle)
-	held[store.NudgeStalled] = time.Now().UTC().Format(time.RFC3339)
-	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	must(t, putHold(s, "yardmaster"))
 	must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
 
 	// A real continuation, an answered nudge and a different error must

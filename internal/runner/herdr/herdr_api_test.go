@@ -22,7 +22,17 @@ import (
 // reaches the socket without a fake of its own (fakeHerdrAPI) fails, and
 // never opens a tab in whatever herdr the developer has running.
 func TestMain(m *testing.M) {
+	if log := os.Getenv("YARDR_TYPE_STANDIN"); log != "" {
+		typeStandIn(log) // the program of a pane (type_test.go)
+	}
 	os.Setenv("HERDR_SOCKET_PATH", filepath.Join(os.TempDir(), "yardr-no-herdr.sock"))
+	// The herdr sessions a test makes (typedPane) stand in a directory of their
+	// own, never in the person's.
+	config, err := os.MkdirTemp("", "yc")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("XDG_CONFIG_HOME", config)
 	// Inherited Git settings reach subprocesses and GIT_EXEC_PATH can make the
 	// shim report a directory unrelated to the git it runs.
 	for _, kv := range os.Environ() {
@@ -43,6 +53,7 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	scripttest.Remove()
 	fetchSeedRemove()
+	os.RemoveAll(config)
 	os.Exit(code)
 }
 

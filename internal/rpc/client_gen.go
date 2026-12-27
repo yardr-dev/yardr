@@ -512,8 +512,17 @@ func (c *Client) SessionAction(ctx context.Context, session string) (*store.Sess
 func (c *Client) InterruptSession(ctx context.Context, session string) (*store.SessionInterrupt, error) {
 	return callV[*store.SessionInterrupt](c, ctx, "InterruptSession", session)
 }
+func (c *Client) TypeSession(ctx context.Context, session string, typing store.Typing) (*store.SessionTyped, error) {
+	return callV[*store.SessionTyped](c, ctx, "TypeSession", session, typing)
+}
 func (c *Client) ClearNudgeHold(ctx context.Context, session string) (bool, error) {
 	return callV[bool](c, ctx, "ClearNudgeHold", session)
+}
+func (c *Client) HoldNudges(ctx context.Context, session, user, pane string) (string, error) {
+	return callV[string](c, ctx, "HoldNudges", session, user, pane)
+}
+func (c *Client) LiftNudges(ctx context.Context, session, user, hold string) (bool, error) {
+	return callV[bool](c, ctx, "LiftNudges", session, user, hold)
 }
 func (c *Client) Line(ctx context.Context, depot string) (*store.Line, error) {
 	return callV[*store.Line](c, ctx, "Line", depot)

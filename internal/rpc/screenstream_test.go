@@ -404,3 +404,40 @@ func TestScreenStreamOnTheSocket(t *testing.T) {
 		}
 	}
 }
+
+// The first line of a stream and each beat name the program in front, which a
+// call that types there names back, and say nothing of one where nothing may be
+// typed; a frame between them never does.
+func TestScreenStreamNamesTheProgram(t *testing.T) {
+	t.Parallel()
+	y, pane, _ := screenYard(t, 20*time.Millisecond)
+	into := &typedInto{}
+	y.st.SetTypist(into)
+	lines := openPlainScreen(t, y, "jo", "yardmaster")
+	program := func(line string) string {
+		var got screenLine
+		if err := json.Unmarshal([]byte(line), &got); err != nil {
+			t.Fatalf("%q: %v", line, err)
+		}
+		return got.Program
+	}
+	if first := lines.next(t, false); program(first) != "71.72" {
+		t.Errorf("the first line is %s, want the program in it", first)
+	}
+	if beat := lines.next(t, true); program(beat) != "71.72" {
+		t.Errorf("a beat is %s, want the program in it", beat)
+	}
+	pane.frames <- store.ScreenFrame{Bytes: "bmV4dA=="}
+	if frame := lines.next(t, false); program(frame) != "" {
+		t.Errorf("a later frame is %s, want no program in it", frame)
+	}
+	into.nothing.Store(true)
+	for late := time.Now().Add(testload.Scale(10 * time.Second)); ; {
+		if program(lines.next(t, true)) == "" {
+			break
+		}
+		if time.Now().After(late) {
+			t.Fatal("the beats go on naming a program where nothing may be typed")
+		}
+	}
+}

@@ -728,8 +728,9 @@ func isStatus(line string) bool {
 
 // isModel reports whether field is the model Codex names in its status line:
 // gpt- and its version, with its reasoning effort after it, any one plain word:
-// a level that the installed Codex names may be in no list yardr has here.
-// Anything longer may be a person's prose that starts with a model.
+// "default" where none is set, or a level that the installed Codex names and
+// that may be in no list yardr has here. Anything longer may be a person's
+// prose that starts with a model.
 func isModel(field string) bool {
 	words := strings.Fields(field)
 	if len(words) < 1 || len(words) > 2 {

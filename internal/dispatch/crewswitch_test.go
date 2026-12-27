@@ -189,6 +189,9 @@ func TestCrewSwitchAsksNothingOfASessionThatCannotAnswer(t *testing.T) {
 				h[k] = v
 			}
 			must(t, y.SetCrewHandleFor(y.ctx, "yardmaster", "", h))
+			if mark[store.NudgeStalled] != nil { // no plain write puts a hold on
+				must(t, putHold(y, "yardmaster"))
+			}
 			y.toCodex()
 			y.pass()
 			if m := crewMember(t, y); m.RestartRequested != "switch (no handoff asked: "+what+")" || len(y.f.nudges) != 0 {

@@ -414,13 +414,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 406,
+  "seq": 408,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 404
+    "through": 406
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -442,13 +442,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 405,
+  "seq": 407,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 404
+    "through": 406
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -1483,10 +1483,11 @@ GET /user/screen?session=yardmaster
 
 | field | type | |
 |---|---|---|
-| `at` | number | milliseconds since the first line. A line with `at` alone is the beat, one every 5 seconds: the stream is alive |
+| `at` | number | milliseconds since the first line. A line with no frame and no `ended` is the beat, one every 5 seconds: the stream is alive |
 | `frame` | string | bytes for a terminal, base64: text, colours and cursor moves, as herdr writes them |
 | `full` | bool | on a frame that draws the whole screen, as the first does. A frame without it changes what stands |
 | `cols`, `rows` | number | beside `full`: the size of the terminal the frames are for. It is larger than the pane, which stands at the top left with blank beyond, and does not follow the pane's own size |
+| `program` | string | on the first line and on each beat: the program in front in the pane, to name in a call that [types into it](#typing-into-a-sessions-pane). A first line or a beat without it says that nothing may be typed there now, so a client offers no typing |
 | `ended` | string | why the stream ended, in words for a person, on the last line and alone: the pane closed, the session ended, or a crew member's name leads to a new pane |
 
 The yard answers 200 once it has the first frame. Before that every answer is a
@@ -1514,6 +1515,99 @@ seconds is cut off.
 A screen can show a secret. No frame is kept in the yard's log, an event or its
 store.
 
+### Typing into a session's pane
+
+[`TypeSession`](#typesession) types into the pane a client shows with the
+stream above. Its `typing` is an object:
+
+| field | type | |
+|---|---|---|
+| `kind` | string | `key` for keys sent as they are pressed, `sentence` for a line written first and sent whole. It is the word of the event, and no check rests on it |
+| `unlocked` | bool | `true`: the person passed the system's unlock when typing was turned on in this window. It is asked once each time typing is turned on, and a call that does not say it is refused. The yard cannot check it: it is the client's word |
+| `program` | string | `program` as the stream's last line that could have one named it |
+| `rows` | array of string | the mark of each row the window showed 0.4 seconds before the press, from the top row of the pane |
+| `keys` | array of object | 1 to 100 things to type, in order, each with either `text` or `key`, and at most 8 KiB of text in all |
+
+`text` is one line: with a line break or another control character in it
+nothing of the call is typed. `key` is one of
+
+- `enter`, `tab` and `esc`, alone or behind `ctrl+`, `alt+` and `shift+`, in that
+  order: `shift+enter`, `ctrl+alt+enter`;
+- a letter in lower case, a digit, a sign, `space` or `backspace` behind `ctrl+`
+  or `alt+`, with `shift+` after them or not: `ctrl+c`, `alt+shift+b`;
+- `backspace`, `up`, `down`, `left`, `right`, `shift+tab`, `home`, `end`,
+  `insert`, `delete`, `pageup`, `pagedown` and `f1` to `f12`.
+
+The mark of a row is the first 16 bytes, in lower-case hex, of the SHA-256 of the
+row's text in UTF-8, without the white space and the marks `❯` and `›` before it
+and the white space after it. A row with nothing else has the mark `""`.
+`internal/runner/herdr/testdata/type/rows.json` in yardr's repository has rows
+with their marks, for a client to hold its own to.
+
+**What is checked.** Before each thing it types the yard looks, in this order,
+whether
+
+1. the program has read all that was typed before, for which it waits 2 seconds,
+   and reads keys and not lines;
+2. the program in front is the one `program` names;
+3. the pane shows the agent's own input, or asks what the window showed. The
+   rows from the rule above a question down to its last answer are held to
+   `rows`, but for the row the cursor is on; a screen that asks something with no
+   list of answers is compared whole. A question can stand right above the
+   agent's own input, which has the keys until the question takes them: all
+   its rows, from the first rule on the screen down to the input, are held to
+   `rows` too, whether its answers have numbers or not.
+
+The first check that fails drops the rest, and the call answers what stopped it:
+
+| `refused` | |
+|---|---|
+| `program_ended` | the program in front has ended, or is another than the one named |
+| `not_reading` | the program reads nothing, or reads lines and no keys, as when it starts or ends |
+| `question_changed` | the pane asks something the window did not show |
+| `crew_text` | text at a crew member's own input, which takes keys alone: write to them by mail |
+| `line_break` | a line break or another control character in text; nothing was typed |
+
+A client takes a word it does not know as a refusal too. At a question text and
+keys are both taken, from a crew member's pane as well, so **a key can answer a
+question**. The check and the key are two moments: in rare cases a question
+changes between them, and the key answers the new one.
+
+**What cannot happen.** An agent can end just as a key is on its way, and the
+key then reaches the shell behind it. So `enter`, `tab`, `esc` and every key with
+Ctrl or Alt go in a form (CSI u) that `bash`, `zsh`, `dash` and `sh` run no line
+on. The text may stand on the shell's line, and is not run. Into a pane with
+another shell nothing is typed, nor into one whose agent is not known to read
+that form (`csi_u` in the [harness's file](groups.md#what-yardr-knows-of-a-kind)). A
+`bash` that is set to vi keys is not fully covered: `esc` moves it to its command
+mode, where letters typed after it are commands of its line editor.
+
+**One at a time.** The calls for one pane go in one after another, whichever name
+they give the session, so the text and the `enter` of one call stay together. A
+call whose caller has gone when its turn comes types nothing. There is no lock on
+typing: two windows can both type.
+
+**What is kept.** Each call that resolves to a session writes one event,
+`pane_send`, before its typing checks, even when a later check refuses it. It
+records the actor, `data.session` or `data.crew` (with `data.user` for a person's
+own conversation), `data.kind` (empty when the call names neither `key` nor `sentence`), and `data.via` for
+a device. A call with a missing or unrecognized kind is refused after its event.
+The call puts what was typed, how many keys and how much text in no event, answer
+or log. What the pane then shows is on its screen like all else there: an event
+that keeps the last lines of a pane in `data.tail`, as `session_blocked` does,
+has a typed line that
+stands in them, and the agent's own transcript has what it was sent. The first
+key at an agent's own input also holds the yard's own typing off that session
+(`yardr session nudge <session> --clear` lifts it).
+
+**From where.** On the yard's own socket it is the operator's. A device's call is
+taken from an operator's device and in a sealed call alone, down the link from the
+edge or straight to the listener ([the end-to-end
+design](design/2026-11-05-yardr-device-e2e.md)). A call that is not sealed is
+refused wherever it comes from, the yard's own machine, its router and a hosted
+yard's link included, so a token on its own types nothing. Pairing a device with
+the QR makes its calls sealed.
+
 ### TLS is yours, and the client's rule
 
 yardr does not do TLS: the listener speaks plain HTTP, and a reverse proxy
@@ -1531,7 +1625,7 @@ file's or a prompt's save, a flow or stage file of a depot's repository, a group
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
-`UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
+`UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `SessionAction`, `TypeSession`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
 `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
@@ -1622,6 +1716,10 @@ depot's rules, and `InterruptSession`, which presses a key in an agent's pane,
 are the socket's alone: the listener answers each as a
 method the yard does not have, to a device of the operator too, so the
 rule above has no request of theirs to hold.
+
+`TypeSession` is held to one rule more, asked before the others: it is taken in a
+sealed call alone ([typing into a session's pane](#typing-into-a-sessions-pane)),
+and a plain one is refused from the yard's own machine too.
 
 Down the link from the edge `GiveSecret` is taken from a device of the
 operator, and which asks it is taken for depends on the yard and on whether the
@@ -9217,6 +9315,41 @@ POST /call/InterruptSession
 |---|---|---|
 | `sent` | bool | `true`: the interrupt key was sent; a call that sends none is an error |
 
+### `TypeSession`
+
+Types into the pane of a running session, as a person at its terminal would. [Typing into a session's pane](#typing-into-a-sessions-pane) says what is typed, what the yard checks before each key and from where the call is taken. `session` is what [`SessionScreen`](#sessionscreen) takes. A check that stops the call is an answer with `refused` and `says`, and no error: what came before it is typed, and the rest is dropped. An error is a call the yard does not take at all, with nothing typed, or one cut short by a fault it names. It is the operator's alone: refused from every agent's pane, on the listener there for a device of the operator and for no other caller, and taken there in a sealed call alone.
+
+| argument | type | |
+|---|---|---|
+| `session` | string | a session id, a live session's herdr agent name, or a crew member's name |
+| `typing` | object | what is typed, and what the window that asks showed: its fields are [below the live screen](#typing-into-a-sessions-pane) |
+
+```
+POST /call/TypeSession
+{"session":"yardmaster","typing":{"kind":"key","unlocked":true,"program":"4711.4720","rows":["","9f86d081884c7d659a2feaa0c55ad015"],"keys":[{"key":"enter"}]}}
+
+{
+  "result": {}
+}
+```
+
+```
+POST /call/TypeSession
+{"session":"yardmaster","typing":{"kind":"sentence","unlocked":true,"program":"4711.4720","rows":[],"keys":[{"text":"Good morning"},{"key":"enter"}]}}
+
+{
+  "result": {
+    "refused": "crew_text",
+    "says": "text is not typed at a crew member's own input: write to them by mail, which is kept"
+  }
+}
+```
+
+| field of the result | type | |
+|---|---|---|
+| `refused` | string, may be absent | absent where all was typed; else the check that stopped it: `program_ended` (the program in front is not the one named), `not_reading` (it reads nothing, or lines and no keys), `question_changed` (the pane asks something the window did not show), `crew_text` (text at a crew member's own input), `line_break` (a line break or another control character in text). A client takes a word it does not know as a refusal too |
+| `says` | string, may be absent | beside `refused`: the same in words for a person |
+
 ### `Providers`
 
 Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.
@@ -13363,7 +13496,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 402
+    "head": 404
   }
 }
 ```
@@ -13411,7 +13544,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 402
+    "head": 404
   }
 }
 ```
@@ -13454,7 +13587,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 402
+    "head": 404
   }
 }
 ```

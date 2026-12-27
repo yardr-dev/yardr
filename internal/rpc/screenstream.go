@@ -14,15 +14,17 @@ import (
 // longest a stream outlives what let it open.
 const ScreenBeat = 5 * time.Second
 
-// screenLine is one line of a screen stream: a frame, the beat (At alone), or
-// why the stream ended (Ended alone).
+// screenLine is one line of a screen stream: a frame, the beat (At, and Program
+// where there is one), or why the stream ended (Ended alone). The first line and
+// each beat name the program in front, which a call of TypeSession names again.
 type screenLine struct {
-	At    *int64 `json:"at,omitempty"` // milliseconds since the first line
-	Cols  int    `json:"cols,omitempty"`
-	Rows  int    `json:"rows,omitempty"`
-	Full  bool   `json:"full,omitempty"`
-	Frame string `json:"frame,omitempty"`
-	Ended string `json:"ended,omitempty"`
+	At      *int64 `json:"at,omitempty"` // milliseconds since the first line
+	Cols    int    `json:"cols,omitempty"`
+	Rows    int    `json:"rows,omitempty"`
+	Full    bool   `json:"full,omitempty"`
+	Frame   string `json:"frame,omitempty"`
+	Program string `json:"program,omitempty"`
+	Ended   string `json:"ended,omitempty"`
 }
 
 // screen streams what the pane of the session ?session= names shows, from its
@@ -73,8 +75,11 @@ func (a *api) screen(w http.ResponseWriter, r *http.Request, still func() bool) 
 				line.Full, line.Cols, line.Rows = true, f.Cols, f.Rows
 			}
 		case <-beat.C:
-			if !stands(ctx) {
-				line.Ended = "the session ended or has another pane"
+		}
+		if line.Ended == "" && (line.Frame == "" || opened.IsZero()) {
+			var ok bool
+			if line.Program, ok = stands(ctx); !ok {
+				line = screenLine{Ended: "the session ended or has another pane"}
 			}
 		}
 		if still != nil && !still() {

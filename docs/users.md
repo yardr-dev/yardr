@@ -1687,6 +1687,33 @@ session's agent did ([api.md](api.md#sessionaction)) crosses the same way, and
 a member's device is refused it too. `yardr user device rm` ends a device's
 reach at its next request.
 
+**Typing into an agent's pane.** The operator can type into a running agent's
+pane from its screen in a client, on the yard's own machine or from a paired
+device that makes sealed calls (pairing it with the QR makes it one); a plain
+device is refused, on a hosted yard too. A crew member's own input takes keys and
+no text: a sentence for them goes by mail, which is kept. The yard looks before
+each key whether the pane still shows what the window showed, but the look and the
+key are two moments, so in rare cases a key answers a question that has just
+changed. A key that reaches the shell behind an agent that has just ended runs
+nothing in `bash`, `zsh`, `dash` or `sh`, and nothing is typed where the shell is
+another. A `bash` set to vi keys is not fully covered: Esc moves it to its command
+mode, where a letter typed after it is a command, and `v` opens the line in an
+editor and runs it when the editor closes.
+
+**A stolen device of the operator can type into every agent's pane.** Whoever
+holds a paired device of the operator that makes sealed calls, and can open it,
+can press keys and write to any running agent
+([api.md](api.md#typing-into-a-sessions-pane)). An agent does what it is told
+there, and its questions, whether it may run a command among them, are answered
+there. So the holder can have a command run on the yard's machine, as the user
+the agent runs as, until `yardr user device rm`; what the agent did by then
+stands. The device's token on its own is not enough, since a call that is not
+sealed is refused wherever it comes from. The system's unlock, asked each time
+typing is turned on, is the device's own guard: the yard has the device's word
+for it and cannot check it. Each call is an event, `pane_send`, that names the
+device and the session and not what was typed, so `yardr events` shows
+afterwards which agents the device wrote to.
+
 **A stolen device of the operator can read every grant, and no credential
 with it.** Until `yardr user device rm`, whoever holds its token can read
 the whole grant graph ([api.md](api.md#sourcegrants)): for each source,

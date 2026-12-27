@@ -299,8 +299,8 @@ func TestProvidersCallsAreServedDownTheLinkInTheirOwnWords(t *testing.T) {
 // The table has a row for every call of OperatorCalls the listener serves and
 // for no other, a call without one is refused even from the yard's own machine,
 // and each is taken from the doors written down here and from no other. Every
-// served call is taken from the yard's own machine, and none behind a proxy
-// that says plain.
+// served call but the one taken sealed alone is taken plain from the yard's own
+// machine, and none behind a proxy that says plain.
 func TestTransportsNameEveryServedCallAndItsDoors(t *testing.T) {
 	const router = "192.0.2.15"
 	sealed := func(proto string) *http.Request {
@@ -313,6 +313,7 @@ func TestTransportsNameEveryServedCallAndItsDoors(t *testing.T) {
 		"router":        "GiveSecret SourceGrants TelemetryShow",
 		"sealed":        "PutStageFile DepotFile PutDepotFlow PutPrompt PutGroupSettings PutCrewSettings PutRoute SetSwitch",
 		"sealed, plain": "ApproveAsk InviteTeammate",
+		"sealed alone":  "TypeSession",
 		"router, sealed, plain": "LoginCode SessionScreen SessionAction Line ReadyStages Teammates UninviteTeammate ProviderStep " +
 			"IdentityHeldPayloads HookPayload Providers ProviderStatus SourceStatus Limits Groups Routes",
 	} {
@@ -326,7 +327,7 @@ func TestTransportsNameEveryServedCallAndItsDoors(t *testing.T) {
 				r     *http.Request
 				taken bool
 			}{
-				{"the yard's own machine", clearRequest("127.0.0.1:40000", ""), true},
+				{"the yard's own machine", clearRequest("127.0.0.1:40000", ""), doors != "sealed alone"},
 				{"a proxy there that says plain", clearRequest("127.0.0.1:40000", "http"), false},
 				{"another machine that says https", clearRequest("203.0.113.9:40000", "https"), false},
 				{"the router over https", clearRequest(router+":40000", "https"), strings.Contains(doors, "router")},

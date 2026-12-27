@@ -38,6 +38,9 @@ const (
 	// the yard lives on. Anywhere else a plain call would let an edge that
 	// reads the device's token write what the yard's agents are told or run.
 	linkSealed
+	// sealedOnly takes it sealed and no other way, down the link, on a hosted
+	// yard or at the listener: a stolen token alone types nothing.
+	sealedOnly
 	// linkGiving takes what the call's body earns it, sealed or not
 	// (bodyInTheClear): the rule of a secret.
 	linkGiving
@@ -66,6 +69,7 @@ var transports = map[string]transport{
 
 	"LoginCode":            {"a sign-in code", "read it on the yard's machine.", true, linkPaired},
 	"SessionScreen":        {"a session's screen", "read it on the yard's machine.", true, linkPaired},
+	"TypeSession":          {"typing into a session's pane", "type on the yard's machine.", true, sealedOnly},
 	"SessionAction":        {"a session's screen", "read it on the yard's machine.", true, linkPaired},
 	"Line":                 {"a depot's line", "read it on the yard's machine.", true, linkPaired},
 	"ReadyStages":          {"the ready stages list", "read it on the yard's machine.", true, linkPaired},
@@ -140,12 +144,18 @@ func inTheClear(r *http.Request, name, router string, crosses func() bool, membe
 	if sealed {
 		crossed, seen = "", ""
 	}
+	if t.link == sealedOnly && !sealed {
+		if r.RemoteAddr == linkRemoteAddr {
+			crossed = seen
+		}
+		return t.what + " is taken in a sealed call alone, and this one was not sealed. Send it from a sealed device (pairing the device with the QR makes it one), or " + t.here + crossed
+	}
 	if r.RemoteAddr == linkRemoteAddr {
 		switch {
 		case t.link == linkNever:
 			return t.what + " is not taken over the link: this request came down the link from the edge. " +
 				strings.ToUpper(t.here[:1]) + t.here[1:] + seen
-		case t.link == linkPaired || t.link == linkSealed && sealed || crosses():
+		case t.link == linkPaired || (t.link == linkSealed || t.link == sealedOnly) && sealed || crosses():
 			// Taken, unless the edge says it came in plain, as judged below.
 		case member:
 			// A member may have no shell on the yard's machine, so this refusal offers no ssh.

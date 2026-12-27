@@ -200,11 +200,11 @@ func TestSessionScreen(t *testing.T) {
 			t.Errorf("WatchSession(%q) = %v, want it refused, saying %q", c.session, err, c.says)
 		}
 	}
-	watch := func(session, pane string) func(context.Context) bool {
+	watch := func(session, pane string) func(context.Context) (string, bool) {
 		t.Helper()
 		frames, stands, err := st.WatchSession(ctx, session)
 		must(err)
-		if frames == nil || fake.handle["pane"] != pane || !stands(ctx) {
+		if _, ok := stands(ctx); frames == nil || fake.handle["pane"] != pane || !ok {
 			t.Errorf("WatchSession(%q) watches %v, want pane %s, and standing", session, fake.handle, pane)
 		}
 		return stands
@@ -212,7 +212,8 @@ func TestSessionScreen(t *testing.T) {
 	byID, byCrew := watch(herdSess.ID, "w1:p3"), watch("yardmaster", "w1:p2")
 	must(api.EndSession(ctx, herdSess.ID, "died", "the runner went away"))
 	must(api.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"pane": "w1:p9"}))
-	if byID(ctx) || byCrew(ctx) {
+	_, id := byID(ctx)
+	if _, crew := byCrew(ctx); id || crew {
 		t.Error("a watch stands past its session's end, or on a crew member's pane of before")
 	}
 	fake.err = store.ErrWatchesFull

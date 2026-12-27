@@ -211,7 +211,7 @@ func (s *Store) SetCrewHandleFor(ctx context.Context, name, user string, handle 
 	}
 	return s.changeCrewSession(name, user, func(w *wtx, _ *CrewMember, st *CrewSession) error {
 		screen, led := st.login()
-		st.Handle = handle
+		st.Handle = keepHold(st.Handle, handle)
 		nowScreen, nowLed := st.login()
 		if nowScreen == screen && nowLed == led {
 			return nil

@@ -12,6 +12,7 @@ import (
 // journal, and what must outlive the daemon is marked on its handle.
 type supervised interface {
 	key() string                                          // names it in the daemon's memory
+	named() (session, user string)                        // names it to store.HoldNudges and LiftNudges
 	journal() string                                      // the bead its events are logged on
 	who(data map[string]any) map[string]any               // names it in an event's data
 	logged(attrs ...any) []any                            // names it in the log, before attrs
@@ -24,8 +25,9 @@ type supervised interface {
 // beadSession is a bead's session, supervised.
 type beadSession struct{ *store.Session }
 
-func (s beadSession) key() string     { return s.ID }
-func (s beadSession) journal() string { return s.Bead }
+func (s beadSession) key() string                   { return s.ID }
+func (s beadSession) named() (session, user string) { return s.ID, "" }
+func (s beadSession) journal() string               { return s.Bead }
 func (s beadSession) who(data map[string]any) map[string]any {
 	data["session"] = s.ID
 	return data
@@ -46,7 +48,8 @@ func (s beadSession) stored(ctx context.Context, api store.API) (map[string]any,
 	return cur.Handle, nil
 }
 
-func (s *memberSession) journal() string { return s.member.Journal }
+func (s *memberSession) named() (session, user string) { return s.member.Name, s.user }
+func (s *memberSession) journal() string               { return s.member.Journal }
 func (s *memberSession) logged(attrs ...any) []any {
 	return append([]any{"crew", s.member.Name, "session", s.label()}, attrs...)
 }

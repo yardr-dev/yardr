@@ -45,6 +45,14 @@ func stat(pid int) (Stat, error) {
 	return Stat{State: state, Start: start, PPID: int(k.Eproc.Ppid), TTY: tty}, nil
 }
 
+func comm(pid int) (string, error) {
+	k, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil {
+		return "", fmt.Errorf("pid %d: %w", pid, err)
+	}
+	return unix.ByteSliceToString(k.Proc.P_comm[:]), nil
+}
+
 // environ reads kern.procargs2, which holds the arguments of pid as well as
 // its environment.
 func environ(pid int) ([]byte, error) {

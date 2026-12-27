@@ -377,6 +377,9 @@ func printHarness(w io.Writer, h store.Harness, has bool, listed *agents.ListedM
 	} else {
 		fmt.Fprintln(w, "  trust: yardr answers no trust dialog of it")
 	}
+	if h.CSIu {
+		fmt.Fprintln(w, "  typing: a person can type into its pane from a client (it reads keys as CSI u)")
+	}
 	fmt.Fprintln(w, "\nMarks its pane is read by")
 	if m := h.Marks; m.Input == "" {
 		fmt.Fprintln(w, "  none known: its input is not told from what it printed")

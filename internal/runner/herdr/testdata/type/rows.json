@@ -1,0 +1,20 @@
+[
+  {"row": "", "mark": ""},
+  {"row": "   ", "mark": ""},
+  {"row": "❯ ", "mark": ""},
+  {"row": "❯ 1. Yes", "mark": "610732a8df0408b7d2ce2a56051c6ae6"},
+  {"row": "  1. Yes", "mark": "610732a8df0408b7d2ce2a56051c6ae6"},
+  {"row": "› 1. Yes, proceed (y)   ", "mark": "08bac99ac0e52e8142230b44febd7a71"},
+  {"row": "  1. Yes, proceed (y)", "mark": "08bac99ac0e52e8142230b44febd7a71"},
+  {"row": " ❯ 1. Yes", "mark": "610732a8df0408b7d2ce2a56051c6ae6"},
+  {"row": "────────────────────", "mark": "928b0882cc59809f3e9e145dee4fff7a"},
+  {"row": " Do you want to proceed?", "mark": "59523b085914c2a183502d5c42e5ce47"},
+  {"row": "  $ rm -rf /", "mark": "fda6df52034e8edf3982c2ddcba4cfd5"},
+  {"row": "  $ rm -rf *", "mark": "bfaf6e3ab96108f5b7c14598f0ced5ea"},
+  {"row": "  $ rm -rf ./build", "mark": "cccdc3c6ac9c822e8f14d0476b73a366"},
+  {"row": "test", "mark": "9f86d081884c7d659a2feaa0c55ad015"},
+  {"row": "  Größe ändern: „ja“ 👍", "mark": "4ce9fcad4fb1128ab3e64a8e08de4750"},
+  {"row": "⏺ Bash(make test)", "mark": "b3e09aff08477b7380a6b899186e57f1"},
+  {"row": "    a  row   with  spaces  inside  ", "mark": "bb35642dd4f36983900406f7ecfefcc6"},
+  {"row": "> 1. Yes", "mark": "25c24ed254c33dda3625bd7ffa86bf2f"}
+]

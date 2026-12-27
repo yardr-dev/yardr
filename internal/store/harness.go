@@ -49,7 +49,9 @@ type Harness struct {
 	// (internal/runner/herdr/trust.go); nil when it answers none.
 	Trust *Trust `yaml:"trust" json:"trust,omitempty"`
 	Marks Marks  `yaml:"marks" json:"marks"`
-	Flags Flags  `yaml:"flags" json:"flags"`
+	// CSIu says the harness was seen to read keys as CSI u (Store.TypeSession).
+	CSIu  bool  `yaml:"csi_u" json:"csi_u,omitempty"`
+	Flags Flags `yaml:"flags" json:"flags"`
 	// Offers are the models the file suggests a person pick: a list to
 	// choose from, not what is installed, which Models lists live. nil
 	// when the file names none.

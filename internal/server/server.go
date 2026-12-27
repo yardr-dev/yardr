@@ -215,6 +215,7 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// The same herdr soft-interrupts an agent for InterruptSession, behind
 	// the pane ownership fence.
 	st.SetInterrupter(runner)
+	st.SetTypist(runner)
 	// How TelemetryShow and TelemetrySet turn the switch and preview the
 	// next request: the CLI's own functions, on this home's state file.
 	st.SetTelemetrySwitch(telemetry.Switch{})

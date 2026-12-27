@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -199,13 +198,10 @@ func TestProvidersSignsInByAPIKey(t *testing.T) {
 	must(t, err)
 	must(t, d.Reconcile(ctx))
 	must(t, d.Reconcile(ctx))
-	r, err := s.GetCrew(ctx, "yardmaster")
-	must(t, err)
-	held := maps.Clone(r.Handle)
-	held[store.NudgeStalled] = "2026-12-16T22:45:00Z"
-	must(t, s.SetCrewHandleFor(ctx, "yardmaster", "", held))
+	must(t, putHold(s, "yardmaster"))
 	f.show(expired + "\n› " + inboxEcho + "\n› ")
-	if r, err = s.GetCrew(ctx, "yardmaster"); err != nil || r.Handle[dispatch.HarnessLoginKey] != nil {
+	r, err := s.GetCrew(ctx, "yardmaster")
+	if err != nil || r.Handle[dispatch.HarnessLoginKey] != nil {
 		t.Fatalf("before sign-in: handle = %v, %v; want unmarked held pane", r.Handle, err)
 	}
 

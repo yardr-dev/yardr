@@ -230,20 +230,40 @@ func (d *Dispatcher) holdBack(ctx context.Context, s store.Session, g store.Grou
 // holdStalled puts a stalled-send hold on the session and tells it. text is
 // what was typed, where it is a nudge the lift may still submit.
 func (d *Dispatcher) holdStalled(ctx context.Context, s supervised, what, text string) {
-	at := d.now().UTC().Format(time.RFC3339)
-	h := withHandle(s.handle(), store.NudgeStalled, at)
-	err := s.put(ctx, d.Store, h)
+	at, err := d.hold(ctx, s, s.handle())
+	h := withHandle(s.handle(), store.NudgeStalled, at) // held for this pass, also where the store refused
 	s.keep(h)
 	hold := func(ctx context.Context) error {
-		cur, err := s.stored(ctx, d.Store)
-		if err != nil || cur["pane"] != h["pane"] {
-			return gone(err) // one started again since is not the one that stalled
-		}
-		return s.put(ctx, d.Store, withHandle(cur, store.NudgeStalled, at))
+		_, err := d.hold(ctx, s, h) // one started again since is not the one that stalled
+		return gone(err)
 	}
 	d.stalledOnce(ctx, s.key(), err, hold, text, func(ctx context.Context) error {
 		return d.tellStall(ctx, s.journal(), s.who(map[string]any{}), h, what)
 	})
+}
+
+// hold puts the hold on s in the pane of h, and answers the one that stands.
+func (d *Dispatcher) hold(ctx context.Context, s supervised, h map[string]any) (string, error) {
+	session, user := s.named()
+	pane, _ := h["pane"].(string)
+	return d.Store.HoldNudges(ctx, session, user, pane)
+}
+
+// putPrompted stores the handle a first prompt's pass left. The hold of one
+// that stalled goes first: a daemon that ends between the two writes leaves the
+// session held, not open to an Enter.
+func (d *Dispatcher) putPrompted(ctx context.Context, s supervised, pass promptPass) error {
+	var err error
+	if pass.stalled {
+		pass.handle[store.NudgeStalled], err = d.hold(ctx, s, pass.handle)
+	}
+	if err == nil {
+		err = s.put(ctx, d.Store, pass.handle)
+	}
+	if err != nil && pass.stalled { // held all the same, and the hold written again
+		d.holdStalled(ctx, s, "the first prompt", "")
+	}
+	return err
 }
 
 // liftHeldNudge ends the hold a stalled send left on s once its input is
@@ -266,11 +286,11 @@ func (d *Dispatcher) liftHeldNudge(ctx context.Context, r Runner, s supervised) 
 	set.mu.Unlock()
 
 	lift := func(why string) {
-		cur, err := s.stored(ctx, d.Store)
-		if err != nil || cur[store.NudgeStalled] == nil || cur["pane"] != handle["pane"] {
-			return
-		}
-		if s.put(ctx, d.Store, withoutHandle(cur, store.NudgeStalled)) != nil {
+		// The hold this pass read alone: a person may have cleared it since, and
+		// typed again.
+		session, user := s.named()
+		held, _ := handle[store.NudgeStalled].(string)
+		if lifted, err := d.Store.LiftNudges(ctx, session, user, held); err != nil || !lifted {
 			return
 		}
 		set.mu.Lock()

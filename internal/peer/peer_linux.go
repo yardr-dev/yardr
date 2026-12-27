@@ -56,6 +56,11 @@ func stat(pid int) (Stat, error) {
 	return p.Stat, err
 }
 
+func comm(pid int) (string, error) {
+	p, err := readStat(pid)
+	return p.comm, err
+}
+
 // group scans /proc for the processes of process group pgid. A process
 // that goes between the listing and its read was not there.
 func group(pgid int) ([]Member, error) {

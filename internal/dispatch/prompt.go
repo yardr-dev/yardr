@@ -572,8 +572,7 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		// The delivery that stalled out of sight is in the input after all:
 		// held as one seen there when it stalled, before any Enter.
 		pass.stalled = true
-		pass.handle = withHandle(handle, store.NudgeStalled, now.UTC().Format(time.RFC3339))
-		delete(pass.handle, promptStalled)
+		pass.handle = withoutHandle(handle, promptStalled) // putPrompted adds the hold
 		return pass
 	}
 	if typed {
@@ -711,7 +710,6 @@ func (d *Dispatcher) pendingPrompt(ctx context.Context, r Runner, key string, ha
 		return pass
 	}
 	pass.stalled = true
-	pass.handle = withHandle(pass.handle, store.NudgeStalled, now.UTC().Format(time.RFC3339))
 	return pass
 }
 

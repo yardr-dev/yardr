@@ -39,7 +39,7 @@ func TestSessionNudgeClear(t *testing.T) {
 	if err := st.CrewStartedFor(ctx, "yardmaster", "", held()); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetCrewHandleFor(ctx, "yardmaster", "hal", held()); err != nil {
+	if err := st.CrewStartedFor(ctx, "yardmaster", "hal", held()); err != nil {
 		t.Fatal(err)
 	}
 	stands := func() (bead, line, hal bool) {

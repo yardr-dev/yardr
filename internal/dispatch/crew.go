@@ -704,10 +704,7 @@ func (d *Dispatcher) crewRunning(ctx context.Context, runner Runner, s *memberSe
 		}
 		pass := d.pendingPrompt(d.holdCheck(ctx, s), runner, key, s.st.Handle, p, status, def.Config, trustAllowed, trustBypass, false)
 		if pass.handle != nil {
-			if err := d.Store.SetCrewHandleFor(ctx, def.Name, s.user, pass.handle); err != nil {
-				if pass.stalled { // held all the same, and the hold written again
-					d.holdStalled(ctx, s, "the first prompt", "")
-				}
+			if err := d.putPrompted(ctx, s, pass); err != nil {
 				return err
 			}
 			// Kept as the session's, as a bead's is: what is marked below

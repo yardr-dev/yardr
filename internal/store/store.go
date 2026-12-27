@@ -225,6 +225,7 @@ type Store struct {
 	// interrupter soft-interrupts an agent for InterruptSession
 	// (SetInterrupter, sessionpane.go); nil where no server owns the store.
 	interrupter Interrupter
+	typist      Typist // SetTypist, sessiontype.go
 	// heldFetch fetches the files of a delivery a mapping card's answer
 	// released, for the process that owns the store (SetHeldFilesFetch,
 	// held.go); nil where no receiver owns the store, and a release then
@@ -280,7 +281,8 @@ type Store struct {
 	// askLocks serialize same-ask decisions, approvals and secret givings
 	// across phases and bbolt batch retries, and keep hook registration
 	// serialized with removal of the hook it is registering (ask before hook).
-	askLocks keyedLocks
+	askLocks  keyedLocks
+	typeTurns keyedLocks // of the calls of TypeSession at a pane
 
 	// closing ends when Close begins, and stops the pump and the settler with
 	// it. The settler works under it, so the git read of the bead it is on

@@ -313,6 +313,9 @@ board and what the daemon last read of their limits, and `SourceStatus`, how
 each source last answered, and `Limits`, the current limits, and `Groups` and
 `Routes`, the yard's groups and routes, cross the same way. A member's device
 is answered as for a method the yard does not have.
+`TypeSession`, which types into that session's pane, crosses sealed alone, on a
+hosted yard too: the edge carries it as ciphertext, and a plain call is refused
+([api.md](api.md#typing-into-a-sessions-pane)).
 Teammates cross with them too: `Teammates`, `UninviteTeammate` and
 `InviteTeammate` are taken from a paired device of the operator down the
 link, as from the yard's own machine, so the operator's paired device reads

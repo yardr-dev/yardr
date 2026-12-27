@@ -323,7 +323,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"kind": "(harnesses/", "version": ", version ", "label": "(harnesses/", "provider": ", by ",
 		"known_as": "known as: ", "needs_password_store": "kept in the system's password store",
 		"aliases": "also asked for as: ", "install": "get it: ", "fetch": "on a Mac or a Linux box without a terminal: version ",
-		"trust": "trust: yardr answers", "marks": "Marks its pane is read by", "flags": "Flags\n",
+		"trust": "trust: yardr answers", "csi_u": "typing: a person can type into its pane", "marks": "Marks its pane is read by", "flags": "Flags\n",
 		"offers": "Models it offers", "session": "Session file locator", "model": "The model its agent reports", "context": "The context its agent holds",
 		"usage": "Tokens a session used", "action": "The latest tool call of its agent", "reads": "read by running its own program", "errors": "Error lines it stops on", "dialogs": "Dialogs it draws",
 		"login": "Login screen", "login_recipe": "Login led by a program", "logout": "Logout, run by a Providers remove card", "login_env": "API key it runs with",

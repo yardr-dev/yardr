@@ -1,0 +1,2 @@
+`internal/store` +131: yardmaster, yardr-ach2 grants on 27 Dec 2026 (notes 49992 and 50104) from the week of 28 Dec for TypeSession, its event, its turn at a pane, the hold it sets and the two calls that alone change a hold for the daemon
+`internal/rpc` +20: yardmaster, yardr-ach2 grant on 27 Dec 2026 from the week of 28 Dec for TypeSession, the rule that takes it sealed alone and the stream's program

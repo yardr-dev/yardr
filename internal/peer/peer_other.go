@@ -18,6 +18,10 @@ func stat(pid int) (Stat, error) {
 	return Stat{}, fmt.Errorf("pid %d: %w", pid, errors.ErrUnsupported)
 }
 
+func comm(pid int) (string, error) {
+	return "", fmt.Errorf("pid %d: %w", pid, errors.ErrUnsupported)
+}
+
 func session(pid int) (int, error) {
 	return 0, fmt.Errorf("pid %d: %w", pid, errors.ErrUnsupported)
 }

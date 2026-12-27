@@ -285,6 +285,8 @@ var Access = map[string]Class{
 	"MarkStopped":         Daemon,
 	"MarkCountDue":        Daemon,
 	"SetHandle":           Daemon,
+	"HoldNudges":          Daemon,
+	"LiftNudges":          Daemon,
 	"RecordUsage":         Daemon,
 	"MarkCleaned":         Daemon,
 	"SnoozeSession":       Agent, // its own pane's session alone, and the two snooze keys alone (store.SnoozeSession)
@@ -298,6 +300,7 @@ var Access = map[string]Class{
 	"SessionScreen":       Operator, // a screen can show what an agent printed, a secret among it
 	"SessionAction":       Operator, // the agent's own words for what it does, which can hold a secret too
 	"InterruptSession":    Operator, // it presses Escape in an agent's pane, stopping its turn
+	"TypeSession":         Operator, // it types into an agent's pane
 	"ClearNudgeHold":      Operator, // a person lifts the hold on yardr's typing into a pane after looking at it
 	"Line":                Operator, // a cmd and a prompt are the operator's to read
 	"ReadyStages":         Operator, // ready stages carry a line's commands and prompts

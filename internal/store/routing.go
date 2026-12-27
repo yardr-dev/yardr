@@ -2169,7 +2169,7 @@ func (s *Store) SetHandle(ctx context.Context, sessionID string, handle map[stri
 		return err
 	}
 	return s.changeSession(sessionID, func(_ *wtx, sess *Session) error {
-		sess.Handle = handle
+		sess.Handle = keepHold(sess.Handle, handle)
 		return nil
 	})
 }

@@ -91,6 +91,10 @@ marks:
   message: "❯"
   error: "⏺⎿●■•▌│┃✗✘⚠!"
 
+# It was seen to read Enter, Tab, Esc and the keys with Ctrl as CSI u, idle, at
+# work and at a question, so a person can type into its pane from a paired device.
+csi_u: true
+
 flags:
   model: --model
   # `claude --help` (2.1.319, 10 Nov 2026): "--effort <level>  Effort level for

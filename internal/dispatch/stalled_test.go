@@ -43,6 +43,24 @@ func stalledSetupOn(t *testing.T, s store.API) (_ store.API, f *crewRunner, d *d
 	}
 }
 
+// putHold holds the session of a bead by its id, or a crew member's own by the
+// member's name, as the daemon does for a send that stalled.
+func putHold(s store.API, session string) error {
+	ctx := context.Background()
+	var h map[string]any
+	if r, err := s.GetCrew(ctx, session); err == nil {
+		h = r.Handle
+	} else if sess, err := s.GetSession(ctx, session); err == nil {
+		h = sess.Handle
+	}
+	pane, _ := h["pane"].(string)
+	hold, err := s.HoldNudges(ctx, session, "", pane)
+	if err == nil && hold == "" {
+		err = fmt.Errorf("%s took no hold: its handle is %v", session, h)
+	}
+	return err
+}
+
 // A stalled nudge is not a delivered one, and it holds the session: herdr did
 // not see the agent take it, so a person's words may share the input with it.
 // The mail stays unnotified and due; nothing is typed or pressed after it,
@@ -161,30 +179,17 @@ type stallFailingStore struct {
 	holds, tells int
 }
 
-func (s *stallFailingStore) SetCrewHandleFor(ctx context.Context, name, user string, h map[string]any) error {
+func (s *stallFailingStore) HoldNudges(ctx context.Context, session, user, pane string) (string, error) {
 	s.mu.Lock()
-	refuse := h[store.NudgeStalled] != nil && s.holds > 0
+	refuse := s.holds > 0
 	if refuse {
 		s.holds--
 	}
 	s.mu.Unlock()
 	if refuse {
-		return errors.New("store unavailable")
+		return "", errors.New("store unavailable")
 	}
-	return s.API.SetCrewHandleFor(ctx, name, user, h)
-}
-
-func (s *stallFailingStore) SetHandle(ctx context.Context, id string, h map[string]any) error {
-	s.mu.Lock()
-	refuse := h[store.NudgeStalled] != nil && s.holds > 0
-	if refuse {
-		s.holds--
-	}
-	s.mu.Unlock()
-	if refuse {
-		return errors.New("store unavailable")
-	}
-	return s.API.SetHandle(ctx, id, h)
+	return s.API.HoldNudges(ctx, session, user, pane)
 }
 
 func (s *stallFailingStore) LogDispatch(ctx context.Context, bead, kind, by string, data map[string]any) error {
@@ -384,24 +389,14 @@ func TestHoldSetBeforeTheTypingIsSeen(t *testing.T) {
 	// test with Error alone.
 	holdCrew := func(t *testing.T, s store.API) func() {
 		return func() {
-			r, err := s.GetCrew(ctx, "yardmaster")
-			if err == nil {
-				r.Handle[store.NudgeStalled] = "held"
-				err = s.SetCrewHandleFor(ctx, "yardmaster", "", r.Handle)
-			}
-			if err != nil {
+			if err := putHold(s, "yardmaster"); err != nil {
 				t.Error(err)
 			}
 		}
 	}
 	holdSession := func(t *testing.T, s store.API, id string) func() {
 		return func() {
-			sess, err := s.GetSession(ctx, id)
-			if err == nil {
-				sess.Handle[store.NudgeStalled] = "held"
-				err = s.SetHandle(ctx, id, sess.Handle)
-			}
-			if err != nil {
+			if err := putHold(s, id); err != nil {
 				t.Error(err)
 			}
 		}

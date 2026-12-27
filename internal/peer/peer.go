@@ -62,6 +62,10 @@ type Stat struct {
 // false) it is errors.ErrUnsupported.
 func Describe(pid int) (Stat, error) { return stat(pid) }
 
+// Comm is the name of the program the process pid runs, as the OS keeps it: the
+// file's base name, cut at 15 characters, without a login shell's "-".
+func Comm(pid int) (string, error) { return comm(pid) }
+
 // Env reads the variables names from the environment the process pid was
 // started with, and answers those that are set there. An environment holds
 // secrets, so no other variable is answered, named in an error or kept: what

@@ -293,6 +293,7 @@ var OperatorCalls = map[string][]string{
 	"SessionScreen":        {"session"},
 	"SessionAction":        {"session"},
 	"InterruptSession":     {"session"},
+	"TypeSession":          {"session", "typing"},
 	"Line":                 {"depot"},
 	"Groups":               {},
 	"Routes":               {},

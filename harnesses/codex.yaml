@@ -116,6 +116,10 @@ marks:
   message: "›"
   error: "⏺⎿●■•▌│┃✗✘⚠!"
 
+# It was seen to read Enter, Tab, Esc and the keys with Ctrl as CSI u, idle, at
+# work and at a question, so a person can type into its pane from a paired device.
+csi_u: true
+
 flags:
   model: --model
   # Codex takes its reasoning effort as the setting model_reasoning_effort,

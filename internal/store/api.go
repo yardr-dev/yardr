@@ -220,7 +220,10 @@ type API interface {
 	SessionScreen(ctx context.Context, session string) (*SessionScreen, error)
 	SessionAction(ctx context.Context, session string) (*SessionAction, error)
 	InterruptSession(ctx context.Context, session string) (*SessionInterrupt, error)
+	TypeSession(ctx context.Context, session string, typing Typing) (*SessionTyped, error)
 	ClearNudgeHold(ctx context.Context, session string) (bool, error)
+	HoldNudges(ctx context.Context, session, user, pane string) (string, error)
+	LiftNudges(ctx context.Context, session, user, hold string) (bool, error)
 	Line(ctx context.Context, depot string) (*Line, error)
 	ReadyStages(ctx context.Context, typ string) ([]map[string]any, error)
 
