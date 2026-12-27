@@ -964,6 +964,24 @@ func TestHookTableRegisterReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	seq := y.ask(t, hookTableAsk("hook add bot --source bot", nil, nil), "yardmaster")
+	card := strings.Join(y.asked(t, seq).Ask.Run.Does, "\n")
+	if !strings.Contains(card, hookKeepsWebhook) {
+		t.Errorf("the replacement card does not say that it registers nothing:\n%s", card)
+	}
+	for _, not := range []string{"the yard registers its webhook", "--secret-hook"} {
+		if strings.Contains(card, not) {
+			t.Errorf("the replacement card says %q:\n%s", not, card)
+		}
+	}
+	customFile := filepath.Join(y.home, "operator", "bot.secret")
+	if _, err := y.PutHook(y.ctx, Hook{Name: "custom", Source: "bot", SecretFile: customFile}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	customSeq := y.ask(t, hookTableAsk("hook add custom --source bot", nil, nil), "yardmaster")
+	customCard := strings.Join(y.asked(t, customSeq).Ask.Run.Does, "\n")
+	if strings.Contains(customCard, "rotating it") || strings.Contains(customCard, "--secret-hook") {
+		t.Errorf("the custom-secret replacement card gives rotation instructions:\n%s", customCard)
+	}
 	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -976,5 +994,16 @@ func TestHookTableRegisterReplacement(t *testing.T) {
 	if _, err := y.AddAsk(y.ctx, y.bead, hookTableAsk("hook add bot --source linear", nil, nil), "yardmaster"); err == nil ||
 		!strings.Contains(err.Error(), "registers its webhooks itself") {
 		t.Fatalf("moving the source across a registration = %v", err)
+	}
+
+	// The way the card names, each step on a card, registers it.
+	for _, argv := range [][]string{{"hook", "rm", "bot"}, {"hook", "add", "bot", "--source", "bot"}} {
+		seq := y.ask(t, Ask{Question: "Go?", To: "mckean", Context: []string{"a", "b"}, Run: &AskRun{Argv: argv}}, "yardmaster")
+		if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
+			t.Fatalf("%v = %v", argv, err)
+		}
+	}
+	if len(hits) != 1 {
+		t.Fatalf("removing the hook and adding it again made %d register calls, want 1", len(hits))
 	}
 }

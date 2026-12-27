@@ -2518,7 +2518,10 @@ URL for the hook, and approving makes the secret and the hook and
 makes that call. No card is written while `hook_public_url` is unset.
 Giving the yard that address is a card of its own: a crew member proposes
 `settings set hook_public_url <url>` as a run ask, and its card shows the
-whole URL each hook is registered at.
+whole URL each hook is registered at. A card that replaces a hook that
+stands registers nothing and says so: what stands at the service stays as
+it is, and where no webhook stands there, or for a new secret, remove the
+hook and add it again, each on a card (`hook rm`, `hook add`).
 
 *(in Linear)* Settings → API → Webhooks: the URL
 `https://<public host>/hooks/linear`, the events Issues and Comments. Its

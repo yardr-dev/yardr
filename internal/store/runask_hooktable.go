@@ -422,6 +422,10 @@ const (
 	hookSecretAgain  = "give the secret again on the hook's own secret card (--secret-hook), or, where the file is the operator's own, remove the hook and add it again, each on a card (hook rm, hook add)"
 )
 
+// hookKeepsWebhook is the line of a replacement card whose source
+// registers its webhooks itself: a replacement makes no register call.
+const hookKeepsWebhook = "it registers no webhook: what stands at the service stays as it is. Where none stands there, or for a new secret, remove the hook and add it again, each on a card (hook rm, hook add)."
+
 // hookTableCard is the card of hook add <name> with a table: a replacement
 // of the hook that stands, or a new hook carrying --says, --makes, --map
 // or --as. It shows the hook now and after, whole: the source where it
@@ -513,7 +517,15 @@ func (w *wtx) hookTableCard(run AskRun, asking bool) (AskRun, error) {
 	if standing.Source != sourceName {
 		first += fmt.Sprintf(" It serves the source %s now.", standing.Source)
 	}
-	does = []string{first, hookSays(d)}
+	does = []string{first}
+	if d.Hook.RegistersSecret() {
+		// The source's own line would promise the register call.
+		said, hook := *d, *d.Hook
+		hook.Register, said.Hook = nil, &hook
+		does = append(does, hookSays(&said), hookKeepsWebhook)
+	} else {
+		does = append(does, hookSays(d))
+	}
 	wasUnknown, wasIdentity := w.hookUnknownState(standing)
 	if identityHearing {
 		line := hookUnknownSays(effectiveUnknown)
@@ -531,9 +543,16 @@ func (w *wtx) hookTableCard(run AskRun, asking bool) (AskRun, error) {
 	} else if wasUnknown != "" {
 		does = append(does, fmt.Sprintf("it has no identity hearing now; its stored --unknown %s was inactive.", wasUnknown))
 	}
-	secretLine := fmt.Sprintf("the signing secret stays in %s (mode 0600), the file the hook stands with; the value is in no note, event or answer, and rotating it is the operator's, who keeps that file.", standing.SecretFile)
-	if standing.SecretFile == HookSecretFile(w.home, name) {
-		secretLine = fmt.Sprintf("the signing secret stays in %s (mode 0600), the file the hook stands with; the value is in no note, event or answer, and rotating it uses the hook's own secret card (--secret-hook %s --source %s).", standing.SecretFile, name, sourceName)
+	secretLine := fmt.Sprintf("the signing secret stays in %s (mode 0600), the file the hook stands with; the value is in no note, event or answer", standing.SecretFile)
+	switch {
+	case d.Hook.RegistersSecret():
+		// A secret card is refused for it, and a secret written to the
+		// file alone does not reach the service.
+		secretLine += "."
+	case standing.SecretFile == HookSecretFile(w.home, name):
+		secretLine += fmt.Sprintf(", and rotating it uses the hook's own secret card (--secret-hook %s --source %s).", name, sourceName)
+	default:
+		secretLine += ", and rotating it is the operator's, who keeps that file."
 	}
 	does = append(does, secretLine)
 	does = append(does, hookTableSection(&standing, proposed)...)
