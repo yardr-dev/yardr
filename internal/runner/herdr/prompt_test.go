@@ -1,6 +1,7 @@
 package herdr
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -1693,13 +1694,24 @@ func TestInputIsExactlyThePrompt(t *testing.T) {
 }
 
 func TestInputEmptyStyledFixtures(t *testing.T) {
+	// Codex's mark at effort max and a rule under its input are coloured
+	// (codex-cli 0.177.3), and the footer under such a rule only in parts.
+	const (
+		mark   = "\x1b[0m\x1b[1m\x1b[38;2;248;183;90m\x1b[48;2;57;57;67m›"
+		rule   = "\x1b[38;2;128;128;128m────────\x1b[0m\n"
+		footer = "  \x1b[38;2;246;226;183mGPT-6.3-Astra low \x1b[0m· \x1b[38;2;171;223;167m~/work \x1b[0m· \x1b[38;2;245;194;231mA title\x1b[0m\n" +
+			"  \x1b[1m←\x1b[0m for agents · \x1b[1m?\x1b[0m for shortcuts     ⚠ \x1b[38;2;196;167;103m1 warning \x1b[0m· \x1b[1mf2 \x1b[0mto view\n"
+		bar = "\x1b[35m┃\x1b[39m"
+	)
 	for _, c := range []struct {
+		name        string // the kind where empty
 		kind        string
 		empty       string
 		placeholder string
 		typed       string
 		login       string
 		dialog      string
+		unread      string // an input that is not told
 	}{
 		{
 			kind: "claude", empty: "────\n❯ \n────\n",
@@ -1731,8 +1743,31 @@ func TestInputEmptyStyledFixtures(t *testing.T) {
 			typed:       "┃ words\n╰─\n",
 			dialog:      "\x1b[35mUpdate available" + strings.Repeat(" ", 35) + "esc\x1b[39m\n┃ \n╰─\n",
 		},
+		{
+			name: "codex, a coloured mark", kind: "codex",
+			placeholder: mark + " \x1b[0m\x1b[2mAsk Codex to do anything\x1b[0m\n\n  gpt-5 · 90% left",
+			typed:       mark + " \x1b[0mwords\n\n  gpt-5 · 90% left",
+		},
+		{
+			name: "codex, coloured rules", kind: "codex",
+			placeholder: rule + "\x1b[1m› \x1b[0m\x1b[2mAsk Codex to do anything\x1b[0m\n" + rule + footer,
+			typed:       rule + "\x1b[1m› \x1b[0mwords\n" + rule + footer,
+		},
+		{
+			name: "codex, a coloured mark between coloured rules", kind: "codex",
+			placeholder: rule + mark + " \x1b[0m\x1b[2mAsk Codex to do anything\x1b[0m\n" + rule + footer,
+			typed:       rule + mark + " \x1b[0mwords\n" + rule + footer,
+		},
+		// A dialog's chosen row, coloured with its mark, is no empty input.
+		{name: "codex, a coloured choice", kind: "codex", unread: "\x1b[36m› 1. Yes\x1b[39m\n"},
+		{name: "codex, a coloured choice over a coloured rule", kind: "codex", unread: "\x1b[36m› 1. Yes\x1b[39m\n" + rule},
+		{name: "claude, a coloured choice", kind: "claude", unread: "\x1b[36m❯ 1. Yes\x1b[39m\n"},
+		{name: "claude, a coloured choice over a coloured rule", kind: "claude", unread: "\x1b[36m❯ 1. Yes\x1b[39m\n" + rule},
+		// The bar is on every row: put back, the empty last one would read
+		// as the input and the words above it be typed over.
+		{name: "opencode, a coloured bar", kind: "opencode", unread: bar + "  \n" + bar + " words\n" + bar + "  \n╰─\n"},
 	} {
-		t.Run(c.kind, func(t *testing.T) {
+		t.Run(cmp.Or(c.name, c.kind), func(t *testing.T) {
 			for _, state := range []struct {
 				name  string
 				text  string
@@ -1743,6 +1778,7 @@ func TestInputEmptyStyledFixtures(t *testing.T) {
 				{name: "placeholder", text: c.placeholder, empty: c.placeholder != ""},
 				{name: "login", text: c.login},
 				{name: "dialog", text: c.dialog},
+				{name: "unread", text: c.unread},
 			} {
 				if state.text == "" {
 					continue
@@ -1765,7 +1801,7 @@ esac`)}
 					hash, clean, err := h.InputBody(context.Background(), map[string]any{
 						"agent": "a1", "pane": "p1", harnessKind: c.kind,
 					})
-					wantClean := state.name != "login" && state.name != "dialog"
+					wantClean := state.name != "login" && state.name != "dialog" && state.name != "unread"
 					if err != nil || clean != wantClean {
 						t.Fatalf("InputBody clean = %v, %v; want %v, nil", clean, err, wantClean)
 					}

@@ -376,8 +376,8 @@ func (h *Herdr) PromptTyped(ctx context.Context, handle map[string]any, prompt s
 }
 
 // InputEmpty reports whether the live harness input is cleanly empty.
-// It refuses dialog, login, unknown-kind and unsure reads, and replaces
-// faint or coloured placeholder runs with blanks before reading the input.
+// It refuses dialog, login, unknown-kind and unsure reads, and reads the
+// input without its placeholder (see typedText).
 func (h *Herdr) InputEmpty(ctx context.Context, handle map[string]any) (bool, error) {
 	pane, _ := handle["pane"].(string)
 	if pane == "" {
@@ -405,11 +405,7 @@ func (h *Herdr) InputEmpty(ctx context.Context, handle map[string]any) (bool, er
 	if dialog, _ := inputDialog(styled, kind); dialog != "" || loginLine(styled, kind) != "" {
 		return false, nil
 	}
-	_, typed := unstyledBy(styled, func(faint bool, fg string) bool {
-		return faint || fg != ""
-	})
-	text := strings.Join(typed, "\n")
-	got, found, clean := inputBody(text, kind)
+	got, found, clean := inputBody(typedText(styled, kind), kind)
 	if !found || !clean {
 		return false, nil
 	}
@@ -460,10 +456,7 @@ func (h *Herdr) InputBody(ctx context.Context, handle map[string]any) (string, b
 	if dialog, _ := inputDialog(styled, kind); dialog != "" || loginLine(styled, kind) != "" {
 		return "", false, nil
 	}
-	_, typed := unstyledBy(styled, func(faint bool, fg string) bool {
-		return faint || fg != ""
-	})
-	got, found, clean := inputBody(strings.Join(typed, "\n"), kind)
+	got, found, clean := inputBody(typedText(styled, kind), kind)
 	if !found || !clean {
 		return "", false, nil
 	}
@@ -473,6 +466,39 @@ func (h *Herdr) InputBody(ctx context.Context, handle map[string]any) (string, b
 	}
 	sum := sha256.Sum256([]byte(normalized))
 	return fmt.Sprintf("%x", sum), true, nil
+}
+
+// typedText is a styled pane of a harness of kind as its input is read: with
+// the faint and coloured characters blanked, which is how a harness draws a
+// placeholder. Two pieces of its own chrome may be coloured too and are kept:
+//
+//   - The mark of the input, only where it is the one coloured thing on its
+//     row. A harness may draw the cursor of a dialog with the same mark and
+//     colour the whole chosen row, where a mark before blanked text would read
+//     as an empty input, and yardr would type into the dialog. A box-drawing
+//     mark, as the bar "┃" of OpenCode and Copilot CLI is, is never put back:
+//     it is on every row, so it can make an empty row under the typed words
+//     the input, and yardr would type over them.
+//   - A rule, unless it begins with the mark, as a row of that bar alone does.
+func typedText(styled, kind string) string {
+	plain, typed := unstyledBy(styled, func(faint bool, fg string) bool { return faint || fg != "" })
+	// lit blanks faint characters alone, so a mark that is coloured shows.
+	_, lit := unstyledBy(styled, func(faint bool, _ string) bool { return faint })
+	m, _ := marksOf(kind)
+	for i, row := range typed {
+		if m.begins(row) {
+			continue
+		}
+		if mark, ok := m.markOf(lit[i]); ok {
+			_, rest, _ := agents.InputMark(m.input, m.unboxed(lit[i]))
+			if !isRule(string(mark)) && slices.Equal(strings.Fields(rest), strings.Fields(m.unboxed(row))) {
+				typed[i] = lit[i]
+			}
+		} else if isRule(plain[i]) && !m.begins(plain[i]) {
+			typed[i] = plain[i]
+		}
+	}
+	return strings.Join(typed, "\n")
 }
 
 // SubmitPrompt presses Enter in the session's pane: what a prompt that is
