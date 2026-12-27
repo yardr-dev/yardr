@@ -280,13 +280,14 @@ func (h *Herdr) keepDir(handle map[string]any, at, key, who string, env map[stri
 	}
 }
 
-// agentHome reads the recorded harness directory, with the daemon's lookup
-// for handles that predate it or whose pane inherited its environment.
+// agentHome is the harness home a session's files are read from: the kind's
+// own directory as the handle records it (agent_home), else what sessionHome
+// answers.
 func (h *Herdr) agentHome(kind store.Harness, handle map[string]any) string {
 	if home := cleanPaneHome(str(handle, agentHomeKey, "")); home != "" {
 		return home
 	}
-	return h.harnessHome(kind.Kind, kind.Model.Home, kind.Model.HomeEnv)
+	return h.sessionHome(handle, kind.Kind, kind.Model.Home, kind.Model.HomeEnv)
 }
 
 // harnessHome is the own directory of an agent of kind, whose file names
@@ -303,17 +304,22 @@ func (h *Herdr) harnessHome(kind, dir, env string) string {
 	return filepath.Join(home, dir)
 }
 
-// sessionHome is the harness home an indexed session's files are read
-// from: the test override, else the pane's HOME recorded at its start
-// with dir under it, else the daemon's home (harnessHome). A crew pane's
-// environment may set HOME apart from the daemon's, and the harness
-// writes its index and transcripts there.
+// sessionHome is the harness home of a session whose handle records no
+// directory of the kind's own: the test override, else the directory the
+// daemon's variable env names, else the pane's HOME recorded at its start with
+// dir under it, else the daemon's HOME with dir under it (harnessHome). A
+// pane's environment may set HOME apart from the daemon's, and the harness
+// writes its index and transcripts there; but a pane that sets HOME alone
+// inherits the daemon's variable, and the harness writes to the directory that
+// names (as readEnv answers for a read by the kind's program).
 func (h *Herdr) sessionHome(handle map[string]any, kind, dir, env string) string {
 	if set := h.AgentHomes[kind]; set != "" {
 		return set
 	}
-	if home := cleanPaneHome(str(handle, paneHome, "")); home != "" {
-		return filepath.Join(home, dir)
+	if env == "" || os.Getenv(env) == "" {
+		if home := cleanPaneHome(str(handle, paneHome, "")); home != "" {
+			return filepath.Join(home, dir)
+		}
 	}
 	return h.harnessHome(kind, dir, env)
 }

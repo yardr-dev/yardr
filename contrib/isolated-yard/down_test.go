@@ -256,6 +256,36 @@ func startDaemon(t *testing.T, d string) int {
 	return pidIn(t, filepath.Join(d, "y", "daemon.lock"))
 }
 
+// yardr-4mvn: a daemon a harness installs in a home of its own inside the yard,
+// and starts with a cleaned environment, has no YARDR_HOME and runs no file of
+// D/bin. It is the yard's by the path it was started as.
+func TestDownStopsAProgramThatRunsFromTheYard(t *testing.T) {
+	d := bare(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemon := filepath.Join(d, "cx", "bin", "daemon")
+	if err := os.MkdirAll(filepath.Dir(daemon), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A copy, not a link, which is what runs from the yard. A child makes it,
+	// so no descriptor of this process holds the file open for writing when a
+	// fork beside it starts it (ETXTBSY).
+	if out, err := exec.Command("cp", exe, daemon).CombinedOutput(); err != nil {
+		t.Fatalf("cp: %v\n%s", err, out)
+	}
+	pid := runSleeper(t, daemon, config.Getenv(config.TestOwnerEnv))
+	out, err := script(t, "pids", d)
+	if err != nil {
+		t.Fatalf("isolated-yard pids: %v\n%s", err, out)
+	}
+	if !slices.Contains(strings.Fields(out), strconv.Itoa(pid)) {
+		t.Fatalf("pids lacks %d, which runs from the yard: %q", pid, out)
+	}
+	down(t, d, pid)
+}
+
 // yardr-npdr: after `go build -o D/bin/yardr`, the yard's server and daemon
 // run a file that D/bin no longer names, and a down that went by the files
 // in D/bin said "stopped and removed" with both still running.
@@ -450,7 +480,8 @@ func TestDownRefusesWhatUpDidNotMake(t *testing.T) {
 	}
 }
 
-// match runs `isolated-yard match home` over lines of "<pid> <environment>"
+// match runs `isolated-yard match home` over lines of
+// "<pid> <command and environment>"
 // and returns what it printed and whether it failed.
 func match(t *testing.T, home string, lines ...string) (string, error) {
 	t.Helper()
@@ -487,6 +518,10 @@ func TestMatchComparesTheHomeAsAString(t *testing.T) {
 			"11 PATH=/bin YARDR_HOME="+home+"/y TERM=x",
 			"12 YARDR_HOME="+home,
 			"13 YARDR_HOME=/private"+home+"/y",
+			// A program that runs from the yard, with no home in its
+			// environment. ps pads the pid.
+			"14 "+home+"/cx/bin/p app-server PATH=/bin",
+			"   15 /private"+home+"/cx/bin/p",
 			// Not the yard's: a longer name, another yard, a real yard,
 			// no home, the home under another name, and a line of no process.
 			"21 YARDR_HOME="+home+"x/y",
@@ -496,9 +531,15 @@ func TestMatchComparesTheHomeAsAString(t *testing.T) {
 			"25 NOT_YARDR_HOME="+home+"/y",
 			"26 YARDR_HOME=/elsewhere"+home+"/y",
 			"x YARDR_HOME="+home+"/y",
+			// Nor these: a program under a longer name or under the home's
+			// name elsewhere, and a system program that a file of the home is
+			// an argument of.
+			"27 "+home+"x/bin/p",
+			"28 /elsewhere"+home+"/bin/p",
+			"29 /bin/cat "+home+"/file",
 		)
-		if err != nil || got != "11 12 13" {
-			t.Errorf("match %q: %q, %v; want 11 12 13", home, got, err)
+		if err != nil || got != "11 12 13 14 15" {
+			t.Errorf("match %q: %q, %v; want 11 12 13 14 15", home, got, err)
 		}
 	}
 	// A home that is all pattern matches itself only.
@@ -857,8 +898,15 @@ func startSleeper(t *testing.T, home, owner string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return runSleeper(t, exe, owner, "YARDR_HOME="+home)
+}
+
+// runSleeper starts exe, this test binary or a copy of it, as a sleeper named
+// to owner as startSleeper names one, with env beside what makes it a sleeper.
+func runSleeper(t *testing.T, exe, owner string, env ...string) int {
+	t.Helper()
 	cmd := exec.Command(exe)
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "ISOLATED_TEST_SLEEPER=1", "YARDR_HOME=" + home}
+	cmd.Env = append([]string{"PATH=/usr/bin:/bin", "ISOLATED_TEST_SLEEPER=1"}, env...)
 	if owner != "" {
 		cmd.Env = append(cmd.Env, config.Env(config.TestOwnerEnv, owner)...)
 	}

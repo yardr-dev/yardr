@@ -184,10 +184,10 @@ const launchReference = "launch_reference"
 // paneHome is a handle key: the HOME a session's pane started with, when its
 // environment sets one (recordAgentHome). An env_file or env_command may set
 // HOME apart from the daemon's, and the harness keeps its sessions there, so
-// the pin lookup and context read of an indexed session (sessionHome) and a
-// read by the kind's program (readEnv) look there. Absent when the pane
-// inherits the daemon's home. The store names it too, as it does agentHomeKey,
-// since the write that ends a crew session copies both off the handle it clears.
+// what reads a session's files (sessionHome) and a read by the kind's program
+// (readEnv) look there. Absent when the pane inherits the daemon's home. The
+// store names it too, as it does agentHomeKey, since the write that ends a crew
+// session copies both off the handle it clears.
 const paneHome = store.HandlePaneHome
 
 // crewSessionReference renders the reference as the first prompt carries it.

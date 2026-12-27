@@ -702,8 +702,10 @@ YARDR_QUIET_RUN=1 go test -run TestGoogleChatWalk -v ./contrib/isolated-yard
 
 `down D` stops a yard by its home, not by its binary. It stops every process
 whose `YARDR_HOME` is D or inside it, whichever yardr it runs and whoever
-started it, together with every process running a file of `D/bin` (the
-herdr server, the stand-in agents) and every exec script its sessions run:
+started it; every program started from inside D, such as a daemon a harness
+installs under its own home there and starts with a cleaned environment;
+every process running a file of `D/bin` (the herdr server, the stand-in
+agents); and every exec script its sessions run:
 
 1. the exec scripts, each by process group, while the server answers with
    their handles and the daemon proves them (see below);
@@ -714,9 +716,9 @@ herdr server, the stand-in agents) and every exec script its sessions run:
    one of the yard's: a file left by a process that died may name someone
    else's;
 4. everything still found, with TERM, then KILL after 5 seconds;
-5. it removes D, looks once more for a process whose home is in it, and
-   exits 1 naming those it finds. If something survived KILL, D is kept and
-   the exit status is 1 as well.
+5. it removes D, looks once more for a process whose home or program is in
+   it, and exits 1 naming those it finds. If something survived KILL, D is
+   kept and the exit status is 1 as well.
 
 Two cases an earlier `down`, which went by the files in `D/bin` alone, left
 running while it printed "stopped and removed":
@@ -737,23 +739,28 @@ own path; otherwise nothing is stopped or removed and the exit status is 2.
 A real yard has neither the name nor the mark, and no process of it has a
 home under `/tmp/iy.*`.
 
-The processes are found by the environment they were started with:
-`ps axeww` on both Linux and macOS. Neither shows another user's processes,
-which an isolated yard does not have. macOS's `ps` also shows no environment
-for the system's own binaries (`/bin/sleep`, `/bin/sh`): one of those is
-found by its home only on Linux. An exec group's running script is one of
-those (`sh -c`, and what it runs): on macOS it is found by its session
-handle instead (`yardr session list --running`), each pid kept only while
-it is alive and its parent chain reaches the daemon, and stopped by process
+The processes are found in one list, `ps axeww` on both Linux and macOS: by
+the environment each was started with, and by the command it was started as,
+which begins with D for a program started by its path there. A program of the
+yard's started by a relative path or under another name, with no
+`YARDR_HOME`, is not found that way. Neither system shows another user's
+processes, which an isolated yard does not have. macOS's `ps` also shows no
+environment for the system's own binaries (`/bin/sleep`, `/bin/sh`): one of
+those is found by its home only on Linux. An exec group's running script is
+one of those (`sh -c`, and what it runs): on macOS it is found by its session
+handle instead (`yardr session list --running`), each pid kept only while it
+is alive and its parent chain reaches the daemon, and stopped by process
 group, since `sh -c` may have forked.
 
 The home is compared as a string, the same way on both: `YARDR_HOME` equal
-to D or a path inside it. It is never made into a pattern, and `down` stops
-nothing when it cannot tell: for a home that is empty, `/` or no isolated
-yard, or when the processes cannot be listed, it says so, exits 1 and
-leaves D. An earlier `down` escaped the home into a regular expression with
-a `sed` expression GNU sed refuses; on Linux the pattern came out empty and
-`down` signalled every process that had any `YARDR_HOME`.
+to D or a path inside it, or a command that begins with a path inside D (both
+also as `/private` and D, which is what `/tmp` is on macOS). It is never made
+into a pattern, and `down` stops nothing when it cannot tell: for a home that
+is empty, `/` or no isolated yard, or when the processes cannot be listed, it
+says so, exits 1 and leaves D. An earlier `down` escaped the home into a
+regular expression with a `sed` expression GNU sed refuses; on Linux the
+pattern came out empty and `down` signalled every process that had any
+`YARDR_HOME`.
 
 `isolated-yard pids D` prints the pids `down D` would stop and stops none.
 
@@ -762,12 +769,13 @@ temp home of your own) stops by itself within a minute of its home going
 away: see "yardr's own state" in
 [docs/configuration.md](../../docs/configuration.md#yardrs-own-state).
 
-`down_test.go` tests the cases above, an exec group's running script among
-them, and the refusals with bare yards, that processes of other yards
-outlive a `down`, and the comparison itself
-(`isolated-yard match <home>`, which reads `<pid> <environment>` lines) with
-homes that hold `.`, `[`, `*`, `+` and spaces. The sleepers it starts as
-processes of other yards end with the test binary that named them too.
+`down_test.go` tests the cases above, an exec group's running script and a
+program inside the yard with no home among them, and the refusals with bare
+yards, that processes of other yards outlive a `down`, and the comparison
+itself (`isolated-yard match <home>`, which reads
+`<pid> <command and environment>` lines) with homes that hold `.`, `[`, `*`,
+`+` and spaces. The sleepers it starts, in the yard and as processes of other
+yards, end with the test binary that named them too.
 
 ## When the test binary is killed
 

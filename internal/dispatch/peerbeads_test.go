@@ -433,10 +433,15 @@ func TestPeerBeadTriesOfTheGroup(t *testing.T) {
 	link(t, a, b, true, true)
 	a.sends(t, "b", map[string]any{store.GroupTries: float64(2)})
 	b.down.Store(true)
+	// The group's count is the bead's also above the daemon's own, which is
+	// for mail and pings.
+	a.d.PeerTries = 1
 	mine := a.bead(t, "Add the export")
 	a.pass(t)
-	if a.get(t, mine.ID).Stage != "build" {
-		t.Fatal("given up after one try of two")
+	// The outbox is what the pass itself writes: the store's settler moves a
+	// bead that was given up some time after.
+	if left := a.waiting(t, "b"); len(left) != 1 || left[0].Attempts != 1 {
+		t.Fatalf("given up after one try of two: %+v", left)
 	}
 	clock.now = clock.now.Add(time.Hour)
 	a.pass(t)

@@ -727,9 +727,9 @@ func isStatus(line string) bool {
 }
 
 // isModel reports whether field is the model Codex names in its status line:
-// gpt- and its version, with its reasoning effort after it, one of the levels
-// its harness file lists. Anything longer may be a person's prose that starts
-// with a model.
+// gpt- and its version, with its reasoning effort after it, any one plain word:
+// a level that the installed Codex names may be in no list yardr has here.
+// Anything longer may be a person's prose that starts with a model.
 func isModel(field string) bool {
 	words := strings.Fields(field)
 	if len(words) < 1 || len(words) > 2 {
@@ -749,8 +749,17 @@ func isModel(field string) bool {
 	if len(words) == 1 {
 		return true
 	}
-	codex, _ := agents.Lookup("codex")
-	return codex.Flags.Effort != nil && slices.Contains(codex.Flags.Effort.Levels, strings.ToLower(words[1]))
+	// A hyphen or an underscore joins the parts of a word, at neither end.
+	effort := strings.ToLower(words[1])
+	for i, r := range effort {
+		switch {
+		case r >= 'a' && r <= 'z':
+		case (r == '-' || r == '_') && i > 0 && i < len(effort)-1:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // isStatusPath reports whether field is the path Codex names in its status

@@ -314,6 +314,73 @@ exit 1
 	}
 }
 
+// A session whose environment moved HOME, and not the kind's own variable, is
+// read under that HOME. A daemon that has the variable set hands it to the
+// pane, and the harness writes there instead.
+//
+// It sets PATH, HOME and CODEX_HOME, so it does not run side by side with the
+// others.
+func TestHerdrCodexUsesPaneHome(t *testing.T) {
+	ctx := context.Background()
+	bin, daemon, pane := t.TempDir(), t.TempDir(), t.TempDir()
+	variable, data := t.TempDir(), t.TempDir()
+	t.Setenv("PATH", bin+":/bin:/usr/bin")
+	t.Setenv("HOME", daemon)
+	scripttest.Write(t, filepath.Join(bin, "codex"), "#!/bin/sh\nexec rm \"$CODEX_HOME/$3\"\n")
+	const id = "12345678-1234-4123-8123-123456789abc"
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each directory the session might be read from has a count of its own.
+	for dir, count := range map[string]int{
+		filepath.Join(daemon, ".codex"): 1, filepath.Join(pane, ".codex"): 2, variable: 3, data: 4,
+	} {
+		write(filepath.Join(dir, "sessions", "2026", "11", "13", "rollout-2026-11-13T10-00-00-"+id+".jsonl"),
+			fmt.Sprintf(`{"payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":%d,"output_tokens":5}}}}`+"\n", count))
+	}
+	h := &Herdr{}
+	for _, c := range []struct {
+		name     string
+		variable string // the daemon's CODEX_HOME
+		handle   map[string]any
+		want     int
+	}{
+		{"nothing on the handle", "", map[string]any{}, 1},
+		{"pane_home alone", "", map[string]any{paneHome: pane}, 2},
+		{"pane_home alone, CODEX_HOME set for the daemon", variable, map[string]any{paneHome: pane}, 3},
+		{"both keys", variable, map[string]any{paneHome: pane, agentHomeKey: data}, 4},
+	} {
+		t.Setenv("CODEX_HOME", c.variable)
+		c.handle[harnessKind], c.handle[agentSession] = "codex", id
+		u, _, missing, err := h.Usage(ctx, c.handle, time.Time{}, false)
+		if err != nil || missing != "" || u.Input != c.want {
+			t.Errorf("%s: Usage = %+v, %q, %v, want input %d", c.name, u, missing, err, c.want)
+		}
+	}
+
+	// What is deleted is in the pane's home too, and the daemon's record stands.
+	t.Setenv("CODEX_HOME", "")
+	record, kept := filepath.Join(pane, ".codex", id), filepath.Join(daemon, ".codex", id)
+	write(record, "")
+	write(kept, "")
+	handle := map[string]any{harnessKind: "codex", agentSession: id, paneHome: pane}
+	if missing, err := h.Forget(ctx, handle); err != nil || missing != "" {
+		t.Errorf("Forget = %q, %v, want deletion in the pane's home", missing, err)
+	}
+	if _, err := os.Stat(record); !os.IsNotExist(err) {
+		t.Errorf("the pane's session record after Forget: %v, want removed", err)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("Forget touched the daemon's home: %v", err)
+	}
+}
+
 // Kimi 2.2.0 skips its trust dialog with KIMI_CODE_TRUST_WORKSPACE=1, so
 // the runner sets it only when automatic trust is allowed. Its env_file
 // cannot override the harness setting or turn the bypass on when trust=false.

@@ -368,12 +368,12 @@ func (d *Dispatcher) push(ctx context.Context, c *yards.Caller, p store.Peer) bo
 				d.Log.Warn("peer message: recording the refusal", "peer", m.Peer, "id", m.ID, "err", err)
 			}
 		default:
-			// A bead is given up sooner than mail: its group says after how
+			// A bead's message has its group's own count, which says after how
 			// many tries the yardmaster is to hear that the yard is not
-			// reached.
+			// reached: it may be fewer than mail's, or more.
 			limit := d.PeerTries
 			if m.Tries > 0 {
-				limit = min(limit, m.Tries)
+				limit = m.Tries
 			}
 			tries, retry, final := d.retry(m.Attempts, limit)
 			if m.Attempts == 0 || final {
