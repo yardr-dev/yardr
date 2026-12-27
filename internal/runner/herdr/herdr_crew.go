@@ -186,8 +186,9 @@ const launchReference = "launch_reference"
 // HOME apart from the daemon's, and the harness keeps its sessions there, so
 // the pin lookup and context read of an indexed session (sessionHome) and a
 // read by the kind's program (readEnv) look there. Absent when the pane
-// inherits the daemon's home.
-const paneHome = "pane_home"
+// inherits the daemon's home. The store names it too, as it does agentHomeKey,
+// since the write that ends a crew session copies both off the handle it clears.
+const paneHome = store.HandlePaneHome
 
 // crewSessionReference renders the reference as the first prompt carries it.
 func crewSessionReference(launch string) string { return "Session reference " + launch + "." }

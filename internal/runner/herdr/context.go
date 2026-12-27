@@ -24,7 +24,7 @@ const contextStartedAt = "context_started_at"
 
 // agentHomeKey is a handle key: the harness home a pane's environment
 // set by the model source's home_env, which its session files are read under.
-const agentHomeKey = "agent_home"
+const agentHomeKey = store.HandleAgentHome
 
 // contextCacheCap bounds each of Herdr's context maps, the transcript pins
 // and the last readings, by least-recently-touched eviction. A live session

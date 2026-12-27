@@ -570,11 +570,11 @@ var deviceCrewConfig = []string{"kind", "model", "effort", "provider", "trust", 
 
 // WithoutCrewConfig is the crew member as a device that is no operator's
 // is told them: without the directory they run in, with the keys of
-// deviceCrewConfig alone in their config, and without the session handles. A
-// handle names the directory the pane started in and the yardr the agent was
-// told to run; the facts a client has use for are read out of it
-// (store.CrewSession.LoginScreen) and stay, with the rest of the record. The
-// record is copied, not changed.
+// deviceCrewConfig alone in their config, and without the session handles or
+// what an ended one left in Uncounted. A handle names the directory the pane
+// started in, its HOME and the yardr the agent was told to run; the facts a
+// client has use for are read out of it (store.CrewSession.LoginScreen) and
+// stay, with the rest of the record. The record is copied, not changed.
 func WithoutCrewConfig(member store.CrewMember) store.CrewMember {
 	member.Dir = ""
 	if member.Config != nil {
@@ -597,10 +597,11 @@ func WithoutCrewConfig(member store.CrewMember) store.CrewMember {
 	return member
 }
 
-// withoutHandles is the session without the handles the runner keeps: the
-// running, the starting and the left.
+// withoutHandles is the session without the handles the runner keeps (the
+// running, the starting and the left) and without Uncounted, which holds the
+// directories copied off the handle of each ended session, for the daemon.
 func withoutHandles(s store.CrewSession) store.CrewSession {
-	s.Handle, s.Starting, s.Left = nil, nil, nil
+	s.Handle, s.Starting, s.Left, s.Uncounted = nil, nil, nil, nil
 	return s
 }
 

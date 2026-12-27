@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"testing"
 	"time"
@@ -25,12 +26,16 @@ type crewCountRunner struct {
 	kind   string
 	noID   bool // the runtime names no id for its agents, as for muse
 	asked  int  // SessionID calls
+
+	env     map[string]any // what a handle keeps of the environment a pane was given
+	counted map[string]any // the handle the last count was asked of
 }
 
 func (c *crewCountRunner) StartCrew(ctx context.Context, r store.CrewMember, user string) (map[string]any, error) {
 	h, err := c.crewRunner.StartCrew(ctx, r, user)
 	if err == nil {
 		h["kind"] = c.kind // the herdr runner's handle says it
+		maps.Copy(h, c.env)
 	}
 	return h, err
 }
@@ -47,6 +52,9 @@ func (c *crewCountRunner) SessionID(_ context.Context, h map[string]any, _ time.
 }
 
 func (c *crewCountRunner) Usage(ctx context.Context, h map[string]any, startedAt time.Time, fallback bool) (store.Usage, bool, string, error) {
+	c.mu.Lock()
+	c.counted = h
+	c.mu.Unlock()
 	return c.reader.Usage(ctx, h, startedAt, fallback)
 }
 
@@ -161,14 +169,22 @@ func TestCrewSessionIsCountedToItsMember(t *testing.T) {
 		// conversation's is the line's two passes and one more.
 		started int
 		end     func(t *testing.T, s store.API, c *crewCountRunner, d *dispatch.Dispatcher, agent string)
+		// moved is a member whose environment set HOME and CODEX_HOME, so
+		// its agent's files stand under those and not under the daemon's.
+		moved bool
 	}{
-		"rotated":                        {"", 2, rotated},
-		"gone":                           {"", 2, gone},
-		"a conversation session is gone": {"hal", 3, gone},
+		"rotated":                        {"", 2, rotated, false},
+		"gone":                           {"", 2, gone, false},
+		"a conversation session is gone": {"hal", 3, gone, false},
+		"rotated, its home moved":        {"", 2, rotated, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s, c, d := crewCountSetup(t, "codex")
+			if tc.moved {
+				c.files.home = t.TempDir()
+				c.env = map[string]any{store.HandlePaneHome: t.TempDir(), store.HandleAgentHome: c.files.home}
+			}
 			// Past the time a session has to live for its start to count: one gone
 			// sooner is a failed start, and is backed off.
 			dispatch.SetClock(d, func() time.Time { return time.Now().Add(2 * store.MinSessionLife) })
@@ -197,6 +213,13 @@ func TestCrewSessionIsCountedToItsMember(t *testing.T) {
 			passes(t, d, 1)
 			want := crewCount{Member: "yardmaster", User: tc.user, Kind: "codex", Agent: agentID(agent), Usage: counts(1000, 600, 50, 400, 0)}
 			wantCrewCounted(t, s, want)
+			// The count was asked of a handle with the directories the ended
+			// one held, and with neither where it held none.
+			for _, key := range []string{store.HandlePaneHome, store.HandleAgentHome} {
+				if got := c.counted[key]; got != c.env[key] {
+					t.Errorf("counted with %s = %v, want %v", key, got, c.env[key])
+				}
+			}
 			for _, user := range []string{"", tc.user} {
 				if left := crewSessionOf(t, s, user).Uncounted; len(left) != 0 {
 					t.Fatalf("the session of %q still waits for %+v", user, left)

@@ -414,7 +414,7 @@ var apiCalls = []apiCall{
 			"`login_screen` says it, and `login_led` that the yard leads the login. Both change with no change to the crew member's definition: read `Crew` again on a `crew_login` event, as on any other whose kind begins `crew_`.\n\n" +
 			"The reply carries each crew member whole, as `curl` shows it, but only the table above is promised. `model` and `kind` are what a client reads of the config. The rest is yardr's own, and a client ignores what it does not know. " +
 			"Over the network a device is sent the records without the operator's configuration: `dir`, the directory the crew member runs in; every key of `config` but `kind`, `model`, `provider`, `trust`, `greet`, `for`, `open_threads`, `set_state` and `mail_peers`, which leaves out the files and commands it names; " +
-			"and the handles of its sessions (`handle`, `starting` and `left`, in the member and in each of its `conversations`), which name that directory too. " +
+			"and, in the member and in each of its `conversations`, the handles of its sessions (`handle`, `starting` and `left`), which name that directory too, and `uncounted`, its ended sessions still to be counted, which can name their `HOME` and harness directories. " +
 			"A device of an operator is sent all of it ([over the network](#over-the-network)).",
 	},
 	{
@@ -423,7 +423,7 @@ var apiCalls = []apiCall{
 		args:     []field{{"name", "string", "the crew member"}},
 		requests: []string{`{"name":"yardmaster"}`, `{"name":"signalman"}`},
 		fields:   crewMember(""),
-		after:    "The record is the one [`Crew`](#crew) lists, and it is sent as `Crew` sends it: over the network without `dir`, the files and commands of `config` and the handles of its sessions, unless the device is an operator's.",
+		after:    "The record is the one [`Crew`](#crew) lists, and it is sent as `Crew` sends it: over the network without `dir`, the files and commands of `config`, the handles of its sessions and `uncounted`, unless the device is an operator's.",
 	},
 	{
 		method:   "Peers",

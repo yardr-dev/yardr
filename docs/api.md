@@ -1095,13 +1095,14 @@ nothing else. What is not the same:
   `config` that names files and commands (`env_file`, `env_command`,
   `env_for_<user>`, `prompt`, `args`). The handles of its sessions name the
   directory too, and the yardr the agent was told to run (`handle`,
-  `starting` and `left`, in the member and in each of its
-  `conversations`). Any other device is sent the records without these,
-  and so is the user's own device. A yard with no operator sends them to
-  no device. Of `config` a device is sent `kind`, `model`, `provider`,
-  `trust`, `greet`, `for`, `open_threads`, `set_state` and `mail_peers`,
-  and no other key. The rest of each record is sent as it is, and the
-  socket tells the whole record.
+  `starting` and `left`), and `uncounted`, its ended sessions still to be
+  counted, can name their `HOME` and harness directories; each is in the
+  member and in each of its `conversations`. Any other device is sent the
+  records without these, and so is the user's own device. A yard with no
+  operator sends them to no device. Of `config` a device is sent `kind`,
+  `model`, `provider`, `trust`, `greet`, `for`, `open_threads`, `set_state`
+  and `mail_peers`, and no other key. The rest of each record is sent as it
+  is, and the socket tells the whole record.
 - **The stream carries the device's own mail alone**: a `mail` or `reaction`
   event is sent only to its parties, and a `mail_read`, `inbox_read` or
   `inbox_shown` receipt only to its reader, however far back the stream
@@ -1896,7 +1897,7 @@ POST /call/Crew
 
 Mail to a crew member that is not running is kept, and read when it next starts. A session whose harness is not logged in reads none either: `login_screen` says it, and `login_led` that the yard leads the login. Both change with no change to the crew member's definition: read `Crew` again on a `crew_login` event, as on any other whose kind begins `crew_`.
 
-The reply carries each crew member whole, as `curl` shows it, but only the table above is promised. `model` and `kind` are what a client reads of the config. The rest is yardr's own, and a client ignores what it does not know. Over the network a device is sent the records without the operator's configuration: `dir`, the directory the crew member runs in; every key of `config` but `kind`, `model`, `provider`, `trust`, `greet`, `for`, `open_threads`, `set_state` and `mail_peers`, which leaves out the files and commands it names; and the handles of its sessions (`handle`, `starting` and `left`, in the member and in each of its `conversations`), which name that directory too. A device of an operator is sent all of it ([over the network](#over-the-network)).
+The reply carries each crew member whole, as `curl` shows it, but only the table above is promised. `model` and `kind` are what a client reads of the config. The rest is yardr's own, and a client ignores what it does not know. Over the network a device is sent the records without the operator's configuration: `dir`, the directory the crew member runs in; every key of `config` but `kind`, `model`, `provider`, `trust`, `greet`, `for`, `open_threads`, `set_state` and `mail_peers`, which leaves out the files and commands it names; and, in the member and in each of its `conversations`, the handles of its sessions (`handle`, `starting` and `left`), which name that directory too, and `uncounted`, its ended sessions still to be counted, which can name their `HOME` and harness directories. A device of an operator is sent all of it ([over the network](#over-the-network)).
 
 ### `GetCrew`
 
@@ -1963,7 +1964,7 @@ POST /call/GetCrew
 | `login_screen` | bool, may be absent | `true` while the running session's harness is not logged in, whether its pane shows the harness's login screen or the harness answered a nudge that it is not logged in; it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says "not logged in" instead, as `yardr chat` does. Absent while it does not, and while no session runs |
 | `login_led` | bool, may be absent | `true` while the yard leads a login for the session: it asked the operator how to log in, and the operator answers at their asks ([`UserAsks`](#userasks)) until the login is made and the session starts again. Absent otherwise. Only the session the yard asked for says it: another session of the same harness that is not logged in is logged in by the same login, and says only `login_screen` |
 
-The record is the one [`Crew`](#crew) lists, and it is sent as `Crew` sends it: over the network without `dir`, the files and commands of `config` and the handles of its sessions, unless the device is an operator's.
+The record is the one [`Crew`](#crew) lists, and it is sent as `Crew` sends it: over the network without `dir`, the files and commands of `config`, the handles of its sessions and `uncounted`, unless the device is an operator's.
 
 ### `Peers`
 

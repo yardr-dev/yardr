@@ -1192,6 +1192,39 @@ func TestUserSettingsTellsADeviceThePromisedSettingsAlone(t *testing.T) {
 	check("with jo a member", "sam's device", settings(tablet.Token), words)
 }
 
+// An ended crew session waits for its count with the HOME and harness
+// directory it ran in, copied off its handle, so a device that is no
+// operator's is told no uncounted, in the member or in a conversation, as it
+// is told no handle. A device of the operator is told them.
+func TestUserCrewTellsUncountedToTheOperatorsDeviceAlone(t *testing.T) {
+	st, u, jos := userYard(t)
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	tablet, err := st.AddDevice(ctx, "sam", "tablet", "jo")
+	must(err)
+	_, err = st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_for_sam": "/srv/sam.env"}}, "jo")
+	must(err)
+	for _, user := range []string{"", "sam"} {
+		must(st.CrewStartedFor(ctx, "yardmaster", user, map[string]any{store.HandlePaneHome: "/srv/ym", store.HandleAgentHome: "/srv/ym/claude"}))
+		must(st.CrewStoppedFor(ctx, "yardmaster", user, "done"))
+	}
+	h := u.Handler()
+	for method, body := range map[string]string{"Crew": `{}`, "GetCrew": `{"name":"yardmaster"}`} {
+		if got := call(t, h, tablet.Token, method, body); strings.Contains(got, "uncounted") || strings.Contains(got, "/srv/ym") {
+			t.Errorf("%s from sam's device is answered %s, want no uncounted and no directory of its sessions", method, got)
+		}
+		got := call(t, h, jos, method, body)
+		if strings.Count(got, `"uncounted":[`) != 2 || strings.Count(got, `"pane_home":"/srv/ym","agent_home":"/srv/ym/claude"`) != 2 {
+			t.Errorf("%s from the operator's device is answered %s, want the member's uncounted and sam's, with their directories", method, got)
+		}
+	}
+}
+
 // A device's stream carries a setting_changed for every key, but its value
 // only for a setting the device is told, as in Settings: sam's stream has
 // the operator's value and none for hook_public_url, max_sessions, the

@@ -220,12 +220,33 @@ func (s *Store) SetCrewHandleFor(ctx context.Context, name, user string, handle 
 	})
 }
 
+// CrewUncounted is a session of a crew member that ended and whose agent's
+// count of tokens is due: what the daemon needs to read it from the agent's
+// own session file, taken off the handle as the session ended.
+type CrewUncounted struct {
+	// AgentSession is the id of the session the agent keeps in its own file
+	// (HandleAgentSession), by which the file is found. "" where the runtime
+	// named none while the session ran: the count then says so.
+	AgentSession string `json:"agent_session,omitempty"`
+	// Kind is the harness kind of the agent (HandleKind), which says where
+	// its file is and which of its lines count.
+	Kind      string     `json:"kind,omitempty"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
+	// StoppedAt is when the session ended, by the store's clock: the daemon
+	// waits for the agent to write its own total from then (dispatch.usage).
+	StoppedAt time.Time `json:"stopped_at"`
+	// PaneHome and AgentHome are where the session's environment put HOME and
+	// the harness's directory (HandlePaneHome, HandleAgentHome), not the daemon's.
+	PaneHome  string `json:"pane_home,omitempty"`
+	AgentHome string `json:"agent_home,omitempty"`
+}
+
 // addUncounted adds the session that is ending to Uncounted, from what its
 // handle holds, so that the daemon can read what its agent used once the agent
 // has written it. The write that calls it clears the handle or moves it to Left,
 // and the next session's replaces it, so this is the one chance to keep the
-// agent's id with the session. A session with no handle started no agent, and
-// has nothing to count.
+// agent's id and homes with the session. A session with no handle started no
+// agent, and has nothing to count.
 func (st *CrewSession) addUncounted(at time.Time) {
 	if len(st.Handle) == 0 {
 		return
@@ -233,6 +254,8 @@ func (st *CrewSession) addUncounted(at time.Time) {
 	due := CrewUncounted{StoppedAt: at}
 	due.AgentSession, _ = st.Handle[HandleAgentSession].(string)
 	due.Kind, _ = st.Handle[HandleKind].(string)
+	due.PaneHome, _ = st.Handle[HandlePaneHome].(string)
+	due.AgentHome, _ = st.Handle[HandleAgentHome].(string)
 	if st.StartedAt != nil {
 		started := *st.StartedAt
 		due.StartedAt = &started

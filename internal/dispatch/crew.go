@@ -493,11 +493,18 @@ func (d *Dispatcher) crewUsage(ctx context.Context, members []store.CrewMember) 
 // session of name's user ("": the line session), oldest first.
 func (d *Dispatcher) crewSessionUsage(ctx context.Context, r UsageReader, name, user string, st store.CrewSession) {
 	for _, due := range st.Uncounted {
-		// The agent's file is found by its kind and its id alone. The handle
-		// is gone, and with it what a match by worktree would go by (a crew
-		// member runs in a directory of its own, not a bead's worktree), so a
-		// kind that herdr names no id for has none to count.
+		// The agent's file is found by its kind and its id, under the directories
+		// the session's environment put it in, where the entry kept any. The
+		// handle is gone, and with it what a match by worktree would go by (a
+		// crew member runs in a directory of its own, not a bead's worktree), so
+		// a kind that herdr names no id for has none to count.
 		handle := map[string]any{store.HandleKind: due.Kind, AgentSession: due.AgentSession}
+		if due.PaneHome != "" {
+			handle[store.HandlePaneHome] = due.PaneHome
+		}
+		if due.AgentHome != "" {
+			handle[store.HandleAgentHome] = due.AgentHome
+		}
 		said := "usage:crew:" + name + ":" + user + ":" + due.AgentSession
 		// The handle is gone, and with it what a match by worktree would go
 		// by, so the start is never read; a session that never started one

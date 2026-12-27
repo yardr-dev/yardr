@@ -349,16 +349,33 @@ func TestRecordCrewUsage(t *testing.T) {
 	}
 
 	before := time.Now().Truncate(time.Microsecond)
-	started := run("", map[string]any{"agent": "ym-1", "kind": "claude", "agent_session": "a1"}, false)
+	started := run("", map[string]any{"agent": "ym-1", "kind": "claude", "agent_session": "a1", "pane_home": "/srv/ym", "agent_home": "/srv/ym/claude"}, false)
 	run("", map[string]any{"agent": "ym-2", "kind": "claude", "agent_session": "a2"}, true)
-	run("", nil, false)                                                                          // no agent was started: nothing to count
-	run("", map[string]any{"agent": "ym-4", "kind": "muse"}, false)                              // the runtime named no id
-	run("hal", map[string]any{"agent": "ym-hal", "kind": "codex", "agent_session": "h1"}, false) // a conversation's session
+	run("", nil, false)                                             // no agent was started: nothing to count
+	run("", map[string]any{"agent": "ym-4", "kind": "muse"}, false) // the runtime named no id
+	// A conversation's sessions: one whose environment moved both, and one that moved neither.
+	run("hal", map[string]any{"agent": "ym-hal", "kind": "codex", "agent_session": "h1", "pane_home": "/srv/hal", "agent_home": "/srv/hal/codex"}, false)
+	run("hal", map[string]any{"agent": "ym-hal-2", "kind": "codex", "agent_session": "h2"}, false)
 	if got := waiting(""); !slices.Equal(got, []string{"a1", "a2", ""}) {
 		t.Fatalf("waiting for the line session = %q, want a1, a2 and the one with no id", got)
 	}
-	if got := waiting("hal"); !slices.Equal(got, []string{"h1"}) {
-		t.Fatalf("waiting for hal = %q, want h1, and none on the line session's list", got)
+	if got := waiting("hal"); !slices.Equal(got, []string{"h1", "h2"}) {
+		t.Fatalf("waiting for hal = %q, want h1 and h2, and none on the line session's list", got)
+	}
+	// Each entry keeps the directories of its handle, which the count is read
+	// under, and neither where the handle had none.
+	homes := func(user string) []string {
+		out := []string{}
+		for _, due := range crew().Session(user).Uncounted {
+			out = append(out, due.PaneHome+"|"+due.AgentHome)
+		}
+		return out
+	}
+	if got := homes(""); !slices.Equal(got, []string{"/srv/ym|/srv/ym/claude", "|", "|"}) {
+		t.Errorf("homes of the line session = %q, want a1's, and none for a2 and the one with no id", got)
+	}
+	if got := homes("hal"); !slices.Equal(got, []string{"/srv/hal|/srv/hal/codex", "|"}) {
+		t.Errorf("homes of hal's = %q, want h1's, and none for h2", got)
 	}
 	// The entry holds what the handle held, and when the session began and ended.
 	first := crew().Uncounted[0]
@@ -434,8 +451,8 @@ func TestRecordCrewUsage(t *testing.T) {
 	if err := s.RecordCrewUsage(ctx, "yardmaster", "hal", "h1", usage); err != nil {
 		t.Fatal(err)
 	}
-	if got := waiting(""); !slices.Equal(got, []string{"a1"}) || len(waiting("hal")) != 0 {
-		t.Fatalf("waiting = %q, hal's %q: want a1 alone", got, waiting("hal"))
+	if got := waiting(""); !slices.Equal(got, []string{"a1"}) || !slices.Equal(waiting("hal"), []string{"h2"}) {
+		t.Fatalf("waiting = %q, hal's %q: want a1 alone, and h2", got, waiting("hal"))
 	}
 	evs = events()
 	if len(evs) != 3 {

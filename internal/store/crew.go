@@ -208,31 +208,16 @@ type CrewSession struct {
 	Uncounted []CrewUncounted `json:"uncounted,omitempty"`
 }
 
-// CrewUncounted is a session of a crew member that ended and whose agent's
-// count of tokens is due: what the daemon needs to read it from the agent's
-// own session file, taken off the handle as the session ended.
-type CrewUncounted struct {
-	// AgentSession is the id of the session the agent keeps in its own file
-	// (HandleAgentSession), by which the file is found. "" where the runtime
-	// named none while the session ran: the count then says so.
-	AgentSession string `json:"agent_session,omitempty"`
-	// Kind is the harness kind of the agent (HandleKind), which says where
-	// its file is and which of its lines count.
-	Kind      string     `json:"kind,omitempty"`
-	StartedAt *time.Time `json:"started_at,omitempty"`
-	// StoppedAt is when the session ended, by the store's clock: the daemon
-	// waits for the agent to write its own total from then (dispatch.usage).
-	StoppedAt time.Time `json:"stopped_at"`
-}
-
 // Keys of a session's handle that the store reads besides the daemon and the
-// runner: the id of the session the agent keeps in its own file, which the
-// dispatcher records while the session runs, and the kind of harness the runner
-// started it as. The write that ends a crew session copies both to its entry in
-// Uncounted, since its handle does not outlive it.
+// runner: the id of the agent's own session, which the dispatcher records while
+// it runs, the harness kind the runner started it as, and the HOME and harness
+// directory its environment set. The write that ends a crew session copies them
+// to its entry in Uncounted, since its handle does not outlive it.
 const (
 	HandleAgentSession = "agent_session"
 	HandleKind         = "kind"
+	HandlePaneHome     = "pane_home"
+	HandleAgentHome    = "agent_home"
 )
 
 func (s CrewSession) Live() bool { return s.State == "running" }

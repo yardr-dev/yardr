@@ -587,8 +587,11 @@ session itself. The handle does not outlive the session, so the write that ends
 it, whatever ends it (a rotation, a restart, a crew member stopped or disabled,
 `yardr down`, or the session being gone), copies the id to `uncounted` on the
 crew member's record (`yardr crew show <name> --json`, in the member and in each
-of its `conversations`), with the harness `kind` and when the session started
-and stopped.
+of its `conversations`), with the harness `kind`, when the session started and
+stopped, and, where its environment set them, the `HOME` it started with
+(`pane_home`) and the directory a variable such as `CLAUDE_CONFIG_DIR` moved its
+harness's files to (`agent_home`), so that the count looks where a bead's
+session's would.
 
 The next pass reads the count of each entry and records it in one write: the
 entry comes off `uncounted`, and a `crew_usage` event on no bead says what the
