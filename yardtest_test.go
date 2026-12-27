@@ -5787,6 +5787,16 @@ wait
 	pollUntil(t, 2*time.Second, 10*time.Millisecond, func(time.Time) bool { return !waiting() }, func(time.Duration) { t.Fatal("queued command missed TERM") })
 }
 
+// stopchildFunc is the shell function the term report's probes stop a process
+// with: it sends STOP until ps shows $1 stopped.
+const stopchildFunc = `stopchild() {
+  until case $(ps -o stat= -p "$1") in T*) true ;; *) false ;; esac; do
+    kill -STOP "$1"
+    sleep 0.01
+  done
+}
+`
+
 // A process of the gate's group that the TERM does not end is named a moment
 // after the group kill, with its state, beside its state in the listing made
 // before it: a stopped one (T) keeps the signal pending until it is continued,
@@ -5795,18 +5805,21 @@ wait
 // and the report then could not tell which of the two they were. The probe is
 // the script's own trap over a group of the shell, one of each, and no lock.
 // The stopped one is no child of the shell: sh with no job control continues
-// a stopped child of its own.
+// a stopped child of its own. One STOP is not enough to stop it: on macOS a
+// STOP that arrives while a process is still in its exec can be lost, and the
+// process runs on, so the probes send STOP until ps shows it stopped. A second
+// STOP to a stopped process does nothing.
 func TestYardTestTermReportNamesWhatOutlivesTheGroupKill(t *testing.T) {
 	t.Parallel()
 	b := gateScript(t)
 	dir := t.TempDir()
-	probe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termlist") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
+	probe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termlist") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + stopchildFunc + `
 d=$1
 trap '' TERM
 sleep 30 >/dev/null 2>&1 &
 echo $! > "$d/ignorer.pid"
 (sleep 30 >/dev/null 2>&1 & echo $! > "$d/stopped.pid")
-kill -STOP "$(cat "$d/stopped.pid")"
+stopchild "$(cat "$d/stopped.pid")"
 trap onterm TERM
 echo $$ > "$d/ready"
 wait
@@ -5899,11 +5912,11 @@ wait
 	// when its shell dies. The kernel sends HUP and CONT to that group; the
 	// watcher must ignore HUP long enough to report a sibling that ignores it.
 	hupDir := t.TempDir()
-	hupProbe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termlist") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + `
+	hupProbe := scriptFunc(t, b, "termreport") + scriptFunc(t, b, "termlist") + scriptFunc(t, b, "termsurvivors") + scriptFunc(t, b, "onterm") + stopchildFunc + `
 d=$1
 trap '' TERM
 (sleep 30 >/dev/null 2>&1 & echo $! > "$d/stopped.pid")
-kill -STOP "$(cat "$d/stopped.pid")"
+stopchild "$(cat "$d/stopped.pid")"
 (trap '' HUP; echo ready > "$d/hup-ready"; exec sleep 30 >/dev/null 2>&1) &
 echo $! > "$d/hup.pid"
 while [ ! -e "$d/hup-ready" ]; do sleep 0.01; done
