@@ -222,8 +222,14 @@ func main() {
 				f.Close()
 			}
 			// The harness's screen: its input's mark, as HarnessScreen
-			// reads it (internal/runner/herdr/herdr.go).
-			os.WriteFile(panePath(), []byte("❯ \n"), 0o600)
+			// reads it (internal/runner/herdr/herdr_screen.go). Two starts
+			// can be released together (see holdAgentStart), and writing
+			// the pane in place empties it first. So each writes a file of
+			// its own and renames it over the pane: a read finds the old
+			// screen or the new one, never an emptied one.
+			tmp := panePath() + "." + strconv.Itoa(os.Getpid())
+			os.WriteFile(tmp, []byte("❯ \n"), 0o600)
+			os.Rename(tmp, panePath())
 			fmt.Printf("{\"result\":{\"type\":\"agent_started\",\"agent\":{\"agent_name\":%q}}}\n", name)
 		case "prompt":
 			name, text := "", ""
