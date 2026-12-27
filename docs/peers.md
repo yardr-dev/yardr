@@ -2014,6 +2014,11 @@ note that says why:
 | `refused` | the other yard did not take the bead (the reasons [below](#what-arrives), in this yard's words), or this yard did not send it: the bead is too large (a title over 512 bytes, a body over 64 KB), or its branch has commits of this yard's own since the other yard returned it ([a bead sent again](#a-bead-sent-again)) |
 | `undelivered` | the message was posted as often as the group's `tries` (5, about 8 minutes with the daemon's waits; `--set tries=<n>`) and the yard was never reached; the link stopped carrying `bead` out (`peer allow --no-send bead`); the link was removed while the bead was there; or this yard did not send it: the peer is linked no more, or its link carries no `bead` out |
 
+The other yard can return these two names as well: a close there returns
+`refused`, with its reason among the notes, and a flow there can name either.
+The actor is then `peer:<name>`, and a branch that came with it is not taken
+([Code that comes back](#code-that-comes-back)).
+
 A try that does not reach the yard counts for every bead that waits for it,
 also one behind mail the yard does not take: what is counted is that the
 yard was not reached. Mail and pings keep their own count (24). The note of
@@ -3073,7 +3078,11 @@ applied, with a note by `yard` that the branch was not taken and why
 
 - the bead's depot is a dir depot, or the bead has none;
 - the remote the branch was pushed to is not this depot's remote, or the depot
-  has no remote of that name.
+  has no remote of that name;
+- the bead came back as `refused` or `undelivered`: a flow here routes those
+  two to a stage for a bead that nobody has worked, which must not start on
+  another yard's commits. The note names the branch and the commit, which the
+  other yard pushed to the remote.
 
 What came back is then the outcome and the notes. For work whose result is
 words that is all there is to take.

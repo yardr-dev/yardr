@@ -1047,15 +1047,15 @@ func leftStay(tx *bolt.Tx, rec *peerSent) (bool, error) {
 	return row.Status != "open" || row.Stage != rec.Stage || entered != rec.Entered, err
 }
 
-// PeerFetch is a branch a peer returned for a bead of this yard, to be
-// taken before the bead's outcome is applied: Git as the return names it,
-// from Remote of Depot (the bead's group's GroupRemote), into the bead's own
-// branch Into. Attempts counts the fetches that failed, of the Tries its
-// group allows, with Error the last one's and RetryAt when the next is due.
+// PeerFetch is a branch a peer returned for a bead of this yard, to be taken
+// before Outcome is applied: Git, from Remote of Depot (the bead's group's
+// GroupRemote), into the bead's own branch Into. Attempts counts failed
+// fetches of the group's Tries, Error is the last's, RetryAt when next is due.
 type PeerFetch struct {
 	Bead     string     `json:"bead"`
 	Message  string     `json:"message"`
 	Peer     string     `json:"peer"`
+	Outcome  string     `json:"outcome"`
 	Depot    Depot      `json:"depot"`
 	Remote   string     `json:"remote"`
 	Into     string     `json:"into"`
@@ -1089,7 +1089,7 @@ func (s *Store) PeerFetches(ctx context.Context) ([]PeerFetch, error) {
 			if rec.GaveUp != nil && row.Hold {
 				return nil
 			}
-			f := PeerFetch{Bead: h.of(rec.Bead), Message: rec.Message, Peer: rec.Was, Into: Branch(row.ID), Git: *rec.Git,
+			f := PeerFetch{Bead: h.of(rec.Bead), Message: rec.Message, Peer: rec.Was, Outcome: rec.Outcome, Into: Branch(row.ID), Git: *rec.Git,
 				Attempts: rec.Attempts, Error: rec.Error, RetryAt: rec.RetryAt, Remote: PeerRemote, Tries: PeerBeadTries}
 			if rec.GaveUp != nil {
 				// Released since: a round of its own.

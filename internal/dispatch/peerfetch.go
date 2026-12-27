@@ -23,10 +23,11 @@ import (
 const branchTimeout = 60 * time.Second
 
 // fetches takes the branches that came back from peers and are due: each
-// is fetched, checked and made its bead's own (store.TakePeerBranch), and
-// the store then applies the outcome. One that fails is tried again after
-// a wait that doubles from Backoff up to BackoffMax, as an issue move is,
-// and after the tries of its bead's group the bead is held.
+// is fetched, checked and made its bead's own (store.TakePeerBranch), or
+// left where it is for a bead that came back as refused or undelivered,
+// and the store then applies the outcome. One that fails is tried again
+// after a wait that doubles from Backoff up to BackoffMax, as an issue
+// move is, and after the tries of its bead's group the bead is held.
 func (d *Dispatcher) fetches(ctx context.Context) {
 	fs, err := d.Store.PeerFetches(ctx)
 	if err != nil {
@@ -43,9 +44,17 @@ func (d *Dispatcher) fetches(ctx context.Context) {
 		if f.RetryAt != nil && d.now().Before(*f.RetryAt) {
 			continue
 		}
-		cctx, cancel := context.WithTimeout(ctx, branchTimeout)
-		why, err := store.TakePeerBranch(cctx, f)
-		cancel()
+		var why string
+		var err error
+		// A flow routes these two to a stage for a bead nobody has worked,
+		// which must not start on another yard's commits.
+		if f.Outcome == store.OutcomeRefused || f.Outcome == store.OutcomeUndelivered {
+			why = "a bead that comes back as " + f.Outcome + " brings no code"
+		} else {
+			cctx, cancel := context.WithTimeout(ctx, branchTimeout)
+			why, err = store.TakePeerBranch(cctx, f)
+			cancel()
+		}
 		if err == nil {
 			if why == "" {
 				d.Log.Info("branch of a bead taken from its peer", "bead", f.Bead, "peer", f.Peer, "branch", f.Git.Branch, "commit", f.Git.Commit, "into", f.Into)

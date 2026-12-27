@@ -387,16 +387,24 @@ func TestPeerCodeNotWhatTheReturnNames(t *testing.T) {
 
 // Code that is not this yard's to take is no error: the outcome is
 // applied, with a note that says why the branch was not taken. A bead of a
-// dir depot, and a peer group whose remote is another repository than the
-// branch was pushed to.
+// dir depot, a peer group whose remote is another repository than the
+// branch was pushed to, and a bead that comes back as refused or
+// undelivered, which a flow here sends to a stage for a bead nobody has
+// worked.
 func TestPeerCodeNotTaken(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		dir  bool
-		want string
+		dir, otherRemote bool
+		// back is the outcome b returns the bead with, by its flow, or by
+		// closing it with closed as the reason.
+		back, closed string
+		want         string
 	}{
-		"a dir depot":    {dir: true, want: "depot web is a directory, which has no branches"},
-		"another remote": {want: "and the remote upstream of depot web is file://"},
+		"a dir depot":       {dir: true, back: "done", want: "depot web is a directory, which has no branches"},
+		"another remote":    {otherRemote: true, back: "done", want: "and the remote upstream of depot web is file://"},
+		"closed there":      {back: "refused", closed: "no export is wanted", want: "a bead that comes back as refused brings no code"},
+		"refused there":     {back: "refused", want: "a bead that comes back as refused brings no code"},
+		"undelivered there": {back: "undelivered", want: "a bead that comes back as undelivered brings no code"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			clock := newClock()
@@ -405,16 +413,22 @@ func TestPeerCodeNotTaken(t *testing.T) {
 			remote := sharedRemote(t)
 			bRepo := b.clones(t, remote)
 			b.takes(t, "a", "web")
+			// taking names neither refused nor undelivered, and b's flow is
+			// to say both.
+			putFlow(t, b, "taking", "work -> returned on done | returned on refused | returned on undelivered\nreturned terminal\n")
 			ctx := context.Background()
 			aRepo := ""
-			if tc.dir {
+			switch {
+			case tc.dir:
 				must(t, a.api.PutDepot(ctx, store.Depot{Name: "web", Path: t.TempDir(), Kind: store.DepotDir}, "jo"))
 				putFlow(t, a, "sending", sending)
 				must(t, a.api.SetFlowPointer(ctx, "web", "", "sending", "jo"))
 				a.sends(t, "b", nil)
-			} else {
+			case tc.otherRemote:
 				aRepo = a.sendsFrom(t, remote, "b", map[string]any{store.GroupRemote: "upstream"})
 				gitIn(t, aRepo, "remote", "add", "upstream", sharedRemote(t))
+			default:
+				aRepo = a.sendsFrom(t, remote, "b", nil)
 			}
 			mine := a.bead(t, "Add the export")
 			a.pass(t)
@@ -422,21 +436,44 @@ func TestPeerCodeNotTaken(t *testing.T) {
 			if tc.dir && theirs.Peer.Git != nil {
 				t.Fatalf("a dir depot's bead came with a base: %+v", theirs.Peer.Git)
 			}
-			b.builds(t, bRepo, theirs)
-			b.done(t, theirs.ID)
+			commit := b.builds(t, bRepo, theirs)
+			if tc.closed != "" {
+				_, err := b.api.CloseBead(ctx, theirs.ID, tc.closed, store.Expect{}, "jo")
+				must(t, err)
+			} else {
+				_, err := b.api.Done(ctx, theirs.ID, tc.back, "", store.Expect{}, "builder")
+				must(t, err)
+			}
 			b.pass(t)
 			a.pass(t)
-			got := a.settled(t, mine.ID, "review")
+			stage := "review"
+			if tc.back != "done" {
+				stage = "decide"
+			}
+			got := a.settled(t, mine.ID, stage)
 			away := got.Away()
 			if got.Hold || away.FetchedAt != nil || !strings.Contains(away.NotTaken, tc.want) ||
 				!strings.Contains(away.CodeLine(mine.ID), "was not taken: ") {
 				t.Fatalf("a's bead = %+v, %+v", got, away)
 			}
-			if ns := a.notes(t, mine.ID); len(ns) != 1 || !strings.Contains(ns[0].Text, "that this yard did not take: ") || !strings.Contains(ns[0].Text, tc.want) {
+			// The reason of a close is a note of b's, ahead of this yard's on
+			// the code it left.
+			ns := a.notes(t, mine.ID)
+			if tc.closed != "" {
+				if len(ns) == 0 || !strings.Contains(ns[0].Text, tc.closed) {
+					t.Fatalf("a's notes = %+v", ns)
+				}
+				ns = ns[1:]
+			}
+			left := fmt.Sprintf("(%s at %s) that this yard did not take: ", store.Branch(theirs.ID), commit[:12])
+			if len(ns) != 1 || !strings.Contains(ns[0].Text, left) || !strings.Contains(ns[0].Text, tc.want) {
 				t.Fatalf("a's notes = %+v", ns)
 			}
-			if not := a.beadEvents(t, mine.ID, "peer_bead_not_fetched"); len(not) != 1 || not[0].Data["held"] != nil {
+			if not := a.beadEvents(t, mine.ID, "peer_bead_not_fetched"); len(not) != 1 || not[0].Data["held"] != nil || not[0].Data["reason"] != away.NotTaken {
 				t.Fatalf("a's peer_bead_not_fetched = %+v", not)
+			}
+			if adv := a.beadEvents(t, mine.ID, "advanced"); len(adv) != 1 || adv[0].Actor != "peer:b" || adv[0].Data["outcome"] != tc.back {
+				t.Fatalf("a's advanced = %+v", adv)
 			}
 			if aRepo != "" && branchAt(t, aRepo, store.Branch(mine.ID)) != "" {
 				t.Fatal("a made a branch of code it did not take")
