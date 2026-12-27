@@ -1071,6 +1071,9 @@ func TestLoadRefuses(t *testing.T) {
 		"usage, cache in input of none":       {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i, cache_in_input: true}]\n", "usage: entry 1: cache_in_input names no cache_read"},
 		"usage, cache in input without input": {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, cache_read: c, cache_in_input: true}]\n", "usage: entry 1: cache_in_input names no input"},
 		"usage, the second entry is wrong":    {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i}, {usage: u}]\n", "usage: entry 2:"},
+		"usage, a sum without its spaces":     {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, output: output+reasoning}]\n", `usage: entry 1: output "output+reasoning": name a field`},
+		"usage, a sum with no last part":      {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: 'a + '}]\n", `usage: entry 1: input "a + "`},
+		"usage, a path with no key":           {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, cache_read: cache..read}]\n", `usage: entry 1: cache_read "cache..read"`},
 		"action, no session file":             {"claude.yaml", "version: 1\nlabel: x\naction: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: without a model source"},
 		"action, no type":                     {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: types"},
 		"action, an empty type":               {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [''], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: types"},
@@ -1092,6 +1095,8 @@ func TestLoadRefuses(t *testing.T) {
 		"reads, no id":                        {"claude.yaml", "version: 1\nlabel: x\nreads: {latest: {args: [api, GET, /session], rows: data}}\n", "reads.latest: args: none holds {session}"},
 		"reads, no rows":                      {"claude.yaml", "version: 1\nlabel: x\nreads: {latest: {args: [get, '/s/{session}']}}\n", "reads.latest: rows is needed"},
 		"reads, a field not known":            {"claude.yaml", "version: 1\nlabel: x\nreads: {latest: {args: ['{session}'], rows: data, program: rm}}\n", "field program not found"},
+		"reads.whole, no id":                  {"claude.yaml", "version: 1\nlabel: x\nreads: {whole: {args: [session, export], rows: messages}}\n", "reads.whole: args: none holds {session}"},
+		"reads.whole, no rows":                {"claude.yaml", "version: 1\nlabel: x\nreads: {whole: {args: [export, '{session}']}}\n", "reads.whole: rows is needed"},
 		"workspace, no field":                 {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {type: t, at: at}}\n", "workspace: field is needed"},
 		"workspace, no at":                    {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {type: t, field: f}}\n", "workspace: at is needed"},
 		"workspace, an unknown at_unit":       {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {field: f, at: t, at_unit: ns}}\n", `workspace: at_unit "ns" is none of s, ms, us`},
@@ -1912,7 +1917,7 @@ func tally(src store.UsageSource, lines ...string) (store.Usage, bool) {
 // Codex and Muse, whose input holds it. No other kind names a source yet.
 func TestUsageSources(t *testing.T) {
 	for _, h := range Harnesses {
-		if want := map[string]int{"claude": 2, "codex": 1, "copilot": 2, "muse": 1, "grok": 1}[h.Kind]; len(h.Usage) != want {
+		if want := map[string]int{"claude": 2, "codex": 1, "copilot": 2, "muse": 1, "grok": 1, "opencode": 2}[h.Kind]; len(h.Usage) != want {
 			t.Errorf("%s names %d usage sources, want %d", h.Kind, len(h.Usage), want)
 		}
 	}

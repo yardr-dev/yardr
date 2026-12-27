@@ -2,6 +2,8 @@ package agents
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"yardr.dev/yardr/internal/store"
 )
@@ -9,8 +11,8 @@ import (
 // checkUsage holds each entry of h's usage to reading a line: one that reads
 // none, or a wrong number without saying so, is refused.
 func checkUsage(h store.Harness) error {
-	if len(h.Usage) > 0 && h.Model == nil {
-		return fmt.Errorf("usage: without a model source there is no session file to read it from")
+	if len(h.Usage) > 0 && h.Model == nil && (h.Reads == nil || h.Reads.Whole == nil) {
+		return fmt.Errorf("usage: without a model source or reads.whole there is nothing to read it from")
 	}
 	for i, u := range h.Usage {
 		if err := checkUsageEntry(u); err != nil {
@@ -38,6 +40,20 @@ func checkUsageEntry(s store.UsageSource) error {
 		return fmt.Errorf("cache_in_input names no input to take the cache off")
 	case s.CacheInInput && s.CacheRead == "":
 		return fmt.Errorf("cache_in_input names no cache_read to take off input")
+	}
+	// A part that is empty or holds a space or a "+" would name no field: the
+	// count would be short of it and say nothing.
+	for _, c := range []struct{ count, fields string }{
+		{"input", s.Input}, {"output", s.Output}, {"cache_read", s.CacheRead}, {"cache_write", s.CacheWrite},
+	} {
+		if c.fields == "" {
+			continue
+		}
+		for _, part := range strings.Split(c.fields, " + ") {
+			if slices.Contains(strings.Split(part, "."), "") || strings.ContainsAny(part, " +") {
+				return fmt.Errorf(`%s %q: name a field, a path of keys joined by dots, or several joined by " + "`, c.count, c.fields)
+			}
+		}
 	}
 	return nil
 }

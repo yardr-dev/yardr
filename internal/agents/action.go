@@ -43,10 +43,10 @@ func checkAction(h store.Harness) error {
 	return nil
 }
 
-// checkReads holds h's reads to what the herdr runner can run: a latest read
-// whose arguments say which session and whose answer holds its entries at rows,
-// and no home_env beside a model source, whose own home_env already says where
-// the harness keeps its files.
+// checkReads holds h's reads to what the herdr runner can run: a latest or
+// whole read whose arguments say which session and whose answer holds its
+// entries at rows, and no home_env beside a model source, whose own home_env
+// already says where the harness keeps its files.
 func checkReads(h store.Harness) error {
 	r := h.Reads
 	if r == nil {
@@ -55,16 +55,18 @@ func checkReads(h store.Harness) error {
 	if r.HomeEnv != "" && h.Model != nil {
 		return fmt.Errorf("reads: home_env stands beside a model source, which names its own")
 	}
-	l := r.Latest
-	if l == nil {
-		return nil
-	}
 	session := func(a string) bool { return strings.Contains(a, "{session}") }
-	switch {
-	case !slices.ContainsFunc(l.Args, session):
-		return fmt.Errorf("reads.latest: args: none holds {session}, where the id of the agent's session goes")
-	case l.Rows == "":
-		return fmt.Errorf("reads.latest: rows is needed, the path to the list of entries in what it prints")
+	for _, read := range []struct {
+		name string
+		src  *store.ReadSource
+	}{{"latest", r.Latest}, {"whole", r.Whole}} {
+		switch {
+		case read.src == nil:
+		case !slices.ContainsFunc(read.src.Args, session):
+			return fmt.Errorf("reads.%s: args: none holds {session}, where the id of the agent's session goes", read.name)
+		case read.src.Rows == "":
+			return fmt.Errorf("reads.%s: rows is needed, the path to the list of entries in what it prints", read.name)
+		}
 	}
 	return nil
 }

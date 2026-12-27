@@ -94,7 +94,7 @@ func TestStartCrewLoadsEnvFile(t *testing.T) {
 func TestStartRecordsPaneHomes(t *testing.T) {
 	ctx := context.Background()
 	program, runs := standInOpenCode(t)
-	program("echo '{\"data\":[]}'\n")
+	program("echo '{\"data\":[],\"messages\":[]}'\n")
 	daemonHome, daemonData := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", daemonHome)
 	t.Setenv("XDG_DATA_HOME", daemonData)
@@ -152,13 +152,19 @@ func TestStartRecordsPaneHomes(t *testing.T) {
 				if handle[paneHome] != c.home || handle[agentHomeKey] != c.data {
 					t.Errorf("handle pane_home = %v, agent_home = %v, want %v and %v", handle[paneHome], handle[agentHomeKey], c.home, c.data)
 				}
-				if launch != "crew" || c.kind != "opencode" {
+				if c.kind != "opencode" {
 					return
 				}
-				// The read of the crew member's session is given what the session
-				// started with, and the daemon's own where it set nothing.
+				// A read of the session is given what the session started with, and
+				// the daemon's own where it set nothing: the line of a crew member's
+				// while it runs, the count of a bead's once it has ended.
 				handle[agentSession] = "ses_1a2b"
-				if _, _, err := h.Action(ctx, handle); err != nil {
+				if launch == "crew" {
+					_, _, err = h.Action(ctx, handle)
+				} else {
+					_, _, _, err = h.Usage(ctx, handle, time.Time{}, true)
+				}
+				if err != nil {
 					t.Fatal(err)
 				}
 				home, dataDir := daemonHome, daemonData

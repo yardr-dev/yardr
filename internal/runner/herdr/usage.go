@@ -2,6 +2,7 @@ package herdr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -37,6 +38,7 @@ const (
 	missingNoLine    = "no usage line"
 	missingNoSource  = "kind declares no usage"
 	missingAmbiguous = "ambiguous match"
+	missingUnread    = "read failed"
 )
 
 // Usage is what the agent of handle's session used, read from its own session
@@ -48,6 +50,13 @@ const (
 // (matchWorkspace): the one file that qualifies is read as a kept id would
 // be, two or more read missing "ambiguous match", and none reads missing
 // "no session id", as a kind without a match does.
+//
+// A kind with reads.whole keeps its sessions in no file yardr reads, so its
+// program is asked for the session by the id alone, in readEnv's environment,
+// and the same entries of usage read its answer. It has nothing more to write
+// once the session has ended: every entry is tried at once and
+// dispatch.ErrUsageNotYet is never answered. A read that failed is err until
+// fallback, then missing "read failed".
 //
 // The first entry is the harness's own total, and the ones after it are
 // fallbacks that fall short of it. Without fallback only the first is tried,
@@ -66,20 +75,24 @@ const (
 // caller reads such a session once until has passed: lines at or before it may
 // still be coming until then.
 //
-// err is for what the caller tries again on a later pass: the file could not
-// be read, or dispatch.ErrUsageNotYet. missing is for what it records: why no
-// count is there and none will come. Otherwise u is the count.
+// err is for what the caller tries again on a later pass: the file or the
+// program could not be read, or dispatch.ErrUsageNotYet. missing is for what it
+// records: why no count is there and none will come. Otherwise u is the count.
 func (h *Herdr) Usage(ctx context.Context, handle map[string]any, startedAt time.Time, fallback bool) (u store.Usage, partial bool, missing string, err error) {
 	if err := ctx.Err(); err != nil {
 		return store.Usage{}, false, "", err
 	}
 	name, _ := handle[harnessKind].(string)
 	kind, _ := agents.Lookup(name)
-	if kind.Model == nil || len(kind.Usage) == 0 {
+	byProgram := kind.Reads != nil && kind.Reads.Whole != nil
+	if kind.Model == nil && !byProgram || len(kind.Usage) == 0 {
 		return store.Usage{}, false, missingNoSource, nil
 	}
 	id, _ := handle[agentSession].(string)
-	if !plainSessionID(id) {
+	switch {
+	case byProgram && !readableID.MatchString(id):
+		return store.Usage{}, false, missingNoID, nil
+	case !byProgram && !plainSessionID(id):
 		matched, ambiguous, err := h.matchWorkspace(kind, handle, startedAt, 0)
 		if err != nil {
 			return store.Usage{}, false, "", err
@@ -96,24 +109,17 @@ func (h *Herdr) Usage(ctx context.Context, handle map[string]any, startedAt time
 	if err != nil {
 		return store.Usage{}, false, "", err
 	}
-	entries := usageEntries(kind.Usage, kept, fallback)
+	entries := usageEntries(kind.Usage, kept, fallback || byProgram)
 	if len(entries) == 0 {
 		return store.Usage{}, false, missingNoLine, nil
 	}
-	path, err := sessionFile(kind.Model.Pattern(h.agentHome(kind, handle), id))
-	switch {
-	case err != nil:
-		return store.Usage{}, false, "", err
-	case path == "":
-		return store.Usage{}, false, missingNoFile, nil
-	}
-	// One pass over the file feeds every entry tried: a file is a few MB, and
+	// One pass over the lines feeds every entry tried: a file is a few MB, and
 	// a fallback needs no second read.
 	tallies := make([]*store.UsageTally, len(entries))
 	for i, e := range entries {
 		tallies[i] = e.Tally()
 	}
-	err = eachLine(path, func(line []byte) bool {
+	add := func(line []byte) bool {
 		for i, e := range entries {
 			l, ok := e.UsageIn(line)
 			if !ok || kept && (l.At.IsZero() || l.At.After(until)) {
@@ -122,16 +128,38 @@ func (h *Herdr) Usage(ctx context.Context, handle map[string]any, startedAt time
 			tallies[i].Add(l)
 		}
 		return false
-	})
-	if err != nil {
-		return store.Usage{}, false, "", err
+	}
+	if byProgram {
+		rows, why, err := h.readSession(ctx, kind, id, readEnv(*kind.Reads, handle), true)
+		switch {
+		case err != nil:
+			return store.Usage{}, false, "", err
+		case why != "" && !fallback:
+			return store.Usage{}, false, "", errors.New(why)
+		case why != "":
+			return store.Usage{}, false, missingUnread, nil
+		}
+		for _, row := range rows {
+			add(row)
+		}
+	} else {
+		path, err := sessionFile(kind.Model.Pattern(h.agentHome(kind, handle), id))
+		switch {
+		case err != nil:
+			return store.Usage{}, false, "", err
+		case path == "":
+			return store.Usage{}, false, missingNoFile, nil
+		}
+		if err := eachLine(path, add); err != nil {
+			return store.Usage{}, false, "", err
+		}
 	}
 	for i, t := range tallies {
 		if got, ok := t.Usage(); ok {
 			return got, entries[i].Partial, "", nil
 		}
 	}
-	if !fallback {
+	if !fallback && !byProgram {
 		return store.Usage{}, false, "", dispatch.ErrUsageNotYet
 	}
 	return store.Usage{}, false, missingNoLine, nil

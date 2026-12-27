@@ -576,7 +576,8 @@ itself asks for no handoff: what it changes is read at the next start.
 ## What a crew session used
 
 The daemon counts the tokens each crew session's agent used, from the agent's
-own session file, as it does for a bead's session
+own session file, or what its program prints ([opencode](groups.md#opencode)),
+as it does for a bead's session
 ([groups.md](groups.md#what-a-session-used) has the figures and the rules). A
 crew member is tied to no bead, so the count goes to the crew member. The file
 is found by the id of the agent's session, which herdr forgets with the agent's

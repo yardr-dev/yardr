@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
@@ -21,9 +23,9 @@ import (
 )
 
 // The tests here read a kind whose program answers for its sessions
-// (reads.latest): OpenCode, by its own harness file, with a stand-in opencode
-// first on PATH. Every answer is made up. They set PATH and the package's
-// limits, so none runs side by side with the others.
+// (reads.latest, reads.whole): OpenCode, by its own harness file, with a
+// stand-in opencode first on PATH. Every answer is made up. They set PATH and
+// the package's limits, so none runs side by side with the others.
 
 // standInOpenCode puts a stand-in opencode first on PATH. program sets what it
 // does, and runs reads what it logged, one line to a run: its arguments, then
@@ -205,6 +207,145 @@ func TestHerdrActionFailedReadAnswersNothing(t *testing.T) {
 	}
 }
 
+// The count of an ended session is what opencode's export of it says: its own
+// total, else the sum of its messages, which falls short. Reasoning is output,
+// and what was read from and written to the cache is counted.
+func TestHerdrUsageAsksTheKindsProgram(t *testing.T) {
+	ctx := context.Background()
+	program, runs := standInOpenCode(t)
+	answer := filepath.Join(t.TempDir(), "answer")
+	program("cat '" + answer + "'\n")
+	t.Setenv("HOME", "/daemon/home")
+	t.Setenv("XDG_DATA_HOME", "/daemon/data")
+
+	type m = map[string]any
+	at := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	tokens := func(input, output, reasoning, read, written int) m {
+		return m{"input": input, "output": output, "reasoning": reasoning, "cache": m{"read": read, "write": written}}
+	}
+	reply := func(done time.Time, used m) m {
+		return m{"type": "assistant", "time": m{"created": done.Add(-time.Second).UnixMilli(), "completed": done.UnixMilli()}, "tokens": used}
+	}
+	said := m{"type": "user", "time": m{"created": at.UnixMilli()}, "text": "Say hello."}
+	put := func(total m, messages ...any) {
+		t.Helper()
+		info := m{"id": "ses_1a2b"}
+		if total != nil {
+			info["tokens"] = total
+		}
+		b, err := json.Marshal(m{"info": info, "messages": append([]any{}, messages...)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(answer, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func(until time.Time) map[string]any {
+		handle := crewRead("ses_1a2b")
+		handle[countDue] = map[string]any{countUntil: until.Format(time.RFC3339Nano)}
+		return handle
+	}
+
+	total := tokens(1000, 200, 50, 9000, 40)
+	two := []any{said, reply(at, tokens(10, 2, 1, 100, 3)), reply(at.Add(time.Minute), tokens(20, 4, 2, 200, 6))}
+	var (
+		ownTotal = store.Usage{Input: 1000, FreshInput: 1000, Output: 250, CacheRead: 9000, CacheWrite: 40}
+		sum      = store.Usage{Input: 30, FreshInput: 30, Output: 9, CacheRead: 300, CacheWrite: 9}
+		first    = store.Usage{Input: 10, FreshInput: 10, Output: 3, CacheRead: 100, CacheWrite: 3}
+	)
+	for name, c := range map[string]struct {
+		total    m
+		rows     []any
+		handle   map[string]any // nil: an ended session
+		fallback bool
+		usage    store.Usage
+		partial  bool
+		missing  string
+	}{
+		"its own total":                       {total: total, rows: two, usage: ownTotal},
+		"its own total, fallback allowed":     {total: total, rows: two, fallback: true, usage: ownTotal},
+		"no total, so the sum at once":        {rows: two, usage: sum, partial: true},
+		"no total, fallback allowed":          {rows: two, fallback: true, usage: sum, partial: true},
+		"left running, to the cutoff":         {total: total, rows: two, handle: kept(at), usage: first, partial: true},
+		"left running, nothing by the cutoff": {total: total, rows: two, handle: kept(at.Add(-time.Millisecond)), missing: missingNoLine},
+		"nothing to count":                    {rows: []any{said}, missing: missingNoLine},
+		"nothing to count, fallback allowed":  {rows: []any{said}, fallback: true, missing: missingNoLine},
+	} {
+		t.Run(name, func(t *testing.T) {
+			put(c.total, c.rows...)
+			handle := c.handle
+			if handle == nil {
+				handle = crewRead("ses_1a2b")
+			}
+			before := len(runs())
+			got, partial, missing, err := (&Herdr{}).Usage(ctx, handle, time.Time{}, c.fallback)
+			if err != nil || got != c.usage || partial != c.partial || missing != c.missing {
+				t.Errorf("Usage = %+v, partial %v, missing %q, %v; want %+v, %v, %q", got, partial, missing, err, c.usage, c.partial, c.missing)
+			}
+			const want = "session export --standalone ses_1a2b|/daemon/home|/daemon/data"
+			if ran := runs()[before:]; len(ran) != 1 || ran[0] != want {
+				t.Errorf("the program ran as %q, want once as %q", ran, want)
+			}
+		})
+	}
+
+	// An id that cannot stand in an argument is no id, and nothing is run.
+	before := len(runs())
+	for _, id := range []string{"", "-ses_1", "ses_1/../x"} {
+		if _, _, missing, err := (&Herdr{}).Usage(ctx, crewRead(id), time.Time{}, true); err != nil || missing != missingNoID {
+			t.Errorf("Usage with the id %q: missing %q, %v, want %q", id, missing, err, missingNoID)
+		}
+	}
+	if n := len(runs()) - before; n != 0 {
+		t.Errorf("the program ran %d times for no id", n)
+	}
+}
+
+// A count whose read fails is the error to try again on until the fallback is
+// allowed, and then a missing count; the program is not run again for a while.
+func TestHerdrUsageFailedRead(t *testing.T) {
+	ctx := context.Background()
+	program, runs := standInOpenCode(t)
+	timeout := wholeTimeout
+	defer func() { wholeTimeout = timeout }()
+
+	for name, c := range map[string]struct {
+		body    string
+		timeout time.Duration
+		reason  string
+	}{
+		"fails": {body: "echo 'Session not found' >&2\nexit 1\n", reason: "opencode: exit status 1"},
+		"hangs": {body: "exec /bin/sleep 30\n", timeout: 500 * time.Millisecond, reason: "opencode ran past 500ms and was stopped"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			program(c.body)
+			wholeTimeout = timeout
+			if c.timeout != 0 {
+				wholeTimeout = c.timeout
+			}
+			h, before := &Herdr{}, len(runs())
+			for range 2 {
+				u, _, missing, err := h.Usage(ctx, crewRead("ses_1a2b"), time.Time{}, false)
+				if err == nil || err.Error() != c.reason || errors.Is(err, dispatch.ErrUsageNotYet) || missing != "" || u != (store.Usage{}) {
+					t.Errorf("Usage = %+v, missing %q, %v, want the error %q", u, missing, err, c.reason)
+				}
+			}
+			if u, _, missing, err := h.Usage(ctx, crewRead("ses_1a2b"), time.Time{}, true); err != nil || missing != missingUnread || u != (store.Usage{}) {
+				t.Errorf("Usage with the fallback = %+v, missing %q, %v, want %q", u, missing, err, missingUnread)
+			}
+			if n := len(runs()) - before; n != 1 {
+				t.Errorf("the program ran %d times, want once for three questions", n)
+			}
+			done, cancel := context.WithCancel(ctx)
+			cancel()
+			if _, _, _, err := h.Usage(done, crewRead("ses_1a2b"), time.Time{}, true); !errors.Is(err, context.Canceled) {
+				t.Errorf("Usage with a canceled context: %v", err)
+			}
+		})
+	}
+}
+
 // waiting is a context that tells when somebody waits on it.
 type waiting struct {
 	context.Context
@@ -218,30 +359,46 @@ func (w *waiting) Done() <-chan struct{} {
 }
 
 // Questions asked while a read is on share its run, and the first caller
-// leaving does not end the second's answer.
+// leaving does not end the second's answer. A count of the session asked beside
+// its line is a read of its own, with its own arguments and answer.
 func TestHerdrActionSharesOneRead(t *testing.T) {
 	program, runs := standInOpenCode(t)
-	timeout := readTimeout
-	readTimeout = time.Minute // the run is held open by the test
-	defer func() { readTimeout = timeout }()
+	timeout, whole := readTimeout, wholeTimeout
+	readTimeout, wholeTimeout = time.Minute, time.Minute // the runs are held open by the test
+	defer func() { readTimeout, wholeTimeout = timeout, whole }()
 	dir := t.TempDir()
-	answer, open := filepath.Join(dir, "answer"), filepath.Join(dir, "open")
-	if err := os.WriteFile(answer, []byte(`{"data":[{"type":"assistant","content":[{"type":"tool","name":"shell","state":{"input":{"command":"go vet"}}}]}]}`), 0o600); err != nil {
-		t.Fatal(err)
+	answer, export, open := filepath.Join(dir, "answer"), filepath.Join(dir, "export"), filepath.Join(dir, "open")
+	for path, body := range map[string]string{
+		answer: `{"data":[{"type":"assistant","content":[{"type":"tool","name":"shell","state":{"input":{"command":"go vet"}}}]}]}`,
+		export: `{"info":{"tokens":{"input":7}},"messages":[]}`,
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	program("while [ ! -e '" + open + "' ]; do sleep 0.01; done\ncat '" + answer + "'\n")
+	program("while [ ! -e '" + open + "' ]; do sleep 0.01; done\n" +
+		"case $1 in session) cat '" + export + "';; *) cat '" + answer + "';; esac\n")
 
 	h := &Herdr{}
 	type answered struct {
 		text string
 		err  error
 	}
+	// line asks for what the session is doing, count for what it used.
+	line := func(ctx context.Context) (string, error) {
+		text, _, err := h.Action(ctx, crewRead("ses_1a2b"))
+		return text, err
+	}
+	count := func(ctx context.Context) (string, error) {
+		u, _, missing, err := h.Usage(ctx, crewRead("ses_1a2b"), time.Time{}, false)
+		return fmt.Sprintf("%d input%s", u.Input, missing), err
+	}
 	// ask asks in a goroutine of its own and waits until it waits on the run.
-	ask := func(ctx context.Context) <-chan answered {
+	ask := func(ctx context.Context, question func(context.Context) (string, error)) <-chan answered {
 		t.Helper()
 		w, got := &waiting{Context: ctx, asked: make(chan struct{})}, make(chan answered, 1)
 		go func() {
-			text, _, err := h.Action(w, crewRead("ses_1a2b"))
+			text, err := question(w)
 			got <- answered{text, err}
 		}()
 		select {
@@ -263,8 +420,8 @@ func TestHerdrActionSharesOneRead(t *testing.T) {
 	}
 
 	first, leave := context.WithCancel(context.Background())
-	a := ask(first)
-	b := ask(context.Background())
+	a := ask(first, line)
+	b := ask(context.Background(), line)
 	leave()
 	if r := receive(a); !errors.Is(r.err, context.Canceled) || r.text != "" {
 		t.Errorf("the caller that left = %q, %v, want its context's error", r.text, r.err)
@@ -277,6 +434,25 @@ func TestHerdrActionSharesOneRead(t *testing.T) {
 	}
 	if n := len(runs()); n != 1 {
 		t.Errorf("the program ran %d times for two questions at once, want one", n)
+	}
+
+	if err := os.Remove(open); err != nil {
+		t.Fatal(err)
+	}
+	doing, used := ask(context.Background(), line), ask(context.Background(), count)
+	if err := os.WriteFile(open, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := receive(doing); r.err != nil || r.text != "Running go" {
+		t.Errorf("the line asked beside a count = %q, %v, want Running go", r.text, r.err)
+	}
+	if r := receive(used); r.err != nil || r.text != "7 input" {
+		t.Errorf("the count asked beside a line = %q, %v, want its total", r.text, r.err)
+	}
+	ran := runs()[1:]
+	slices.Sort(ran)
+	if len(ran) != 2 || !strings.HasPrefix(ran[0], "api ") || !strings.HasPrefix(ran[1], "session export --standalone ses_1a2b|") {
+		t.Errorf("the program ran as %q for a line and a count at once, want one run of each", ran)
 	}
 }
 

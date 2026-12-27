@@ -121,18 +121,23 @@ models:
   pick: '(?m)^[ \t]*(?P<id>(?P<subscription>[^/\s]+)/\S+)[ \t]*$'
 
 # A session has no file to read: every opencode session of a user is kept in
-# one database (under $XDG_DATA_HOME, else under .local/share in $HOME). So the
-# latest entries are asked of opencode itself, for a crew member's running
-# session, with the HOME and XDG_DATA_HOME the session started with. With
-# --standalone the command starts a server of its own and stops it, and reads
-# where the environment says, not where the background service was started.
-# A session that sets OPENCODE_DB to move its database is not supported.
+# one database (under $XDG_DATA_HOME, else under .local/share in $HOME). So what
+# yardr reads of one it asks opencode itself, with the HOME and XDG_DATA_HOME the
+# session started with: the latest entries of a crew member's running session,
+# and, of a session that has ended, a bead's or a crew member's, all of it
+# (`whole`) for its count. With --standalone the command starts a server of its
+# own and stops it, and reads where the environment says, not where the
+# background service was started. A session that sets OPENCODE_DB to move its
+# database is not supported.
 reads:
   home_env: XDG_DATA_HOME
   latest:
     args: [api, --standalone, GET, "/api/session/{session}/message?limit=10&order=desc&type=assistant"]
     rows: data
     newest_first: true
+  whole:
+    args: [session, export, --standalone, "{session}"]
+    rows: messages
 
 # What a person is told of the latest of those calls, one of a running call
 # included: checked with opencode 2.5.1, which answers it while the call runs
@@ -163,3 +168,25 @@ action:
     question: {say: Asking a question}
     execute: {say: Running a script}
     todowrite: {skip: true}
+
+# What a session used, from what `whole` answers: opencode's own total, beside
+# the messages at info.tokens, and where there is none the sum of its messages,
+# which is partial. Reasoning is counted apart from output, and the yard's
+# output includes it. The tokens of subagents, which opencode keeps in sessions
+# of their own, are in neither. Checked against 2.5.1.
+usage:
+  - usage: info.tokens
+    input: input
+    output: output + reasoning
+    cache_read: cache.read
+    cache_write: cache.write
+  - type: assistant
+    usage: tokens
+    read: sum
+    at: time.completed
+    at_unit: ms
+    partial: true
+    input: input
+    output: output + reasoning
+    cache_read: cache.read
+    cache_write: cache.write

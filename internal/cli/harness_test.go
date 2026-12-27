@@ -75,7 +75,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"kimi      Kimi         v1    pane marks, error lines, dialogs told of, hints, trust dialog, trust environment, unattended flags,",
 		"agy       Antigravity  v1    pane marks, error lines, dialogs told of, login screen, context use, trust dialog, onboarding screens answered, unattended flags, model flag, effort flag, permission presets, version flag, one-shot call, where to get it, a fetch for a Mac, a login a program leads",
 		"pi        pi           v1    error lines, reported model, context use, model flag, effort flag, version flag, one-shot call\n",
-		"opencode  opencode     v1    pane marks, dialogs told of, latest action, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
+		"opencode  opencode     v1    pane marks, dialogs told of, token count, latest action, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
 		"No file, so started as herdr starts it and nothing more known: gemini, cursor,")
 	var listed struct {
 		Harnesses []store.Harness `json:"harnesses"`
@@ -281,6 +281,16 @@ func TestHarnessListAndShow(t *testing.T) {
 	wantText(t, ask(0, "harness", "show", "pi"), "effort:     --thinking {level}  (a group's effort=<level>; levels: off, minimal, low, medium, high, xhigh, max)",
 		"Models it offers", "none named: --model takes any id",
 		"pi  pi  (harnesses/pi.yaml, version 1)", `other   ^Error: Retry failed after \d+ attempts`)
+	// opencode keeps its sessions in no file: its tokens are read from what
+	// its own program prints.
+	wantText(t, ask(0, "harness", "show", "opencode"),
+		"Tokens a session used, counted once it has stopped: the first entry that finds a line is the reading\n"+
+			"  read by running its own program, once the session has ended, with HOME and $XDG_DATA_HOME as it started with them:\n"+
+			"  opencode session export --standalone {session}\n"+
+			"  its lines are the entries of the list at messages, the oldest first, and last the rest of what it prints\n"+
+			"  1. the last line that has numbers at info.tokens\n"+
+			"     counts: input input, output output + reasoning, cache read cache.read, cache write cache.write\n"+
+			"     time:   none of its own, so a count that stops at a time leaves it out\n")
 	wantText(t, ask(0, "harness", "show", "opencode"), "opencode  opencode  (harnesses/opencode.yaml, version 1)",
 		`model flag: none; model environment: OPENCODE_CONFIG_CONTENT={"model":"{model}"} (a group's model= is put there)`, "effort:     none: a group of this kind takes no effort=",
 		"Models it offers", "none named: OPENCODE_CONFIG_CONTENT takes any id")

@@ -23,6 +23,7 @@ type ReadsSource struct {
 	// read is given the value the session started with.
 	HomeEnv string      `yaml:"home_env" json:"home_env,omitempty"`
 	Latest  *ReadSource `yaml:"latest" json:"latest,omitempty"`
+	Whole   *ReadSource `yaml:"whole" json:"whole,omitempty"`
 }
 
 // ReadSource is one run of the kind's program, never a shell: Args, with the

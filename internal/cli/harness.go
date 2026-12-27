@@ -233,11 +233,7 @@ func printAction(w io.Writer, h store.Harness) {
 	a := h.Action
 	fmt.Fprintln(w, "\nThe latest tool call of its agent, as one line")
 	if r := h.Reads; r != nil && r.Latest != nil {
-		homes := "HOME"
-		if r.HomeEnv != "" {
-			homes += " and $" + r.HomeEnv
-		}
-		fmt.Fprintf(w, "  read by running its own program, of a crew member's running session alone, with %s as the session started with them:\n", homes)
+		fmt.Fprintf(w, "  read by running its own program, of a crew member's running session alone, with %s as the session started with them:\n", readHomes(*r))
 		fmt.Fprintf(w, "  %s %s\n", agents.Executable(h.Kind), strings.Join(r.Latest.Args, " "))
 		fmt.Fprintf(w, "  %s of the newest entry of type %s in the list at %s that holds one\n", a.Calls, strings.Join(a.Types, " or "), r.Latest.Rows)
 	} else {
@@ -277,12 +273,21 @@ func printAction(w io.Writer, h store.Harness) {
 // atUnits are the words for the units a usage entry's at_unit names.
 var atUnits = map[string]string{"s": "seconds", "ms": "milliseconds", "us": "microseconds"}
 
+// readHomes names what of a session's environment a kind's program is run with
+// to read it (reads).
+func readHomes(r store.ReadsSource) string {
+	if r.HomeEnv == "" {
+		return "HOME"
+	}
+	return "HOME and $" + r.HomeEnv
+}
+
 // usageEntry says what one entry of a kind's usage reads: in lines, which
-// lines of the session file it takes and how they add up; in counts, the
-// field each of the four counts is read from, and in at, where a line's time
-// is. A count the entry names no field for reads as 0, and an entry that
-// names no time for its lines is left out of a count that stops at a time
-// (usageEntries in internal/runner/herdr/usage.go).
+// lines of the session file, or of the program's answer, it takes and how they
+// add up; in counts, the field each of the four counts is read from, and in at,
+// where a line's time is. A count the entry names no field for reads as 0, and
+// an entry that names no time for its lines is left out of a count that stops
+// at a time (usageEntries in internal/runner/herdr/usage.go).
 func usageEntry(u store.UsageSource) (lines, counts, at string) {
 	numbers := " that has numbers at " + u.Usage
 	if slices.Contains(strings.Split(u.Usage, "."), "*") {
@@ -501,7 +506,13 @@ func printHarness(w io.Writer, h store.Harness, has bool, listed *agents.ListedM
 			head += ": the first entry that finds a line is the reading"
 		}
 		fmt.Fprintln(w, head)
-		fmt.Fprintf(w, "  %s\n", sessionFiles(h.Model.Home, h.Model.HomeEnv, h.Model.Glob))
+		if r := h.Reads; r != nil && r.Whole != nil {
+			fmt.Fprintf(w, "  read by running its own program, once the session has ended, with %s as it started with them:\n", readHomes(*r))
+			fmt.Fprintf(w, "  %s %s\n", agents.Executable(h.Kind), strings.Join(r.Whole.Args, " "))
+			fmt.Fprintf(w, "  its lines are the entries of the list at %s, the oldest first, and last the rest of what it prints\n", r.Whole.Rows)
+		} else {
+			fmt.Fprintf(w, "  %s\n", sessionFiles(h.Model.Home, h.Model.HomeEnv, h.Model.Glob))
+		}
 		for i, u := range h.Usage {
 			lines, counts, at := usageEntry(u)
 			fmt.Fprintf(w, "  %d. %s\n     counts: %s\n     time:   %s\n", i+1, lines, counts, at)

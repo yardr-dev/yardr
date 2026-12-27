@@ -353,7 +353,8 @@ type ContextSource struct {
 //     of a message and every one repeats the whole message's usage, so keyed
 //     by message.id each message counts once.
 //   - The four counts are named by what they mean: Input, Output, CacheRead
-//     and CacheWrite each name the field that holds it, and one that names
+//     and CacheWrite each name the field that holds it, or several to add up,
+//     joined by " + ", each a path of keys joined by dots; one that names
 //     none reads as 0. Input stays as the harness reports it. CacheInInput
 //     says that figure includes what the harness read from its cache (Codex's
 //     and Muse's do), and UsageIn then derives FreshInput, the input less the
@@ -439,9 +440,11 @@ func (s UsageSource) UsageIn(line []byte) (UsageLine, bool) {
 		if field == "" {
 			return 0 // a count the file names no field for
 		}
-		for _, o := range objects {
-			if x, is := o[field].(float64); is {
-				n, found = n+int(x), true
+		for _, part := range strings.Split(field, " + ") {
+			for _, o := range objects {
+				if x, is := valueAt(o, part).(float64); is {
+					n, found = n+int(x), true
+				}
 			}
 		}
 		return n
