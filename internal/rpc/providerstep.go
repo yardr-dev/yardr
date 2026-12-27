@@ -106,23 +106,17 @@ func providerStep(ctx context.Context, st *store.Store, kind, step, actor string
 		if journal, err = providersJournal(ctx, st, journal, kind, step); err != nil {
 			return nil, err
 		}
-		argv := []string{"harness", "install", kind}
+		// The pinned version is left to the sentences the store writes: a card
+		// asked again keeps this question and context, and would name the
+		// version the pin had before.
 		ask := store.Ask{
-			Question: fmt.Sprintf("Install %s %s on %s/%s?", h.Label, d.Version, runtime.GOOS, runtime.GOARCH),
+			Question: fmt.Sprintf("Install %s on %s/%s?", h.Label, runtime.GOOS, runtime.GOARCH),
 			To:       actor,
 			Context: []string{
-				fmt.Sprintf("Install %s %s at %s. No shell runs.", h.Label, h.Fetch.Version, h.Fetch.Path),
 				fmt.Sprintf("requested_by: %s", actor),
 				agents.ProviderStepMarker(kind, step),
 			},
-			Run: &store.AskRun{
-				Argv:        argv,
-				Description: "Install a pinned harness on the yard's machine",
-				Does: []string{
-					fmt.Sprintf("Install %s %s on the yard's machine at %s.", h.Label, h.Fetch.Version, h.Fetch.Path),
-					"Download only yardr's pinned file, check it, and run no shell.",
-				},
-			},
+			Run: &store.AskRun{Argv: []string{"harness", "install", kind}},
 		}
 		seq, err := st.AddAsk(store.WithYardRunAsk(ctx), journal.ID, ask, "yard")
 		if err != nil {

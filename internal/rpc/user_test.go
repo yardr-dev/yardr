@@ -1624,15 +1624,18 @@ func TestUserProviderStep(t *testing.T) {
 		}
 	}
 	if installAsk == nil || installAsk.State != store.AskOpen || installAsk.Note.Author != "yard" ||
-		installAsk.Ask.Question != "Install Codex 0.162.1 on "+runtime.GOOS+"/"+runtime.GOARCH+"?" {
-		t.Fatalf("ProviderStep install card = %+v, want the pinned version and machine", installAsk)
+		installAsk.Ask.Question != "Install Codex on "+runtime.GOOS+"/"+runtime.GOARCH+"?" {
+		t.Fatalf("ProviderStep install card = %+v, want the machine and no version", installAsk)
+	}
+	if context := strings.Join(installAsk.Ask.Context, "\n"); strings.Contains(context, "0.162.1") || strings.Contains(context, ".local/bin") {
+		t.Errorf("ProviderStep install context = %q, want no version and no path: a card asked again keeps it", context)
 	}
 	if installAsk.Ask.Run == nil || installAsk.Ask.Run.Command() != "yardr harness install codex" ||
 		len(installAsk.Ask.Weight) != 1 || installAsk.Ask.Weight[0].Class != store.WeightCode {
 		t.Fatalf("ProviderStep install run = %+v, want a weighty harness install", installAsk.Ask.Run)
 	}
 	installDoes := strings.Join(installAsk.Ask.Run.Does, "\n")
-	for _, want := range []string{"on " + runtime.GOOS + "/" + runtime.GOARCH, filepath.Join(home, ".local", "bin", "codex"), "run no shell"} {
+	for _, want := range []string{"Codex 0.162.1 on " + runtime.GOOS + "/" + runtime.GOARCH, filepath.Join(home, ".local", "bin", "codex"), "run no shell"} {
 		if !strings.Contains(installDoes, want) {
 			t.Errorf("ProviderStep install card says nothing of %q:\n%s", want, installDoes)
 		}
