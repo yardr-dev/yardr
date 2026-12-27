@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,12 +11,14 @@ import (
 
 	"io"
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
 
 // harnessCmd prints what yardr knows of the harness kinds: the files it was
-// built with. It touches neither the store nor the server, so it answers on
-// a home with no yard.
+// built with. It starts no server and makes nothing, so it answers on a home
+// with no yard; show alone asks a server that runs for the list of the kind's
+// models it keeps.
 func (a *app) harnessCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "harness",
@@ -32,7 +35,8 @@ are read, what its latest tool call says in one line, whether yardr
 answers its folder-trust dialog and its
 first-start screens, the login command a program can lead its login by,
 and the API key it runs with. list and show print the
-files this build of yardr runs on;
+files this build of yardr runs on, and show also the models the yard last
+listed with the installed tool;
 login leads a kind's login for a program.
 
 A kind herdr starts that has no file is started all the same: yardr then
@@ -70,12 +74,54 @@ knows no marks, no error lines and no flags of it, and it may stop to ask.`,
 				}
 				h.Kind = args[0]
 			}
-			return a.out(c.OutOrStdout(), h, func(w io.Writer) { printHarness(w, h, ok) })
+			return a.out(c.OutOrStdout(), h, func(w io.Writer) { printHarness(w, h, ok, a.newList(c.Context(), h)) })
 		},
 	})
 	cmd.AddCommand(a.harnessLoginCmd())
 	cmd.AddCommand(a.harnessInstallCmd())
 	return cmd
+}
+
+// newList is the list of h's kind that the yard keeps for a member not made
+// yet, nil for a kind that keeps none. The server answers it with no tool run;
+// none is started to, and what keeps it from being asked is why there is none.
+func (a *app) newList(ctx context.Context, h store.Harness) *agents.ListedModels {
+	if h.Models == nil {
+		return nil
+	}
+	st := a.st
+	if st == nil {
+		cfg, err := a.configReadOnly()
+		if err != nil {
+			return &agents.ListedModels{Unknown: err.Error()}
+		}
+		if serverRunning(ctx, cfg) {
+			client := rpc.NewClient(cfg.Socket())
+			client.Session = a.identity().session
+			st = client
+		}
+	}
+	lists, ok := st.(modelLister)
+	if !ok {
+		return &agents.ListedModels{Unknown: "no server of this yard runs"}
+	}
+	board, err := lists.Providers(ctx, true, "", "", "")
+	if err != nil {
+		return &agents.ListedModels{Unknown: err.Error()}
+	}
+	list := askedList(board, agents.ModelAsk{Kind: h.Kind})
+	if !list.New && list.Unknown == "not asked" {
+		list.Unknown = "" // "not asked" says nothing: no list was asked for
+	}
+	return &list
+}
+
+// keptCatalogue is the harness kinds with the lists of models that the yard at
+// home keeps, so that a check of stored config agrees with the store's.
+func keptCatalogue(home string) store.Catalogue {
+	cat := agents.Catalogue()
+	cat.Listed = agents.NewModelLists(home).Listed
+	return cat
 }
 
 // harnessKnown names, in a few words each, what h's file says.
@@ -137,6 +183,35 @@ func sessionFiles(home, env, glob string) string {
 		dir += " (or $" + env + ")"
 	}
 	return dir + "/" + glob
+}
+
+// printListed prints the models of a kept list, apart from those the file
+// recommends: when they were read, why the last read failed, and each with the
+// levels of effort it takes.
+func printListed(w io.Writer, l agents.ListedModels) {
+	fmt.Fprintln(w, "\nModels it lists")
+	why := store.OneLine(l.Unknown)
+	if l.ReadAt.IsZero() {
+		if why != "" {
+			why = ": " + why
+		}
+		fmt.Fprintf(w, "  no list was read%s\n", why)
+		return
+	}
+	fmt.Fprintf(w, "  read %s\n", l.ReadAt.Local().Format("2006-01-02 15:04"))
+	if why != "" {
+		fmt.Fprintf(w, "  the last read failed: %s\n", why)
+	}
+	for _, r := range l.Rows {
+		line := "  " + modelOption(r)
+		if len(r.Efforts) > 0 {
+			line += ", effort " + store.OneLine(strings.Join(r.Efforts, ", "))
+		}
+		if r.Effort != "" {
+			line += " (default " + store.OneLine(r.Effort) + ")"
+		}
+		fmt.Fprintln(w, line)
+	}
 }
 
 // lineOf names a line of a session file by its type: any line for no type,
@@ -248,8 +323,8 @@ func usageEntry(u store.UsageSource) (lines, counts, at string) {
 }
 
 // printHarness prints h as yardr harness show does; has is whether its kind
-// has a file.
-func printHarness(w io.Writer, h store.Harness, has bool) {
+// has a file, and listed is its kept list of models, if it has one (newList).
+func printHarness(w io.Writer, h store.Harness, has bool, listed *agents.ListedModels) {
 	if !has {
 		fmt.Fprintf(w, "%s: no harness file in this build of yardr.\n", h.Kind)
 		fmt.Fprintln(w, "herdr starts it and says whether it is idle, working, blocked or done. yardr knows no marks,")
@@ -365,6 +440,9 @@ func printHarness(w io.Writer, h store.Harness, has bool) {
 			line += ", recommended for a " + o.Recommended
 		}
 		fmt.Fprintln(w, line)
+	}
+	if listed != nil {
+		printListed(w, *listed)
 	}
 	fmt.Fprintln(w, "\nThe model its agent reports")
 	if m := h.Model; m == nil {

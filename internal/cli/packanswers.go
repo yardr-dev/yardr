@@ -180,7 +180,7 @@ func (a *app) askAnswers(ctx context.Context, st store.API, plan *pack.Plan, ans
 		}
 		if open("kind") || open("model") {
 			ans := groupAnswers{Kind: or(defaultKind(ctx, st), agents.DefaultKind), For: " for " + kindWord(o.Kind) + " " + o.Name}
-			if err := a.agentKindModel(ctx, &ans); err != nil {
+			if _, err := a.agentKindModel(ctx, st, &ans, agents.ModelAsk{}); err != nil {
 				return err
 			}
 			answers[id("kind")], answers[id("model")] = ans.Kind, ans.Model

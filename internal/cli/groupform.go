@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/huh/spinner"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -24,6 +25,7 @@ type groupAnswers struct {
 	Runner   string // herdr, exec, manual, peer
 	Kind     string // herdr agent kind
 	Model    string // "" = the agent's default
+	Effort   string // "" = the agent's default
 	PermArgs []string
 	Extra    string // further agent args, space-separated
 	Prompt   string
@@ -48,6 +50,9 @@ func (a groupAnswers) group() store.Group {
 		cfg["kind"] = a.Kind
 		if a.Model != "" {
 			cfg["model"] = a.Model
+		}
+		if a.Effort != "" {
+			cfg["effort"] = a.Effort
 		}
 		if a.Prompt != "" {
 			cfg["prompt"] = a.Prompt
@@ -88,7 +93,7 @@ func answersFrom(g store.Group) groupAnswers {
 	str := func(k string) string { s, _ := g.Config[k].(string); return s }
 	for k, v := range g.Config {
 		switch k {
-		case "kind", "model", "prompt", "args", "cmd", "dir", "notify":
+		case "kind", "model", "effort", "prompt", "args", "cmd", "dir", "notify":
 		case store.GroupPeer:
 			// The form's own only for a peer group; any other keeps the key.
 			if g.Runner != store.PeerRunner {
@@ -98,7 +103,8 @@ func answersFrom(g store.Group) groupAnswers {
 			a.Other[k] = v
 		}
 	}
-	a.Kind, a.Model, a.Prompt, a.Cmd, a.Dir = str("kind"), str("model"), str("prompt"), str("cmd"), str("dir")
+	a.Kind, a.Model, a.Effort = str("kind"), str("model"), str("effort")
+	a.Prompt, a.Cmd, a.Dir = str("prompt"), str("cmd"), str("dir")
 	a.Notify = g.Config["notify"] == true || str("notify") == "true"
 	a.Peer = g.AtPeer()
 	a.Members = strings.Join(g.Members, ", ")
@@ -222,7 +228,8 @@ func (a *app) askGroup(w io.Writer, ctx context.Context, st store.API, groups []
 
 	switch ans.Runner {
 	case "herdr":
-		if err := a.agentFields(ctx, &ans); err != nil {
+		of := agents.ModelAsk{Group: herdrName(editing, oldRunner, ans.Name)}
+		if err := a.agentFields(ctx, st, &ans, of); err != nil {
 			return nil, err
 		}
 	case "exec":
@@ -297,10 +304,16 @@ func (a *app) askGroup(w io.Writer, ctx context.Context, st store.API, groups []
 	return &g, nil
 }
 
-// agentFields asks for the agent kind, model, permissions, prompt and
-// extra arguments of a herdr group.
-func (a *app) agentFields(ctx context.Context, ans *groupAnswers) error {
-	if err := a.agentKindModel(ctx, ans); err != nil {
+// agentFields asks for the agent kind, model, effort, permissions, prompt and
+// extra arguments of a herdr group or crew member; of names the one that
+// exists, for the list of models that is its own.
+func (a *app) agentFields(ctx context.Context, st store.API, ans *groupAnswers, of agents.ModelAsk) error {
+	model := ans.Model
+	row, err := a.agentKindModel(ctx, st, ans, of)
+	if err != nil {
+		return err
+	}
+	if err := a.agentEffort(ans, row, ans.Model != model); err != nil {
 		return err
 	}
 	if err := a.agentPermissions(ans); err != nil {
@@ -311,6 +324,16 @@ func (a *app) agentFields(ctx context.Context, ans *groupAnswers) error {
 			Value(&ans.Prompt),
 		huh.NewInput().Title("Extra agent arguments").Description("Optional, space-separated.").Value(&ans.Extra),
 	)
+}
+
+// herdrName is name where the yard has a group or crew member of that name
+// that starts a harness: the yard refuses to say which list of models any other
+// would have.
+func herdrName(exists bool, runner, name string) string {
+	if exists && runner == "herdr" {
+		return name
+	}
+	return ""
 }
 
 // agentPermissions asks which of the agent's own permission flags it runs
@@ -346,9 +369,10 @@ func (a *app) agentPermissions(ans *groupAnswers) error {
 	return nil
 }
 
-// agentKindModel asks for an agent kind and, from the list the installed
-// agent gives, its model: the binding a pack's import asks for too.
-func (a *app) agentKindModel(ctx context.Context, ans *groupAnswers) error {
+// agentKindModel asks for an agent kind and, from the list the yard keeps of
+// its models, its model: the binding a pack's import asks for too. It returns
+// the row of the model picked, empty for one the list does not name.
+func (a *app) agentKindModel(ctx context.Context, st store.API, ans *groupAnswers, of agents.ModelAsk) (row agents.ModelRow, err error) {
 	kindPick := ans.Kind
 	if _, ok := agents.Lookup(ans.Kind); !ok && ans.Kind != "" {
 		kindPick = otherKind
@@ -359,7 +383,7 @@ func (a *app) agentKindModel(ctx context.Context, ans *groupAnswers) error {
 	}
 	opts = append(opts, huh.NewOption("Other herdr agent…", otherKind))
 	if err := ask(huh.NewSelect[string]().Title("Agent" + ans.For).Options(opts...).Value(&kindPick)); err != nil {
-		return err
+		return row, err
 	}
 	if kindPick == otherKind {
 		other := []huh.Option[string]{}
@@ -371,52 +395,159 @@ func (a *app) agentKindModel(ctx context.Context, ans *groupAnswers) error {
 		kindPick = ans.Kind
 		if err := ask(huh.NewSelect[string]().Title("Agent kind").Options(other...).
 			Value(&kindPick)); err != nil {
-			return err
+			return row, err
 		}
 	}
 	if kindPick != ans.Kind {
-		ans.Model, ans.PermArgs = "", nil // a new agent: its own models and flags
+		ans.Model, ans.Effort, ans.PermArgs = "", "", nil // a new agent: its own models, levels and flags
 	}
 	ans.Kind = kindPick
 
-	// Model: read live from the installed agent.
-	models, listErr := listModels(ctx, ans.Kind)
+	// Model: from the yard's list for the kind. The yard refuses a kind with no
+	// harness file, so such a kind's model is typed.
+	list := agents.ListedModels{Unknown: "yardr has no harness file for it"}
+	if h, ok := agents.Lookup(ans.Kind); ok {
+		of.Kind = h.Kind
+		if list, err = listModels(ctx, st, of); err != nil {
+			list = agents.ListedModels{Unknown: err.Error()}
+		}
+	}
+	rowOf := func(id string) int {
+		return slices.IndexFunc(list.Rows, func(r agents.ModelRow) bool { return r.ID == id })
+	}
 	modelPick := ans.Model
 	mopts := []huh.Option[string]{huh.NewOption("Agent's default", "")}
-	for _, m := range models {
-		mopts = append(mopts, huh.NewOption(m, m))
+	for _, r := range list.Rows {
+		mopts = append(mopts, huh.NewOption(modelOption(r), r.ID))
 	}
-	if ans.Model != "" && !slices.Contains(models, ans.Model) {
+	if ans.Model != "" && rowOf(ans.Model) < 0 {
 		mopts = append(mopts, huh.NewOption(ans.Model+" (current)", ans.Model))
 	}
 	mopts = append(mopts, huh.NewOption("Custom…", custom))
-	desc := fmt.Sprintf("%d from %s; press / to search. A bead's --meta model=… overrides this.", len(models), ans.Kind)
-	if listErr != nil || len(models) == 0 {
-		desc = fmt.Sprintf("Could not list %s's models (%v); pick the default or type one.", ans.Kind, or(fmt.Sprint(listErr), "none listed"))
+	desc := fmt.Sprintf("%d from %s; press / to search. A bead's --meta model=… overrides this.", len(list.Rows), ans.Kind)
+	if len(list.Rows) == 0 {
+		desc = fmt.Sprintf("Could not list %s's models (%s); pick the default or type one.", ans.Kind, or(list.Unknown, "none listed"))
 	}
 	if err := ask(huh.NewSelect[string]().Title("Model" + ans.For).Description(desc).Options(mopts...).
 		Height(min(len(mopts)+2, 14)).Value(&modelPick)); err != nil {
-		return err
+		return row, err
 	}
 	if modelPick == custom {
 		modelPick = ans.Model
 		if err := ask(huh.NewInput().Title("Model").Description("Passed as --model.").Value(&modelPick).
 			Validate(nonEmpty)); err != nil {
-			return err
+			return row, err
 		}
 	}
 	ans.Model = modelPick
+	if i := rowOf(modelPick); i >= 0 {
+		row = list.Rows[i]
+	}
+	return row, nil
+}
+
+// modelOption is a model of a list as the form offers it: its label, the id
+// that is stored and the subscription it runs on, each where the list has one,
+// on one line and with no escape sequence of the tool's.
+func modelOption(r agents.ModelRow) string {
+	parts := []string{r.ID}
+	if r.Label != "" && r.Label != r.ID {
+		parts = []string{r.Label, r.ID}
+	}
+	if r.Subscription != "" {
+		parts = append(parts, r.Subscription)
+	}
+	return store.OneLine(strings.Join(parts, " · "))
+}
+
+// agentEffort asks for the level of effort the agent is started at, ans.Effort
+// preselected: the levels of row, the model's, else the kind's. It asks nothing
+// of a kind that takes none, nor where the one level is the row's default, as
+// the model was the choice then; a model picked anew takes no other level with
+// it.
+func (a *app) agentEffort(ans *groupAnswers, row agents.ModelRow, picked bool) error {
+	h, _ := agents.Lookup(ans.Kind)
+	if h.Flags.Effort == nil {
+		return nil
+	}
+	levels := row.Efforts
+	if len(levels) == 0 {
+		levels = h.Flags.Effort.Levels
+	}
+	if len(levels) == 1 && levels[0] == row.Effort {
+		if picked && ans.Effort != row.Effort {
+			ans.Effort = ""
+		}
+		return nil
+	}
+	if picked && !slices.Contains(levels, ans.Effort) {
+		ans.Effort = ""
+	}
+	pick := ans.Effort
+	opts := []huh.Option[string]{huh.NewOption("Agent's default", "")}
+	for _, l := range levels {
+		opts = append(opts, huh.NewOption(store.OneLine(l), l))
+	}
+	if pick != "" && !slices.Contains(levels, pick) {
+		opts = append(opts, huh.NewOption(pick+" (current)", pick))
+	}
+	if err := ask(huh.NewSelect[string]().Title("Effort" + ans.For).
+		Description("A higher level thinks longer and uses more.").Options(opts...).Value(&pick)); err != nil {
+		return err
+	}
+	ans.Effort = pick
 	return nil
 }
 
-// listModels asks the installed agent of kind for its models' ids, behind a
-// spinner: it runs the agent. Tests replace it.
-var listModels = func(ctx context.Context, kind string) (models []string, err error) {
-	preset, _ := agents.Lookup(kind)
-	var rows []agents.ModelRow
-	_ = spinner.New().Title("Asking " + kind + " for its models…").
-		Action(func() { rows, err = agents.Models(preset, ctx, nil) }).Run()
-	return agents.ModelIDs(rows), err
+// modelLister answers the kept lists of models, as the client of a yard's
+// server does; a store opened in this process keeps none.
+type modelLister interface {
+	Providers(ctx context.Context, skipModels bool, kind, group, crew string) (*rpc.ProvidersBoard, error)
+}
+
+// yardModels asks the yard for the list of models that of would have
+// (askedList).
+func yardModels(ctx context.Context, st store.API, of agents.ModelAsk) (agents.ListedModels, error) {
+	lists, ok := st.(modelLister)
+	if !ok {
+		return agents.ListedModels{}, errors.New("there is no server to ask")
+	}
+	board, err := lists.Providers(ctx, false, of.Kind, of.Group, of.Crew)
+	if err != nil {
+		return agents.ListedModels{}, err
+	}
+	return askedList(board, of), nil
+}
+
+// listModels is yardModels behind a spinner, as the yard may run the agent for
+// it. Tests replace it.
+var listModels = func(ctx context.Context, st store.API, of agents.ModelAsk) (list agents.ListedModels, err error) {
+	err = errors.New("the yard was not asked") // stands where the spinner ran nothing
+	_ = spinner.New().Title("Asking for " + of.Kind + "'s models…").
+		Action(func() { list, err = yardModels(ctx, st, of) }).Run()
+	return list, err
+}
+
+// askedList is the list of the board that of asked for: the one of its kind
+// that names its group or crew member, else the one for a member not made yet.
+// A kind with neither says why there is none.
+func askedList(board *rpc.ProvidersBoard, of agents.ModelAsk) agents.ListedModels {
+	for _, k := range board.Kinds {
+		if k.Kind != of.Kind {
+			continue
+		}
+		found := agents.ListedModels{Unknown: k.ModelsUnknown}
+		for _, l := range k.Lists {
+			switch {
+			case slices.Contains(l.Groups, of.Group), slices.Contains(l.Crew, of.Crew):
+				return l
+			case l.New:
+				found = l
+			}
+		}
+		return found
+	}
+	return agents.ListedModels{Unknown: "the yard says nothing of it"}
 }
 
 // ask runs fields as one form page. Tests replace it to answer forms.

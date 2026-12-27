@@ -472,6 +472,24 @@ func (l *ModelLists) load() map[listID]keptList {
 	return lists
 }
 
+// Listed is the model ids and the effort levels that the kept lists of kind
+// name, those of every login, each once: what store.Catalogue.Listed asks. It
+// takes no lock, as the file is replaced whole by a rename, so that a write of
+// the store never waits for the keeper.
+func (l *ModelLists) Listed(kind string) (models, efforts []string) {
+	for id, list := range l.load() {
+		if id.Kind != kind {
+			continue
+		}
+		for _, r := range list.Rows {
+			models, efforts = append(models, r.ID), append(efforts, r.Efforts...)
+		}
+	}
+	slices.Sort(models)
+	slices.Sort(efforts)
+	return slices.Compact(models), slices.Compact(efforts)
+}
+
 // save writes lists whole, by a rename, less those whose files nobody of the
 // yard has any more. That is judged by the paths, so that a file which does
 // not read for a while loses no list.

@@ -604,6 +604,51 @@ func TestDoctorOffersAiquokka(t *testing.T) {
 	}
 }
 
+// Doctor holds the stored config to what the store held it to, the kept lists
+// of models among it: an effort that only a list of the kind names is no note,
+// and once no list names it it is one.
+func TestDoctorTakesAnEffortAKeptListNames(t *testing.T) {
+	t.Parallel()
+	home := newHomeDir(t)
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	models := filepath.Join(home, "models.json")
+	if err := os.WriteFile(models, []byte(`{"lists":[{"kind":"claude","rows":[{"id":"claude-next","efforts":["beyond"]}]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(home, "yard.db"), keptCatalogue(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close(context.Background()) })
+	testYard(t, st, home)
+	mustAs(t, st, "jo", "init", "--harness", "claude", "--operator", "jo")
+	mustAs(t, st, "jo", "group", "add", "agents", "--runner", "herdr", "--set", "kind=claude", "--set", "effort=beyond")
+	mustAs(t, st, "jo", "crew", "add", "clerk", "--set", "kind=claude", "--set", "effort=beyond", "--dir", t.TempDir())
+	notes := func() (out []string) {
+		t.Helper()
+		rep, _ := doctorJSON(t, st)
+		for _, n := range rep.State.Config {
+			if strings.Contains(n, "effort") {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	if got := notes(); len(got) != 0 {
+		t.Fatalf("notes on efforts the store took: %q", got)
+	}
+	if err := os.Remove(models); err != nil {
+		t.Fatal(err)
+	}
+	got := notes()
+	if len(got) != 2 || !strings.Contains(got[0], `group agents: effort "beyond" is no level claude takes`) ||
+		!strings.Contains(got[1], `crew member clerk: effort "beyond" is no level claude takes`) {
+		t.Fatalf("with no list: %q", got)
+	}
+}
+
 // A script, people or another yard burns no subscription, so a user named
 // on a route to one protects nothing and leaves everyone else's beads waiting
 // at its stage (yardr-xg8j). Doctor notes such a route, and one that names

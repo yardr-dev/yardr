@@ -117,6 +117,7 @@ var allowSerial = map[string]string{
 	"TestEnvironmentNamesTheSessionOutsideAWorktree":        "t.Chdir",
 	"TestExecuteGivesTheDaemonItsKeeping":                   "noHome,stub:diskkeep.DaemonKeeping,stub:os.Args,stub:os.Stdout",
 	"TestFakeToolsVersionTimeout":                           "fakeTools",
+	"TestFormsAskTheYardForModels":                          "stub:listModels,stubAsk",
 	"TestHandOverAsSomeoneWhoIsNoUser":                      "setupYard,stubChat,stubFocus,stubPane",
 	"TestHandOverReportsAViewThatFails":                     "setupYard,stub:runChat,stubPane",
 	"TestHarnessInstall":                                    "assign:fetchHTTP,t.Setenv,harness fetch pin",

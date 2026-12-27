@@ -92,10 +92,10 @@ func modelProblems(cat Catalogue, subject string, cfg, old map[string]any) []err
 // in the night. A write that leaves fallback_model and kind as old holds
 // them is not judged, as modelProblems has it. Which kind a model
 // belongs to is read from the models each kind's file offers
-// (Catalogue.offers): one offered by another kind and not by this one is
-// that kind's, and refused; one no kind offers, a full model id, cannot
-// be told another kind's from the catalogue and is let through, as a crew
-// member's model is (configkeys_test).
+// (Catalogue.offers): one offered by another kind, and not by this one or in
+// its kept lists (Catalogue.Listed), is that kind's, and refused; one no
+// kind offers, a full model id, cannot be told another kind's from the
+// catalogue and is let through, as a crew member's model is (configkeys_test).
 func fallbackProblems(cat Catalogue, subject string, cfg, old map[string]any) []error {
 	fallback, ok := cfg["fallback_model"].(string)
 	if !ok || fallback == "" {
@@ -109,7 +109,11 @@ func fallbackProblems(cat Catalogue, subject string, cfg, old map[string]any) []
 		return []error{fmt.Errorf("%s: fallback_model is for the kinds whose harness file names a model flag or a model environment, and %s is not: its file names neither. Unset fallback_model, or set the crew member's kind to one that takes a model",
 			subject, kind)}
 	}
-	if slices.Contains(cat.offers(kind), fallback) {
+	var listed []string
+	if cat.Listed != nil {
+		listed, _ = cat.Listed(kind)
+	}
+	if slices.Contains(append(cat.offers(kind), listed...), fallback) {
 		return nil
 	}
 	for _, other := range cat.offeringKinds() {

@@ -1616,7 +1616,7 @@ func (a *app) crewForm(w io.Writer, ctx context.Context, st store.API) error {
 	if ga.Kind == "" {
 		ga.Kind = kind
 	}
-	if err := a.agentFields(ctx, &ga); err != nil {
+	if err := a.agentFields(ctx, st, &ga, agents.ModelAsk{Crew: herdrName(editing, def.Runner, def.Name)}); err != nil {
 		return err
 	}
 	def.Runner, def.Config = "herdr", ga.group().Config

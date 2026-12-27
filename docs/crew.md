@@ -694,8 +694,9 @@ hand off when its conversation allows.
   is `not logged in`, `login_screen` is set, and the yard leads the
   login, once, however many mails wait.
 - A crew member may name a fallback model of its own kind beside its
-  model (`yardr crew set <name> fallback_model=<model>`; a model of
-  another kind is refused when it is set). When it stops on that
+  model (`yardr crew set <name> fallback_model=<model>`; a model that
+  another kind's harness file offers is refused when it is set, unless the
+  member's own kind offers or lists it). When it stops on that
   model's own usage window while the windows every model shares are
   still open, the daemon restarts it on the fallback at once — from
   its last handoff and its unread inbox, with no handoff waited for

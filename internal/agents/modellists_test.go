@@ -482,6 +482,35 @@ func TestModelListsNameWhatTheyLack(t *testing.T) {
 	}
 }
 
+// Listed is what the store takes of the kept lists: the ids and the levels of
+// all the lists of a kind, every login's, each once. A home with no file, or
+// one that does not read, names none.
+func TestModelListsAreListedForTheStore(t *testing.T) {
+	t.Parallel()
+	lists := NewModelLists(t.TempDir())
+	listed := func(kind string, models, efforts []string) {
+		t.Helper()
+		if m, e := lists.Listed(kind); !slices.Equal(m, models) || !slices.Equal(e, efforts) {
+			t.Errorf("Listed(%q) = %q, %q, want %q, %q", kind, m, e, models, efforts)
+		}
+	}
+	listed("codex", nil, nil)
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(lists.path(), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"lists":[{"kind":"codex","rows":[{"id":"b","efforts":["low","high"]}]},
+		{"kind":"codex","env_file":"/env","rows":[{"id":"a","efforts":["ultra","low"]},{"id":"b","efforts":[]}]},
+		{"kind":"claude","rows":[{"id":"c","efforts":["max"]}]}]}`)
+	listed("codex", []string{"a", "b"}, []string{"high", "low", "ultra"})
+	listed("claude", []string{"c"}, []string{"max"})
+	listed("kimi", nil, nil)
+	write(`{"lists":`)
+	listed("codex", nil, nil)
+}
+
 func TestModelAsksRefused(t *testing.T) {
 	y := newListYard(t)
 	y.group("builders", nil)

@@ -372,7 +372,7 @@ func (a *app) examine(ctx context.Context, cfg *config.Config, try, set bool, er
 	if rep.State.Parties, err = partyNotes(ctx, st, crew, groups, yardrAt(cfg.Home)); err != nil {
 		return nil, err
 	}
-	if rep.State.Config, err = configNotes(ctx, st, crew, groups, yardrAt(cfg.Home)); err != nil {
+	if rep.State.Config, err = configNotes(ctx, st, keptCatalogue(cfg.Home), crew, groups, yardrAt(cfg.Home)); err != nil {
 		return nil, err
 	}
 	if rep.State.StalePacks, err = stalePackNotes(ctx, st, cfg); err != nil {
@@ -950,7 +950,7 @@ func upgradeFailedLine(home string) (docLine, bool) {
 // and a group's arguments that fell behind the permission preset they were
 // set from (presetDriftNotes). Notes, not faults: the store took them when
 // it checked nothing, and the yard runs as it did.
-func configNotes(ctx context.Context, st store.API, crew []store.CrewMember, groups []store.Group, yardr string) ([]string, error) {
+func configNotes(ctx context.Context, st store.API, cat store.Catalogue, crew []store.CrewMember, groups []store.Group, yardr string) ([]string, error) {
 	var notes []string
 	all, err := st.Settings(ctx)
 	if err != nil {
@@ -959,14 +959,14 @@ func configNotes(ctx context.Context, st store.API, crew []store.CrewMember, gro
 	operator := all[store.OperatorSetting]
 	mine := agents.DefaultClaudeAccount()
 	for _, g := range groups {
-		for _, err := range store.ConfigProblems(agents.Catalogue(), store.GroupConfig, g.Name, g.Runner, g.Config) {
+		for _, err := range store.ConfigProblems(cat, store.GroupConfig, g.Name, g.Runner, g.Config) {
 			notes = append(notes, fmt.Sprintf("%v. Change it: %s group set %s <key>=<value>, or --unset <key>", err, yardr, g.Name))
 		}
 		notes = append(notes, groupLoginNotes(g, operator, mine, yardr)...)
 		notes = append(notes, presetDriftNotes(g, all[store.DefaultKindSetting], yardr)...)
 	}
 	for _, r := range crew {
-		for _, err := range store.ConfigProblems(agents.Catalogue(), store.CrewConfig, r.Name, r.Runner, r.Config) {
+		for _, err := range store.ConfigProblems(cat, store.CrewConfig, r.Name, r.Runner, r.Config) {
 			notes = append(notes, fmt.Sprintf("%v. Change it: %s crew set %s <key>=<value>, or --unset <key>", err, yardr, r.Name))
 		}
 	}

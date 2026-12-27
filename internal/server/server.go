@@ -163,7 +163,11 @@ func (r *runner) run(ctx context.Context) error {
 // never a stop.
 func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	c, log := r.c, r.log
-	st, err := store.Open(c.DBPath(), pack.Catalogue())
+	// One keeper of the lists of models: two calls share a run, the store reads them.
+	lists := agents.NewModelLists(c.Home)
+	cat := pack.Catalogue()
+	cat.Listed = lists.Listed
+	st, err := store.Open(c.DBPath(), cat)
 	if errors.Is(err, store.ErrLocked) {
 		return "", false, fmt.Errorf("another yardr server owns %s", c.DBPath())
 	} else if err != nil {
@@ -326,8 +330,6 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	// One limits reader for the socket and the listener, so a target's
 	// command runs at most once a minute whichever surface asks.
 	lim := limits.NewReader()
-	// And one keeper of the lists of models, so two calls share one run.
-	lists := agents.NewModelLists(c.Home)
 	h := r.handler(st, offer, streams, lim, lists)
 	counted := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		inflight.Add(1)

@@ -290,6 +290,24 @@ func TestOlderClientDoesNotTriggerAnUpgrade(t *testing.T) {
 	}
 }
 
+// The server's store takes what the kept lists of models name: an effort that
+// only a list of the kind names is saved through the socket.
+func TestTheStoreReadsTheKeptLists(t *testing.T) {
+	c := home(t)
+	if err := os.WriteFile(filepath.Join(c.Home, "models.json"), []byte(`{"lists":[{"kind":"claude","rows":[{"id":"claude-next","efforts":["beyond"]}]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin, _ := binary(t, "r", func([]string) error { return nil })
+	start(t, &runner{c: c, bin: bin, rev: "r"})
+	for effort, refused := range map[string]bool{"beyond": false, "further": true} {
+		err := client(c, "r").PutGroup(context.Background(), store.Group{Name: effort, Runner: "herdr",
+			Config: map[string]any{"kind": "claude", "effort": effort}}, "me")
+		if (err != nil) != refused {
+			t.Errorf("effort %s: %v, want refused %v", effort, err, refused)
+		}
+	}
+}
+
 // A program that is not yardr (docs/api.md) is served whatever the server's
 // build, and never is a reason to replace it: one that sends no revision,
 // one that names itself, and one whose revision is no build of yardr, also

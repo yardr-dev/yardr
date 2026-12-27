@@ -4,12 +4,52 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/rpc"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 )
+
+// show prints the list the yard keeps of a kind for a member not made yet,
+// asked of the server with no tool run, apart from the models the file
+// recommends: when it was read, why the last read failed, and each model's
+// levels. A kind never read says so, and --json asks nothing.
+func TestHarnessShowPrintsTheKeptList(t *testing.T) {
+	t.Parallel()
+	st := &listsStore{API: storetest.New(t), board: rpc.ProvidersBoard{Kinds: []rpc.ProviderKind{
+		{Kind: "claude", ModelsUnknown: "not installed"},
+		{Kind: "codex", Lists: []agents.ListedModels{
+			{Groups: []string{"builders"}, Rows: []agents.ModelRow{{ID: "of-the-group"}}},
+			{New: true, ReadAt: time.Date(2026, 12, 27, 14, 0, 0, 0, time.Local), Unknown: "exit status 1", Rows: []agents.ModelRow{
+				{ID: "gpt-6-luna", Label: "GPT-6 Luna", Efforts: []string{"low", "high"}, Effort: "low"}, {ID: "plain"}}},
+		}},
+	}}}
+	a := testApp(t, st, newHomeDir(t))
+	show := func(args ...string) string {
+		t.Helper()
+		out, err := run(t, a.rootCmd(), append([]string{"harness", "show"}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	out := show("codex")
+	wantText(t, out, "Models it offers",
+		"Models it lists\n  read 2026-12-27 14:00\n  the last read failed: exit status 1\n  GPT-6 Luna · gpt-6-luna, effort low, high (default low)\n  plain\n")
+	if strings.Contains(out, "of-the-group") {
+		t.Errorf("the group's list is printed:\n%s", out)
+	}
+	wantText(t, show("claude"), "Models it lists\n  no list was read: not installed\n")
+	show("codex", "--json")
+	if want := []string{`true "" "" ""`, `true "" "" ""`}; !slices.Equal(st.asked, want) {
+		t.Errorf("asked the yard %q, want %q", st.asked, want)
+	}
+}
 
 // yardr harness prints what this build knows of the harness kinds: on a
 // home with no yard and no terminal, creating nothing there. list names
@@ -62,6 +102,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"rate_limit_switch  ^Approaching rate limits                        Esc (cancelled)",
 		`rate_limit_switch  ^Switch to gpt-6-luna for lower credit usage\?  Esc (cancelled)`,
 		"Models it offers", "gpt-6-luna (GPT-6 Luna), recommended for a yardmaster", "gpt-6-astra (GPT-6 Astra)", "gpt-6.3-astra (GPT-6.3 Astra)",
+		"Models it lists\n  no list was read: no server of this yard runs\n",
 		"Tokens a session used, counted once it has stopped\n  ~/.codex (or $CODEX_HOME)/sessions/*/*/*/rollout-*-{session}.jsonl\n",
 		"  1. the last line whose payload.type is token_count that has numbers at payload.info.total_token_usage\n",
 		"     counts: input input_tokens (includes the cache read), output output_tokens, cache read cached_input_tokens, cache write cache_write_input_tokens\n",
@@ -310,7 +351,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		Onboarding: []store.Trust{{Dialog: "Pick one", Answers: []string{"Yes", "Sure"}, Cursor: ">"}},
 	}
 	var synthetic bytes.Buffer
-	printHarness(&synthetic, h, true)
+	printHarness(&synthetic, h, true, nil)
 	wantText(t, synthetic.String(),
 		"The context its agent holds: a crew member is asked for a handoff at its --context-handoff percent of the window\n"+
 			"  ~/.syn/s/{session}.jsonl: prompt + cached at info of the last line whose kind is turn that has any of them\n",
@@ -328,13 +369,13 @@ func TestHarnessListAndShow(t *testing.T) {
 	// One day is one day, and a file with a forget prints it whatever else it has.
 	h.Forget = &store.ForgetSource{AfterDays: 1, Args: []string{"forget", "{session}"}}
 	synthetic.Reset()
-	printHarness(&synthetic, h, true)
+	printHarness(&synthetic, h, true, nil)
 	wantText(t, synthetic.String(), "  1 day after it ended, once it has stopped and its tokens are counted: synthetic forget {session}\n")
 
 	// A file with none of the three prints none of their headings.
 	h.Context, h.Usage, h.Onboarding = nil, nil, nil
 	synthetic.Reset()
-	printHarness(&synthetic, h, true)
+	printHarness(&synthetic, h, true, nil)
 	for _, heading := range []string{"The context its agent holds", "Tokens a session used", "First-start screens"} {
 		if strings.Contains(synthetic.String(), heading) {
 			t.Errorf("a file with no context, usage or onboarding prints %q:\n%s", heading, synthetic.String())

@@ -1193,6 +1193,18 @@ An agent may also run another model than the one asked for without saying
 so. The running session is the only place the truth shows, so yardr checks
 there, not when the model is set: no command asks an agent about a model.
 
+**Picking a model.** The group form and the crew form offer the models of the
+kind's kept list by label, each with its id and, where the list says it, its
+subscription: the list of the group or crew member being edited, read under its
+own login, else the one a new member would get. The yard reads a list with the
+installed tool when a form asks ([`models`](#what-yardr-knows-of-a-kind)) and
+keeps it in `models.json` of its home; `yardr harness show <kind>` prints the
+one for a new member as last read, apart from the models the harness file
+recommends. The forms then ask for an effort: the levels of the model picked,
+else the kind's, and nothing where the one level a model has is the one it runs
+at by default. A kind with no harness file has no list, and where the yard cannot
+answer for one the model is typed. A line's import asks for no effort.
+
 **Effort.** A herdr group's `effort` is how hard its agents reason, as a level
 of its kind: `yardr group set reviewers effort=max`. The kind's file says how a
 level reaches the agent and which levels there are (`yardr harness show <kind>`
@@ -1200,13 +1212,15 @@ prints both), and the runner adds the words after the group's own `args` and
 its `model`: Claude Code and Antigravity are given `--effort <level>`, Muse
 and Copilot `--reasoning-effort <level>`, pi `--thinking <level>` and Codex
 `-c model_reasoning_effort=<level>`. A kind whose file names none (Grok, Kimi,
-Kiro and opencode) refuses the key, and a level the kind
-lacks is refused with the ones it has, as it is where the group is added or a
-line imports it; nothing is written. Codex checks no level itself, its model
-does, at the session's first request, so its list is the union of those of
-`codex debug models` and a level the group's model lacks fails there. Unset
-(`yardr group set reviewers --unset effort`, or `effort=default`, which a run
-ask can carry), an agent works at its harness's own, which the harness's own
+Kiro and opencode) refuses the key. The installed tool may name a level before
+the kind's file does, so a level that a kept list of the kind names is taken as
+the file's are: one plain word, never `default`, and none that begins with a
+dash. A level neither names is refused with the ones they do, as it is where the
+group is added or a line imports it; nothing is written. Codex checks no level
+itself, its model does, at the session's first request, so its file lists the
+union of those of `codex debug models` and a level the group's model lacks fails
+there. Unset (`yardr group set reviewers --unset effort`, or `effort=default`,
+which a run ask can carry), an agent works at its harness's own, which the harness's own
 configuration can set (Codex reads `~/.codex/config.toml`), so a group that
 names no effort is not at one level for sure. `default` is never a level, and
 no harness file may list it as one. `args` that already pass the flag are
@@ -2521,7 +2535,7 @@ built into the binary and read once when yardr starts:
 | `onboarding` | the screens the harness draws on a start before its input is up (onboarding in a fresh home, and the offers it makes behind it), which yardr answers in turn as it answers folder trust: a list of `dialog`, `answers`, `cursor`, as `trust` has them, and no `env`, and `move`, the key that moves the cursor where it is not down; an entry with no cursor is answered with Enter alone. Each entry is answered once, under its own mark. Claude Code names three: its theme picker, its security notes and its [offer of the fullscreen renderer](#claude-code), answered "Not now"; [opencode](#opencode) names one, the notes of what is new, answered with Enter; [Antigravity](#antigravity) names two, its color scheme and its data-use screen, whose consent is left unticked; a kind with none is left for a person | the herdr runner, at start and on later passes |
 | `background` | the lines it draws under its input while a command its agent started in the background still runs, each a `pattern`: a session whose pane shows one at its `idle` limit is not told of as idle ([above](#a-command-runs-in-the-background); Claude Code and Muse have one each) | the daemon |
 | `hints` | what the kind adds to a hint of yardr's, a sentence each. `reset`: what the harness may ask before it takes the prompt given at a usage limit's reset, for the event that says the prompt [was not taken](#a-window-that-resets-within-six-hours-is-waited-for) ([Kimi](#kimi) has one; no other kind has any) | the daemon |
-| `models` | how the installed harness's models are listed, for the group form: exactly one of `run` (a command whose output lists them), `file` (a file, or a glob of files, `~` being the home) and `list` (a fixed list). A model is a row: its `id` (what `model=` takes), its `label`, the `efforts` it takes, the `effort` it runs at when none is set and its `subscription`, each empty where the harness does not say; the group form and the Providers call show the ids. For `run` and `file`, one of two ways reads the text. `pick` is a pattern each of whose matches is a model: its groups named `id`, `label`, `effort` and `subscription` are those fields, and with none named `id` the id is every other group (all but `label` and `effort`) joined with `/`; an id that carries a level of effort stays whole and takes that one level. `json` reads every JSON value of the text, one after the other, by paths of keys joined by dots, a step through a list going through each of its entries: `rows` leads to the models, and `id`, `label`, `efforts`, `effort` are read within one, `where` keeping the models whose keys have the values it names. A row with no id is dropped and a repeated id counts once, the first. `from` and `to` are patterns of the line the read begins at (that line included) and the later line it stops before. `env: true` says the list depends on the environment it is asked in (only yardr's own harness files may set it, since it decides which command gets a login's variables), and `partial: true` that it holds examples and not every model. A command that fails and prints nothing, a single file that cannot be read, a glob that matches none and text read as JSON that is none fail the list; a command that fails with output is read, a glob skips a file it cannot read, and nothing picked is no models. Every kind with a file names one; a kind with none lists none | the group form, the Providers call |
+| `models` | how the installed harness's models are listed, for the group form: exactly one of `run` (a command whose output lists them), `file` (a file, or a glob of files, `~` being the home) and `list` (a fixed list). A model is a row: its `id` (what `model=` takes), its `label`, the `efforts` it takes, the `effort` it runs at when none is set and its `subscription`, each empty where the harness does not say; the group and crew forms show a row by its label, id and subscription, and the Providers call gives the rows. For `run` and `file`, one of two ways reads the text. `pick` is a pattern each of whose matches is a model: its groups named `id`, `label`, `effort` and `subscription` are those fields, and with none named `id` the id is every other group (all but `label` and `effort`) joined with `/`; an id that carries a level of effort stays whole and takes that one level. `json` reads every JSON value of the text, one after the other, by paths of keys joined by dots, a step through a list going through each of its entries: `rows` leads to the models, and `id`, `label`, `efforts`, `effort` are read within one, `where` keeping the models whose keys have the values it names. A row with no id is dropped and a repeated id counts once, the first. `from` and `to` are patterns of the line the read begins at (that line included) and the later line it stops before. `env: true` says the list depends on the environment it is asked in (only yardr's own harness files may set it, since it decides which command gets a login's variables), and `partial: true` that it holds examples and not every model. A command that fails and prints nothing, a single file that cannot be read, a glob that matches none and text read as JSON that is none fail the list; a command that fails with output is read, a glob skips a file it cannot read, and nothing picked is no models. Every kind with a file names one; a kind with none lists none | the group and crew forms, the Providers call |
 | `seed` | the JSON file in a session's home (`file`) that the harness keeps its first-start state in, and the key paths yardr sets true there, each a list of keys: `trusted`, with `{dir}` for the folder, before a session starts in the home itself, where an accept of the folder-trust dialog never sticks, and `onboarded`, once a login the yard led is made and once `yardr harness login <kind> --json` has made one without `--group`. A missing file is never created, a key already true leaves the file as it was, a value on the path that is not an object refuses the seed, and a seed that fails is warned of and the start goes on. Nothing is seeded where the environment that is read for it (the session's for `trusted`, that of the process that marks it for `onboarded`) sets the `model` source's `home_env`. Claude Code names one | the herdr runner |
 | `memory_off` | how a session the yard starts has the harness's own memory switched off, so the yard's memory is the only one it has: `env` (entries a group's `env_file` overrides), `args` (put before the group's own) and `unless` (words that, in the group's `args`, or as two joined by `=`, leave `args` out). Claude Code and Codex name one | the herdr runner |
 | `memory_dir` | where the harness keeps its own memory of a project, under the home, `{project}` being the repository root with every character outside letters, digits and `-` as `-`; doctor counts the markdown files there (Claude Code names one) | `yardr doctor` |

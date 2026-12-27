@@ -213,6 +213,56 @@ func TestGroupNice(t *testing.T) {
 	}
 }
 
+// The installed tool names a level of effort, and a model, before the kind's
+// harness file does: a store that reads the kept lists saves such an effort and
+// such a fallback, though another kind offers the model, and still refuses what
+// neither names. A listed level is held to the file's rule and takes no dash.
+// The same are refused with no reader of the lists (below).
+func TestStoreTakesWhatAKeptListNames(t *testing.T) {
+	t.Parallel()
+	cat := agents.Catalogue()
+	cat.Listed = func(kind string) ([]string, []string) {
+		if kind != "claude" && kind != "kimi" {
+			return nil, nil
+		}
+		return []string{"claude-opus-5", "gpt-6-luna"}, []string{"-x", "beyond", store.EffortDefault, "low", "very high"}
+	}
+	s, err := store.Open(filepath.Join(t.TempDir(), "yard.db"), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	t.Cleanup(func() { _ = s.Close(ctx) })
+	group := func(kind, effort string) error {
+		return s.PutGroup(ctx, store.Group{Name: "g", Runner: "herdr", Config: map[string]any{"kind": kind, "effort": effort}}, "me")
+	}
+	if err := group("claude", "beyond"); err != nil {
+		t.Fatalf("a level only a list names: %v", err)
+	}
+	for want, err := range map[string]error{
+		`effort "ultra" is no level claude takes (it takes: low, medium, high, xhigh, max, beyond)`: group("claude", "ultra"),
+		`effort "-x" is no level claude takes`:                                                      group("claude", "-x"),
+		`effort "very high" is no level claude takes`:                                               group("claude", "very high"),
+		`effort default is no level`:                                                                group("claude", store.EffortDefault),
+		`and kimi is not`:                                                                           group("kimi", "beyond"),
+		`effort "beyond" is no level codex takes`:                                                   group("codex", "beyond"),
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("PutGroup = %v, want %q", err, want)
+		}
+	}
+	fallback := func(model string) error {
+		_, err := s.PutCrew(ctx, store.CrewMember{Name: "clerk", Runner: "herdr", Config: map[string]any{"kind": "claude", "fallback_model": model}}, "me")
+		return err
+	}
+	if err := fallback("gpt-6-luna"); err != nil {
+		t.Errorf("a fallback claude lists and codex offers: %v", err)
+	}
+	if err := fallback("gpt-6-astra"); err == nil || !strings.Contains(err.Error(), "is a codex model, not a claude one") {
+		t.Errorf("a fallback only codex offers: %v", err)
+	}
+}
+
 // A herdr group may name its provider and reasoning effort. Provider is a
 // shared herdr key, named as a source's limits kinds name it (yardr-368s); an
 // effort is held to the group's kind and args. Other runners refuse each key.

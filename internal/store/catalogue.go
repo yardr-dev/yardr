@@ -27,6 +27,8 @@ type Catalogue struct {
 	Kinds []string
 	// Executable is the command herdr runs for a kind.
 	Executable func(kind string) string
+	// Listed, nil without a reader, is a kind's kept models and levels; a write calls it, so it runs nothing.
+	Listed func(kind string) (models, efforts []string)
 	// DefaultKind is the kind a config that names none runs.
 	DefaultKind string
 	// Line reads a depot's own line from its repository, internal/pack's

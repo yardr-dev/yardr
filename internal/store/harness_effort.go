@@ -97,6 +97,11 @@ func (e Effort) Held(args []string) string {
 	return ""
 }
 
+// isLevel reports whether l is a level: one plain word, never EffortDefault.
+func isLevel(l string) bool {
+	return l != "" && l != EffortDefault && !strings.ContainsAny(l, " \t\n={}") && NoteLetters(l) == l
+}
+
 // check holds the effort of a harness file to what Words and Held can read:
 // a flag first, the level in exactly one word, levels that are plain words.
 func (e *Effort) check() error {
@@ -112,11 +117,11 @@ func (e *Effort) check() error {
 		return fmt.Errorf("flags.effort.levels: the levels the harness takes are needed")
 	}
 	for _, l := range e.Levels {
-		if l == "" || strings.ContainsAny(l, " ={}") {
-			return fmt.Errorf("flags.effort.levels: %q is no level a flag takes", l)
-		}
 		if l == EffortDefault {
 			return fmt.Errorf("flags.effort.levels: %q is the word that returns a group to the harness's own effort, so it is no level", l)
+		}
+		if !isLevel(l) {
+			return fmt.Errorf("flags.effort.levels: %q is no level a flag takes", l)
 		}
 	}
 	for _, a := range e.Aliases {
@@ -144,6 +149,11 @@ func effortProblems(cat Catalogue, of ConfigOf, subject string, cfg, old map[str
 	}
 	kind := cat.configKind(cfg)
 	e, takes := cat.effort(kind)
+	levels := slices.Clip(e.Levels)
+	if cat.Listed != nil && !slices.Contains(levels, level) {
+		_, listed := cat.Listed(kind) // the tool may name a level first; a dash would be a flag
+		levels = append(levels, slices.DeleteFunc(listed, func(l string) bool { return !isLevel(l) || l[0] == '-' || slices.Contains(e.Levels, l) })...)
+	}
 	switch {
 	case level == "":
 		// No level is --unset's, which is what returns an agent to its
@@ -157,8 +167,8 @@ func effortProblems(cat Catalogue, of ConfigOf, subject string, cfg, old map[str
 	case !takes:
 		return []error{fmt.Errorf("%s: effort is for the kinds that take one (%s), and %s is not: its harness file names no flag for it. Unset effort, or set the %s's kind to one that takes it",
 			subject, strings.Join(cat.effortKinds(), ", "), kind, of)}
-	case !slices.Contains(e.Levels, level):
-		return []error{fmt.Errorf("%s: effort %q is no level %s takes (it takes: %s)", subject, level, kind, strings.Join(e.Levels, ", "))}
+	case !slices.Contains(levels, level):
+		return []error{fmt.Errorf("%s: effort %q is no level %s takes (it takes: %s)", subject, level, kind, strings.Join(levels, ", "))}
 	}
 	if held := e.Held(argWords(cfg["args"])); held != "" {
 		return []error{fmt.Errorf("%s: its args already pass %q, which effort sets: remove it from args first, so that the flag is not passed twice", subject, held)}
