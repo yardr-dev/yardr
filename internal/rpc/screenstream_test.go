@@ -21,11 +21,13 @@ import (
 )
 
 // watchedPane is a screen reader whose every pane shows the frames the test
-// sends. With err it refuses the watch, as one herdr will not show.
+// sends. With err it refuses the watch, as one herdr will not show. With wait its
+// first frame is that late to be taken, as on a loaded machine.
 type watchedPane struct {
 	userScreenReader
 	frames chan store.ScreenFrame
 	err    error
+	wait   time.Duration
 }
 
 func (p *watchedPane) Watch(ctx context.Context, _ map[string]any) (<-chan store.ScreenFrame, error) {
@@ -35,6 +37,7 @@ func (p *watchedPane) Watch(ctx context.Context, _ map[string]any) (<-chan store
 	out := make(chan store.ScreenFrame)
 	go func() {
 		defer close(out)
+		time.Sleep(p.wait)
 		f := store.ScreenFrame{Bytes: "Zmlyc3Q=", Cols: 400, Rows: 120, Full: true}
 		for {
 			select {
@@ -174,6 +177,24 @@ func openSealedScreen(t *testing.T, y *pairYard, user, session string) screenLin
 }
 
 var waysToOpen = map[string]func(*testing.T, *pairYard, string, string) screenLines{"plain": openPlainScreen, "sealed": openSealedScreen}
+
+// The first line of a stream is its first frame, at 0, though beats fall due
+// before the frame is there to take.
+func TestScreenStreamStartsWithItsFrame(t *testing.T) {
+	t.Parallel()
+	y, pane, _ := screenYard(t, time.Millisecond)
+	pane.wait = 50 * time.Millisecond
+	lines := openPlainScreen(t, y, "jo", "yardmaster")
+	// Not lines.next, which passes a beat over to find the frame.
+	select {
+	case got := <-lines:
+		if got != `{"at":0,"cols":400,"rows":120,"full":true,"frame":"Zmlyc3Q="}` {
+			t.Errorf("the first line = %s", got)
+		}
+	case <-time.After(testload.Scale(10 * time.Second)):
+		t.Fatal("the stream sent no line")
+	}
+}
 
 // A device that may no longer watch, removed or its user made a member, has
 // its stream closed without a word: by the next beat on a pane that stands

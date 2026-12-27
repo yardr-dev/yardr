@@ -54,6 +54,7 @@ func (a *api) screen(w http.ResponseWriter, r *http.Request, still func() bool) 
 	}
 	beat := time.NewTicker(a.beat)
 	defer beat.Stop()
+	var beats <-chan time.Time // nil until a line is written: the first is the first frame
 	var opened time.Time
 	ended := false
 	stream(w, r, a.writeTimeout, func() (any, bool) {
@@ -74,7 +75,7 @@ func (a *api) screen(w http.ResponseWriter, r *http.Request, still func() bool) 
 			if f.Full {
 				line.Full, line.Cols, line.Rows = true, f.Cols, f.Rows
 			}
-		case <-beat.C:
+		case <-beats:
 		}
 		if line.Ended == "" && (line.Frame == "" || opened.IsZero()) {
 			var ok bool
@@ -86,10 +87,11 @@ func (a *api) screen(w http.ResponseWriter, r *http.Request, still func() bool) 
 			return nil, false
 		}
 		if ended = line.Ended != ""; !ended {
+			now := time.Now()
 			if opened.IsZero() {
-				opened = time.Now()
+				opened, beats = now, beat.C
 			}
-			at := time.Since(opened).Milliseconds()
+			at := now.Sub(opened).Milliseconds()
 			line.At = &at
 		}
 		return line, true
