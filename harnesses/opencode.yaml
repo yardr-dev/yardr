@@ -119,3 +119,47 @@ models:
   run: [opencode, models, --standalone]
   env: true
   pick: '(?m)^[ \t]*(?P<id>(?P<subscription>[^/\s]+)/\S+)[ \t]*$'
+
+# A session has no file to read: every opencode session of a user is kept in
+# one database (under $XDG_DATA_HOME, else under .local/share in $HOME). So the
+# latest entries are asked of opencode itself, for a crew member's running
+# session, with the HOME and XDG_DATA_HOME the session started with. With
+# --standalone the command starts a server of its own and stops it, and reads
+# where the environment says, not where the background service was started.
+# A session that sets OPENCODE_DB to move its database is not supported.
+reads:
+  home_env: XDG_DATA_HOME
+  latest:
+    args: [api, --standalone, GET, "/api/session/{session}/message?limit=10&order=desc&type=assistant"]
+    rows: data
+    newest_first: true
+
+# What a person is told of the latest of those calls, one of a running call
+# included: checked with opencode 2.5.1, which answers it while the call runs
+# (the message's time.streamed is when the model had asked for it, in
+# milliseconds; a call whose input is still streaming has neither that nor its
+# input, and reads as the tool alone). The tools and the names of their inputs
+# are read from 2.5.1; a gpt model is offered patch in place of edit and write.
+action:
+  types: [assistant]
+  calls: content
+  name: name
+  input: state.input
+  at: time.streamed
+  at_unit: ms
+  command: [command]
+  tools:
+    shell: {say: Running a command}
+    read: {say: Reading, file: path}
+    write: {say: Writing, file: path}
+    edit: {say: Editing, file: path}
+    patch: {say: Editing files}
+    grep: {say: Searching}
+    glob: {say: Searching}
+    webfetch: {say: Reading a web page}
+    websearch: {say: Searching the web}
+    subagent: {say: Running a subagent}
+    skill: {say: Using a skill}
+    question: {say: Asking a question}
+    execute: {say: Running a script}
+    todowrite: {skip: true}

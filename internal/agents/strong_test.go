@@ -179,6 +179,9 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 			func(h store.Harness) bool { return h.MemoryOff != nil }},
 		{"brief_args", "only yardr's own harness files add arguments to a start", "brief_args: null\n", "",
 			func(h store.Harness) bool { return len(h.BriefArgs) > 0 }},
+		{"reads", "only yardr's own harness files name a command the yard runs", "reads: null\n",
+			"version: 1\nlabel: x\nreads: {latest: {args: [api, GET, '/s/{session}'], rows: data}}\n",
+			func(h store.Harness) bool { return h.Reads != nil && h.Reads.Latest != nil }},
 	} {
 		t.Run(w.path, func(t *testing.T) {
 			want := "claude.yaml: " + w.path + ": " + w.why

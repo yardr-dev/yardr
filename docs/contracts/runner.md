@@ -82,11 +82,14 @@ Each runner builds its handle in `Start`:
   `for`, the user, only when the session is a conversation session for that
   user (`internal/runner/herdr/herdr_crew.go:Herdr.StartCrew`), and also
   `launch_reference` when its harness finds the transcript by a live index
-  (`internal/runner/herdr/herdr_crew.go:launchReference`),
-  `pane_home` when the pane's environment sets HOME
-  (`internal/runner/herdr/herdr_crew.go:paneHome`), and always
+  (`internal/runner/herdr/herdr_crew.go:launchReference`), and always
   `first_prompt` (`internal/runner/herdr/herdr_prompt.go:firstPrompt`) and
   `context_started_at` (`internal/runner/herdr/context.go:contextStartedAt`).
+  Each of the three also writes `pane_home` when the pane's environment sets
+  HOME (`internal/runner/herdr/herdr_crew.go:paneHome`), and `agent_home` when
+  it sets the variable the kind's file names for its own directory
+  (`internal/runner/herdr/context.go:agentHomeKey`,
+  `internal/runner/herdr/model.go:Herdr.recordAgentHome`).
 
 The store names the keys it reads or writes itself where it declares the record: `pending_prompt` (`internal/store/routing.go:PendingPrompt`), `snooze_until` and `snooze_count` (`internal/store/routing.go:SnoozeUntil`, `internal/store/routing.go:SnoozeCount`), `nudge_stalled_at` (`internal/store/sessionpane.go:NudgeStalled`), `count_due` (`internal/store/routing.go:CountDue`), `agent_session` and `kind` (`internal/store/crew.go:HandleAgentSession`, `internal/store/crew.go:HandleKind`), `harness_login` and `harness_login_ask` (`internal/store/crew.go:HarnessLoginKey`, `internal/store/crew.go:HarnessLoginAskKey`) and `herdr_session` (`internal/store/settings.go:HandleHerdrSession`). The dispatcher names the keys it writes in `internal/dispatch/dispatch.go`: `prompt_unconfirmed`, `prompt_started` and `prompt_look` (`internal/dispatch/dispatch.go:PromptUnconfirmed`, `internal/dispatch/dispatch.go:PromptStarted`, `internal/dispatch/dispatch.go:PromptLook`), the keys of the harness passes that [harness.md](harness.md) lists, and `blocked_dialog_ask` (`internal/dispatch/crewdialog.go:blockedDialogAskKey`), the card put for a crew session blocked at a dialog.
 

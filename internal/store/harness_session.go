@@ -89,7 +89,7 @@ func (s SessionIndex) LineAt(line []byte) time.Time {
 	if json.Unmarshal(line, &v) != nil {
 		return time.Time{}
 	}
-	return atTime(v, s.At, s.AtUnit)
+	return AtTime(v, s.At, s.AtUnit)
 }
 
 // Matches tells whether line is a first user line that holds prompt inside
@@ -129,7 +129,7 @@ func (s SessionSource) check() error {
 		case idx.Field != "." && strings.Contains("."+idx.Field+".", ".."):
 			return fmt.Errorf("index: field names an empty key")
 		}
-		if _, ok := atUnit(idx.AtUnit); !ok {
+		if _, ok := AtUnit(idx.AtUnit); !ok {
 			return fmt.Errorf("index: at_unit %q is none of s, ms, us", idx.AtUnit)
 		}
 		// A crew launch puts a reference of its own in the first prompt of

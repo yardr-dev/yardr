@@ -24,8 +24,8 @@ const (
 
 // screenReader is the store's ScreenReader: a session with a pane is read as
 // herdr shows it, one without, an exec session's, from the log its command's
-// output goes to. The latest action is read from an agent's session file, so
-// only a session with a pane has one.
+// output goes to. The latest action is an agent's, from its session file or
+// its harness's program, so only a session with a pane has one.
 type screenReader struct {
 	panes interface {
 		PaneScreen(ctx context.Context, pane string) (string, error)

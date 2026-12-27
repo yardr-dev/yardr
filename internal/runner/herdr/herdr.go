@@ -91,6 +91,7 @@ type Herdr struct {
 	contextLastUsed  map[string]uint64
 	contextNamed     map[string]contextNaming
 	watches          watches // the panes being watched (WatchPane)
+	reads            reads   // the sessions a kind's program reads (latestRows)
 	Bin              string
 	WorktreeRoot     string
 	YardHome         string // passed to crew members, so their yard commands reach this yard

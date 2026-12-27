@@ -181,11 +181,12 @@ func crewPrompt(yardr string, r store.CrewMember, user string) string {
 // it two launches' prompts read alike.
 const launchReference = "launch_reference"
 
-// paneHome is a handle key: the HOME the crew pane started with, when its
-// environment sets one. A crew env_file may set HOME apart from the
-// daemon's, and the harness keeps its index and transcripts there, so the
-// pin lookup and context read of an indexed session resolve it from here
-// (sessionHome). Absent when the pane inherits the daemon's home.
+// paneHome is a handle key: the HOME a session's pane started with, when its
+// environment sets one (recordAgentHome). An env_file or env_command may set
+// HOME apart from the daemon's, and the harness keeps its sessions there, so
+// the pin lookup and context read of an indexed session (sessionHome) and a
+// read by the kind's program (readEnv) look there. Absent when the pane
+// inherits the daemon's home.
 const paneHome = "pane_home"
 
 // crewSessionReference renders the reference as the first prompt carries it.
@@ -270,18 +271,6 @@ func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) 
 	// call). The workspace is not focused: a crew member starts in the
 	// background, under the daemon, not in front of whoever is at herdr.
 	paneEnv := withMemoryOff(kind, runner.WithEnvFile(env, secrets))
-	// The pane's HOME, when its environment sets one apart from the
-	// daemon's, is where its harness keeps the index and transcripts an
-	// indexed session is read from; kept on the handle for the pin lookup
-	// and context read. yardr sets YARDR_HOME, not HOME, so only the
-	// env_file or env_command can set it.
-	for _, e := range paneEnv {
-		if k, v, _ := strings.Cut(e, "="); k == "HOME" {
-			if home := cleanPaneHome(v); home != "" {
-				handle[paneHome] = home
-			}
-		}
-	}
 	launchEnv := envMap(paneEnv)
 	h.recordAgentHome(handle, kind, r.Name, launchEnv)
 	// Before the agent starts: a home directory's trust never sticks past

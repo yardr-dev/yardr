@@ -246,6 +246,7 @@ type guardedHarness struct {
 	Seed      yaml.Node `yaml:"seed"`
 	MemoryOff yaml.Node `yaml:"memory_off"`
 	BriefArgs yaml.Node `yaml:"brief_args"`
+	Reads     yaml.Node `yaml:"reads"`
 	Dialogs   []struct {
 		Esc yaml.Node `yaml:"esc"`
 	} `yaml:"dialogs"`
@@ -261,7 +262,7 @@ func keyAt(path string, n yaml.Node) []string {
 }
 
 // guardedKeys are the keys of guardedKey: strong, the words that make the
-// yard run a command (models.run) or decide which command gets a login's
+// yard run a command (models.run, reads) or decide which command gets a login's
 // variables (models.env), write a file in a session's home (seed), set a
 // program's environment or arguments (memory_off), add arguments to a start
 // (brief_args), and answer a dialog (dialogs[i].esc). A yard's own harness
@@ -294,6 +295,9 @@ var guardedKeys = []guardedKey{{
 }, {
 	set: func(h guardedHarness) []string { return keyAt("brief_args", h.BriefArgs) },
 	why: "only yardr's own harness files add arguments to a start",
+}, {
+	set: func(h guardedHarness) []string { return keyAt("reads", h.Reads) },
+	why: "only yardr's own harness files name a command the yard runs",
 }, {
 	set: func(h guardedHarness) (paths []string) {
 		for i, d := range h.Dialogs {
@@ -345,11 +349,10 @@ func load(fsys fs.FS, builtIn bool) ([]store.Harness, error) {
 		if err := h.Check(); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
-		if err := checkWords(h); err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
-		}
-		if err := checkAction(h); err != nil {
-			return nil, fmt.Errorf("%s: %w", file, err)
+		for _, check := range []func(store.Harness) error{checkWords, checkReads, checkAction, checkUsage} {
+			if err := check(h); err != nil {
+				return nil, fmt.Errorf("%s: %w", file, err)
+			}
 		}
 		// What the store cannot hold a file to, having no kinds of its own: the
 		// kind is one herdr starts, and a program fetched for it is named as

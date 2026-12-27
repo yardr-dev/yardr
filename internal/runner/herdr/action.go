@@ -28,10 +28,12 @@ const (
 
 // Action is the latest tool call of the agent of handle's session, in the words
 // of actionWords, and the time of the line that holds it. It reads the session
-// file alone, found from the handle's kind and session id as Usage finds it:
-// herdr is not asked and nothing is remembered. A kind with no action, a handle
-// with no id, a file that is not there and a last megabyte with no call are an
-// empty text and no error. The time is zero when the line names none that reads.
+// file, found from the handle's kind and session id as Usage finds it, and
+// remembers nothing; a kind whose file has reads.latest is read by its own
+// program instead (readAction). herdr is not asked either way. A kind with no
+// action, a handle with no id, a file that is not there and a last megabyte with
+// no call are an empty text and no error. The time is zero when the line names
+// none that reads.
 func (h *Herdr) Action(ctx context.Context, handle map[string]any) (text string, at time.Time, err error) {
 	if err := ctx.Err(); err != nil {
 		return "", time.Time{}, err
@@ -39,7 +41,12 @@ func (h *Herdr) Action(ctx context.Context, handle map[string]any) (text string,
 	name, _ := handle[harnessKind].(string)
 	kind, _ := agents.Lookup(name)
 	id, _ := handle[agentSession].(string)
-	if kind.Action == nil || kind.Model == nil || !plainSessionID(id) {
+	switch {
+	case kind.Action == nil:
+		return "", time.Time{}, nil
+	case kind.Reads != nil && kind.Reads.Latest != nil:
+		return h.readAction(ctx, kind, handle, id)
+	case kind.Model == nil || !plainSessionID(id):
 		return "", time.Time{}, nil
 	}
 	path, err := sessionFile(kind.Model.Pattern(h.agentHome(kind, handle), id))
@@ -58,6 +65,22 @@ func (h *Herdr) Action(ctx context.Context, handle map[string]any) (text string,
 		end = start - 1
 	}
 	return "", time.Time{}, nil
+}
+
+// readAction is Action for a kind whose entries its own program prints
+// (reads.latest): of a crew member's session alone (crewSession), with the
+// newest entry that says something of a call as the line.
+func (h *Herdr) readAction(ctx context.Context, kind store.Harness, handle map[string]any, id string) (string, time.Time, error) {
+	if !crewSession(handle) || !readableID.MatchString(id) {
+		return "", time.Time{}, nil
+	}
+	rows, err := h.latestRows(ctx, kind, id, readEnv(*kind.Reads, handle))
+	for _, row := range rows {
+		if text, at, ok := actionIn(*kind.Action, row); ok {
+			return text, at, nil
+		}
+	}
+	return "", time.Time{}, err
 }
 
 // readTail is the last limit bytes of the file at path from the start of the
@@ -85,9 +108,10 @@ func readTail(path string, limit int64) ([]byte, error) {
 	return tail, nil
 }
 
-// actionIn is what a line of a session file says of the latest call in it. ok
-// is false for a line of another type, one that does not read (a half-written
-// last line) and one whose calls all say nothing of the work.
+// actionIn is what a line of a session file, or an entry the kind's program
+// printed, says of the latest call in it. ok is false for a line of another
+// type, one that does not read (a half-written last line) and one whose calls
+// all say nothing of the work.
 func actionIn(src store.ActionSource, line []byte) (text string, at time.Time, ok bool) {
 	var v map[string]any
 	if json.Unmarshal(line, &v) != nil {
@@ -112,7 +136,7 @@ func actionIn(src store.ActionSource, line []byte) (text string, at time.Time, o
 			continue
 		}
 		if words, ok := actionWords(src, name, pathValue(call, src.Input)); ok {
-			return oneLine(words), timeAt(v, src.At), true
+			return oneLine(words), store.AtTime(v, src.At, src.AtUnit), true
 		}
 	}
 	return "", time.Time{}, false
@@ -331,17 +355,4 @@ func pathValue(v map[string]any, path string) any {
 		at = m[k]
 	}
 	return at
-}
-
-// timeAt is the time v holds at path: an RFC 3339 string or a number of Unix
-// seconds, in UTC; zero when it holds none that reads.
-func timeAt(v map[string]any, path string) time.Time {
-	switch at := pathValue(v, path).(type) {
-	case string:
-		t, _ := time.Parse(time.RFC3339, at)
-		return t.UTC()
-	case float64:
-		return time.Unix(int64(at), 0).UTC()
-	}
-	return time.Time{}
 }

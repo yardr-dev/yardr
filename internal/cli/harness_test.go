@@ -35,7 +35,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"kimi      Kimi         v1    pane marks, error lines, dialogs told of, hints, trust dialog, trust environment, unattended flags,",
 		"agy       Antigravity  v1    pane marks, error lines, dialogs told of, login screen, context use, trust dialog, onboarding screens answered, unattended flags, model flag, effort flag, permission presets, version flag, one-shot call, where to get it, a fetch for a Mac, a login a program leads",
 		"pi        pi           v1    error lines, reported model, context use, model flag, effort flag, version flag, one-shot call\n",
-		"opencode  opencode     v1    pane marks, dialogs told of, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
+		"opencode  opencode     v1    pane marks, dialogs told of, latest action, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
 		"No file, so started as herdr starts it and nothing more known: gemini, cursor,")
 	var listed struct {
 		Harnesses []store.Harness `json:"harnesses"`
@@ -115,7 +115,13 @@ func TestHarnessListAndShow(t *testing.T) {
 		"Dialogs it draws in place of its input: told of at once (nudge_held); answered only where the row says",
 		`update  \bUpdat(?:e(?: available)?|ing OpenCode)\s{3,}esc(?:\s|$)  Esc (cancelled)`,
 		"First-start screens, drawn before its input is up: yardr answers each once, in turn\n"+
-			`  "What's new in": Enter, once "ok enter" shows`+"\n")
+			`  "What's new in": Enter, once "ok enter" shows`+"\n",
+		"The latest tool call of its agent, as one line\n"+
+			"  read by running its own program, of a crew member's running session alone, with HOME and $XDG_DATA_HOME as the session started with them:\n"+
+			"  opencode api --standalone GET /api/session/{session}/message?limit=10&order=desc&type=assistant\n"+
+			"  content of the newest entry of type assistant in the list at data that holds one\n"+
+			"  of a call, the tool's name at name and its input at state.input; the line's time at time.streamed, Unix time in milliseconds when a number\n",
+		"  shell: Running a command\n")
 	// Claude's file names a context, two entries of usage and three
 	// first-start screens: each is printed in the order the file has it, with
 	// what yardr does with it.
@@ -268,7 +274,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"aliases": "also asked for as: ", "install": "get it: ", "fetch": "on a Mac or a Linux box without a terminal: version ",
 		"trust": "trust: yardr answers", "marks": "Marks its pane is read by", "flags": "Flags\n",
 		"offers": "Models it offers", "session": "Session file locator", "model": "The model its agent reports", "context": "The context its agent holds",
-		"usage": "Tokens a session used", "action": "The latest tool call of its agent", "errors": "Error lines it stops on", "dialogs": "Dialogs it draws",
+		"usage": "Tokens a session used", "action": "The latest tool call of its agent", "reads": "read by running its own program", "errors": "Error lines it stops on", "dialogs": "Dialogs it draws",
 		"login": "Login screen", "login_recipe": "Login led by a program", "logout": "Logout, run by a Providers remove card", "login_env": "API key it runs with",
 		"api_key": "Use-this-API-key dialog", "onboarding": "First-start screens", "background": "Background work",
 		"hints": "What it adds to a hint", "forget": "Forgetting a session the yard started",

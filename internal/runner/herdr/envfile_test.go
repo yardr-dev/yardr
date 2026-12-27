@@ -84,36 +84,95 @@ func TestStartCrewLoadsEnvFile(t *testing.T) {
 	checkEnvStart(t, readCalls(t, calls), "workspace.create", "yardmaster", handle, logs.String())
 }
 
-// A crew pane's HOME, when its env_file sets one apart from the daemon's,
-// reaches the pane and is kept on the handle for the indexed session reads;
-// without one the handle carries none and the reads use the daemon's home.
-func TestStartCrewRecordsPaneHome(t *testing.T) {
-	t.Parallel()
-	pane := t.TempDir()
-	file := filepath.Join(t.TempDir(), "home.env")
-	if err := os.WriteFile(file, []byte("HOME="+pane+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	h, calls, _ := envHerdr(t, "")
-	r := store.CrewMember{Name: "yardmaster", Dir: t.TempDir(), Config: map[string]any{"kind": "agy", "env_file": file}}
-	handle, err := h.StartCrew(context.Background(), r, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if handle[paneHome] != pane {
-		t.Errorf("handle pane_home = %v, want %s", handle[paneHome], pane)
-	}
-	if env := envOf(apiCall(t, readCalls(t, calls), "workspace.create")); env["HOME"] != pane {
-		t.Errorf("pane HOME = %q, want %s", env["HOME"], pane)
-	}
-	h, _, _ = envHerdr(t, "")
-	r = store.CrewMember{Name: "yardmaster", Dir: t.TempDir(), Config: map[string]any{"kind": "agy"}}
-	handle, err = h.StartCrew(context.Background(), r, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if handle[paneHome] != nil {
-		t.Errorf("handle pane_home = %v, want none", handle[paneHome])
+// A pane's HOME, and the variable that moves its harness's data, reach the pane
+// and are kept on the handle of each of the three starts when the env file sets
+// them, for the reads of the session's own files or program once the file has
+// changed; without them the handle holds neither and those reads use the
+// daemon's.
+//
+// It sets PATH and HOME, so it does not run side by side with the others.
+func TestStartRecordsPaneHomes(t *testing.T) {
+	ctx := context.Background()
+	program, runs := standInOpenCode(t)
+	program("echo '{\"data\":[]}'\n")
+	daemonHome, daemonData := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", daemonHome)
+	t.Setenv("XDG_DATA_HOME", daemonData)
+	pane, data := t.TempDir(), t.TempDir()
+	for _, c := range []struct {
+		name, kind, env string
+		home, data      any // what the handle holds: pane_home and agent_home
+	}{
+		{"HOME alone", "opencode", "HOME=" + pane + "\n", pane, nil},
+		{"XDG_DATA_HOME alone", "opencode", "XDG_DATA_HOME=" + data + "\n", nil, data},
+		{"neither", "opencode", "LINEAR_API_KEY=" + envSecret + "\n", nil, nil},
+		{"HOME alone, for Antigravity", "agy", "HOME=" + pane + "\n", pane, nil},
+	} {
+		for _, launch := range []string{"worktree", "directory", "crew"} {
+			t.Run(launch+", "+c.name, func(t *testing.T) {
+				file := filepath.Join(t.TempDir(), "pane.env")
+				put := func(content string) {
+					t.Helper()
+					if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				put(c.env)
+				cfg := map[string]any{"kind": c.kind, "env_file": file}
+				var wt string
+				if launch == "worktree" {
+					wt = seedEmptyRepo(t)
+				}
+				h, calls, _ := envHerdr(t, wt)
+				h.YardHome = t.TempDir()
+				depot := &store.Depot{Name: "yard", Path: t.TempDir(), Base: "main"}
+				if launch == "directory" {
+					depot.Kind = store.DepotDir
+				}
+				var handle map[string]any
+				var err error
+				paneCall := "tab.create"
+				if launch == "crew" {
+					paneCall = "workspace.create"
+					handle, err = h.StartCrew(ctx, store.CrewMember{Name: "yardmaster", Dir: depot.Path, Config: cfg}, "")
+				} else {
+					handle, err = h.Start(ctx, dispatch.Job{
+						Bead: store.Bead{ID: "yard-13", Stage: "build"}, Group: store.Group{Name: "builders", Config: cfg},
+						Depot: depot, Session: store.Session{ID: "s1"},
+					})
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				env := envOf(apiCall(t, readCalls(t, calls), paneCall))
+				if got := env["HOME"]; c.home != nil && got != c.home {
+					t.Errorf("pane HOME = %q, want %v", got, c.home)
+				}
+				put("HOME=" + t.TempDir() + "\nXDG_DATA_HOME=" + t.TempDir() + "\n")
+				if handle[paneHome] != c.home || handle[agentHomeKey] != c.data {
+					t.Errorf("handle pane_home = %v, agent_home = %v, want %v and %v", handle[paneHome], handle[agentHomeKey], c.home, c.data)
+				}
+				if launch != "crew" || c.kind != "opencode" {
+					return
+				}
+				// The read of the crew member's session is given what the session
+				// started with, and the daemon's own where it set nothing.
+				handle[agentSession] = "ses_1a2b"
+				if _, _, err := h.Action(ctx, handle); err != nil {
+					t.Fatal(err)
+				}
+				home, dataDir := daemonHome, daemonData
+				if c.home != nil {
+					home = c.home.(string)
+				}
+				if c.data != nil {
+					dataDir = c.data.(string)
+				}
+				if got, want := runs(), "|"+home+"|"+dataDir; len(got) == 0 || !strings.HasSuffix(got[len(got)-1], want) {
+					t.Errorf("the program ran as %q, want it given %s", got, want)
+				}
+			})
+		}
 	}
 }
 

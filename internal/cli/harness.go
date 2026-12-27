@@ -152,12 +152,28 @@ func lineOf(typ, typeField string) string {
 }
 
 // printAction says how h's latest tool call is read as one line: where its
-// session file holds a call and what each tool named there says.
+// session file holds a call, or the command that prints the session's entries
+// for a kind with none, and what each tool named there says.
 func printAction(w io.Writer, h store.Harness) {
-	a, m := h.Action, h.Model
+	a := h.Action
 	fmt.Fprintln(w, "\nThe latest tool call of its agent, as one line")
-	fmt.Fprintf(w, "  %s: %s of the last %s that holds one\n", sessionFiles(m.Home, m.HomeEnv, m.Glob), a.Calls, lineOf(strings.Join(a.Types, " or "), a.TypeField))
-	fmt.Fprintf(w, "  of a call, the tool's name at %s and its input at %s; the line's time at %s\n", a.Name, a.Input, a.At)
+	if r := h.Reads; r != nil && r.Latest != nil {
+		homes := "HOME"
+		if r.HomeEnv != "" {
+			homes += " and $" + r.HomeEnv
+		}
+		fmt.Fprintf(w, "  read by running its own program, of a crew member's running session alone, with %s as the session started with them:\n", homes)
+		fmt.Fprintf(w, "  %s %s\n", agents.Executable(h.Kind), strings.Join(r.Latest.Args, " "))
+		fmt.Fprintf(w, "  %s of the newest entry of type %s in the list at %s that holds one\n", a.Calls, strings.Join(a.Types, " or "), r.Latest.Rows)
+	} else {
+		m := h.Model
+		fmt.Fprintf(w, "  %s: %s of the last %s that holds one\n", sessionFiles(m.Home, m.HomeEnv, m.Glob), a.Calls, lineOf(strings.Join(a.Types, " or "), a.TypeField))
+	}
+	at := a.At
+	if a.AtUnit != "" {
+		at += ", Unix time in " + atUnits[a.AtUnit] + " when a number"
+	}
+	fmt.Fprintf(w, "  of a call, the tool's name at %s and its input at %s; the line's time at %s\n", a.Name, a.Input, at)
 	if len(a.Words) > 0 {
 		fmt.Fprintf(w, "  the agent's own words: %s of the input\n", strings.Join(a.Words, ", "))
 	}

@@ -248,20 +248,35 @@ func plainSessionID(id string) bool {
 	return id != "" && !strings.ContainsAny(id, `/\*?[`)
 }
 
-// recordAgentHome keeps the pane's explicit harness storage directory because
-// the session can outlive the configuration that selected it.
+// recordAgentHome keeps what the pane's environment says of where the harness
+// keeps its sessions, because the session can outlive the configuration that
+// selected it: HOME (paneHome), for every kind, and the variable the kind's
+// file names for its own directory (agentHomeKey): the model source's home_env,
+// or that of the reads of a kind with none.
 func (h *Herdr) recordAgentHome(handle map[string]any, kind, who string, env map[string]string) {
-	harness, ok := agents.Lookup(kind)
-	if !ok || harness.Model == nil || harness.Model.HomeEnv == "" {
+	harness, _ := agents.Lookup(kind)
+	var homeEnv string
+	switch {
+	case harness.Model != nil:
+		homeEnv = harness.Model.HomeEnv
+	case harness.Reads != nil:
+		homeEnv = harness.Reads.HomeEnv
+	}
+	h.keepDir(handle, paneHome, "HOME", who, env)
+	h.keepDir(handle, agentHomeKey, homeEnv, who, env)
+}
+
+// keepDir keeps at handle[at] the directory env's variable key names, where it
+// sets one, and warns of one that cannot stand in a path pattern.
+func (h *Herdr) keepDir(handle map[string]any, at, key, who string, env map[string]string) {
+	value, set := env[key]
+	if !set {
 		return
 	}
-	key := harness.Model.HomeEnv
-	if value, set := env[key]; set {
-		if home := cleanPaneHome(value); home != "" {
-			handle[agentHomeKey] = home
-		} else if h.Log != nil {
-			h.Log.Warn("agent home refused", "for", who, "key", key)
-		}
+	if home := cleanPaneHome(value); home != "" {
+		handle[at] = home
+	} else if h.Log != nil {
+		h.Log.Warn("agent home refused", "for", who, "key", key)
 	}
 }
 

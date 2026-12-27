@@ -71,6 +71,8 @@ type Harness struct {
 	// kind's sessions are not counted.
 	Usage  []UsageSource `yaml:"usage" json:"usage,omitempty"`
 	Action *ActionSource `yaml:"action" json:"action,omitempty"`
+	// Reads is what the kind's own program is run to read of a session.
+	Reads *ReadsSource `yaml:"reads" json:"reads,omitempty"`
 	// Forget is how the yard makes the harness forget a session it started,
 	// some days after the session ended and its tokens were counted: the
 	// kind's own program, with the arguments the file names. nil when the file
@@ -299,7 +301,7 @@ func (s ModelSource) WorkspaceIn(line []byte) (WorkspaceLine, bool) {
 	if t, _ := v[key].(string); s.Workspace.Field != "" && (s.Workspace.Type == "" || t == s.Workspace.Type) {
 		l.Workspace, _ = valueAt(v, s.Workspace.Field).(string)
 	}
-	l.At = atTime(v, s.Workspace.At, s.Workspace.AtUnit)
+	l.At = AtTime(v, s.Workspace.At, s.Workspace.AtUnit)
 	return l, l.Workspace != "" || !l.At.IsZero()
 }
 
@@ -465,13 +467,13 @@ func (s UsageSource) UsageIn(line []byte) (UsageLine, bool) {
 // timeIn is the time of the line v by the source's At: the zero time when it
 // names none or the line's does not read.
 func (s UsageSource) timeIn(v map[string]any) time.Time {
-	return atTime(v, s.At, s.AtUnit)
+	return AtTime(v, s.At, s.AtUnit)
 }
 
-// atTime is the time v holds at the path at: a string reads as RFC 3339, a
-// number as Unix time in the unit atUnit names. The zero time when at names
+// AtTime is the time v holds at the path at: a string reads as RFC 3339, a
+// number as Unix time in the unit unitName names. The zero time when at names
 // none or the line's does not read.
-func atTime(v map[string]any, at, unitName string) time.Time {
+func AtTime(v map[string]any, at, unitName string) time.Time {
 	if at == "" {
 		return time.Time{}
 	}
@@ -480,7 +482,7 @@ func atTime(v map[string]any, at, unitName string) time.Time {
 		t, _ := time.Parse(time.RFC3339, at)
 		return t.UTC()
 	case float64:
-		unit, ok := atUnit(unitName)
+		unit, ok := AtUnit(unitName)
 		if !ok {
 			return time.Time{}
 		}
@@ -494,9 +496,9 @@ func atTime(v map[string]any, at, unitName string) time.Time {
 	return time.Time{}
 }
 
-// atUnit is the unit a file's at_unit names, "s" for none; ok is false for a
+// AtUnit is the unit a file's at_unit names, "s" for none; ok is false for a
 // name that is no unit.
-func atUnit(name string) (unit time.Duration, ok bool) {
+func AtUnit(name string) (unit time.Duration, ok bool) {
 	switch name {
 	case "", "s":
 		return time.Second, true
@@ -543,29 +545,6 @@ func objectsAt(v map[string]any, steps []string) []map[string]any {
 		into(x)
 	}
 	return out
-}
-
-// check finds what an entry of a file's usage says that yardr cannot go by:
-// it would read no line, or a wrong number without saying so.
-func (s UsageSource) check() error {
-	if _, ok := atUnit(s.AtUnit); !ok {
-		return fmt.Errorf("at_unit %q is none of s, ms, us", s.AtUnit)
-	}
-	switch {
-	case s.Usage == "":
-		return fmt.Errorf("usage is needed, the path to the counts its lines hold")
-	case s.Input == "" && s.Output == "" && s.CacheRead == "" && s.CacheWrite == "":
-		return fmt.Errorf("none of input, output, cache_read and cache_write names a field, so there is nothing to count")
-	case s.Read != "" && s.Read != "last" && s.Read != "sum":
-		return fmt.Errorf("read %q is neither last nor sum", s.Read)
-	case s.Key != "" && s.Read != "sum":
-		return fmt.Errorf("key counts one line for each of its values under read: sum, and this entry does not sum")
-	case s.CacheInInput && s.Input == "":
-		return fmt.Errorf("cache_in_input names no input to take the cache off")
-	case s.CacheInInput && s.CacheRead == "":
-		return fmt.Errorf("cache_in_input names no cache_read to take off input")
-	}
-	return nil
 }
 
 // A UsageTally adds up the lines of one session file as their UsageSource
@@ -811,14 +790,6 @@ func (h *Harness) Check() error {
 			return fmt.Errorf("session: without an index or a model source there is no session id to read it by")
 		}
 	}
-	if len(h.Usage) > 0 && h.Model == nil {
-		return fmt.Errorf("usage: without a model source there is no session file to read it from")
-	}
-	for i, u := range h.Usage {
-		if err := u.check(); err != nil {
-			return fmt.Errorf("usage: entry %d: %w", i+1, err)
-		}
-	}
 	if err := h.Forget.check(); err != nil {
 		return err
 	}
@@ -943,7 +914,7 @@ func (m ModelSource) checkWorktree() error {
 	case w.At == "":
 		return fmt.Errorf("workspace: at is needed, the path to the time its lines were written")
 	}
-	if _, ok := atUnit(w.AtUnit); !ok {
+	if _, ok := AtUnit(w.AtUnit); !ok {
 		return fmt.Errorf("workspace: at_unit %q is none of s, ms, us", w.AtUnit)
 	}
 	return nil
