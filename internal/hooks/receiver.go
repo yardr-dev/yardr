@@ -310,9 +310,11 @@ func (rc *Receiver) serve(w http.ResponseWriter, r *http.Request) {
 		rc.reject(w, h, name, "store", http.StatusInternalServerError, err)
 		return
 	}
+	// The answers name no seq. The number runs over every event of the yard,
+	// so a sender holding two of them could tell how much happened in between.
 	if dup {
 		rc.log.Info("hook delivery dropped as duplicate", "hook", name, "delivery", delivery, "seq", seq)
-		writeJSON(w, http.StatusOK, map[string]any{"duplicate": true, "seq": seq})
+		writeJSON(w, http.StatusOK, map[string]any{"duplicate": true})
 		return
 	}
 	// Its files are fetched after the answer, outside the request: a slow
@@ -328,7 +330,7 @@ func (rc *Receiver) serve(w http.ResponseWriter, r *http.Request) {
 	// A source treats any non-200 response as a failed delivery and
 	// retries it. The event is already durable here, so acknowledge it
 	// with 200.
-	writeJSON(w, http.StatusOK, map[string]any{"seq": seq})
+	writeJSON(w, http.StatusOK, map[string]any{"recorded": true})
 	if fetch {
 		go rc.fetchFiles(name, seq, dec, env.Files)
 	}

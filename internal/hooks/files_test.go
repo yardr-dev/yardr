@@ -97,7 +97,7 @@ calls:
 			t.Fatalf("answered %d %s", resp.StatusCode, raw)
 		}
 		r.rc.Wait()
-		got, err := r.st.DeliveryFiles(ctx, telegramSeq(t, string(raw)))
+		got, err := r.st.DeliveryFiles(ctx, telegramSeq(t, r, string(raw)))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -80,7 +80,7 @@ separate, and you can set up either without the other.
    the hook before you set up the sender:
    ```sh
    curl -sS -X POST "https://<public host>/hooks/zapier" -H "Content-Type: application/json" -H "X-Yardr-Secret: $(cat ~/.yardr/webhook.secret)" -d '{"type":"lead","action":"created","text":"New lead: Ada"}'
-   # {"seq":42}
+   # {"recorded":true}
    ```
    Without the header, or with a wrong secret, the hook answers 401 and
    records nothing. A subscription hears the events in an inbox:

@@ -120,6 +120,13 @@ func bearer(id string) map[string]string {
 
 func (r *depot) post(t *testing.T, path string, body []byte, hdr map[string]string) int {
 	t.Helper()
+	code, _ := r.answered(t, path, body, hdr)
+	return code
+}
+
+// answered is post with the body of the answer.
+func (r *depot) answered(t *testing.T, path string, body []byte, hdr map[string]string) (int, string) {
+	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, r.srv.URL+path, strings.NewReader(string(body)))
 	for k, v := range hdr {
 		req.Header.Set(k, v)
@@ -128,8 +135,12 @@ func (r *depot) post(t *testing.T, path string, body []byte, hdr map[string]stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
-	return resp.StatusCode
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(raw)
 }
 
 func (r *depot) hookEvents(t *testing.T) []store.Event {
@@ -201,31 +212,40 @@ func TestConcurrentRedeliveryRecordsOnce(t *testing.T) {
 // A token sender may repeat a body on purpose, so only a repeated
 // Yard-Delivery is a redelivery. A delivery that names none is refused: the
 // token signs no time, and nothing else would tell its resend, or a replay of
-// it, from a new delivery.
+// it, from a new delivery. Each answer is compared whole: the sender learns
+// what became of the delivery, and nothing of the yard's numbering.
 func TestTokenDedupesOnDeliveryIDOnly(t *testing.T) {
 	r := newDepot(t)
 	r.now = time.Now()
-	send := func(body, id string, want int) {
+	const (
+		refused   = "Bad Request\n"
+		recorded  = `{"recorded":true}` + "\n"
+		duplicate = `{"duplicate":true}` + "\n"
+	)
+	send := func(body, id string, want int, answer string) {
 		t.Helper()
 		hdr := map[string]string{"Authorization": "Bearer " + secret}
 		if id != "" {
 			hdr["Yard-Delivery"] = id
 		}
-		if code := r.post(t, "/hooks/adhoc", []byte(body), hdr); code != want {
-			t.Fatalf("%q %q: %d, want %d", body, id, code, want)
+		if code, got := r.answered(t, "/hooks/adhoc", []byte(body), hdr); code != want || got != answer {
+			t.Fatalf("%q %q: %d %q, want %d %q", body, id, code, got, want, answer)
 		}
 	}
-	send("backup ok", "", http.StatusBadRequest)
-	send("backup ok", "", http.StatusBadRequest) // sent again: still nothing
+	send("backup ok", "", http.StatusBadRequest, refused)
+	send("backup ok", "", http.StatusBadRequest, refused) // sent again: still nothing
 	if n := len(r.hookEvents(t)); n != 0 {
 		t.Fatalf("deliveries with no id left %d hook events", n)
 	}
-	send("deploy", "t-1", http.StatusOK)
-	send("deploy", "t-1", http.StatusOK)   // same id: dropped
-	send("rollback", "t-1", http.StatusOK) // same id, other body: dropped
-	send("deploy", "t-2", http.StatusOK)   // same body, new id: recorded
-	send("backup ok", "t-3", http.StatusOK)
-	send("backup ok", "t-4", http.StatusOK) // a body that comes again on purpose: recorded
+	send("deploy", "t-1", http.StatusOK, recorded)
+	send("deploy", "t-1", http.StatusOK, duplicate) // the same delivery again: dropped
+	if n := len(r.hookEvents(t)); n != 1 {
+		t.Fatalf("the delivery sent twice left %d hook events, want 1", n)
+	}
+	send("rollback", "t-1", http.StatusOK, duplicate) // same id, other body: dropped
+	send("deploy", "t-2", http.StatusOK, recorded)    // same body, new id: recorded
+	send("backup ok", "t-3", http.StatusOK, recorded)
+	send("backup ok", "t-4", http.StatusOK, recorded) // a body that comes again on purpose: recorded
 	if n := len(r.hookEvents(t)); n != 4 {
 		t.Fatalf("want 4 hook events, got %d", n)
 	}

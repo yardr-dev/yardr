@@ -932,7 +932,7 @@ func TestPostHogPackEndToEnd(t *testing.T) {
 	}
 	body := fixture(t, "posthog_issue_created.json")
 	// The signed delivery is recorded and in the inbox.
-	if code, ans := posthogPost(t, r, body, secret); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := posthogPost(t, r, body, secret); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("the signed delivery answered %d %s", code, ans)
 	}
 	if events() != 1 || inbox() != 1 {
@@ -972,7 +972,7 @@ func TestPostHogPackEndToEnd(t *testing.T) {
 	// Another event is recorded, and nobody's inbox: the setup hears
 	// type error_issue and type feedback alone.
 	other := []byte(`{"event":{"event":"$error_tracking_issue_reopened","uuid":"019f7c3a-1b2d-7e4f-9a1c-3d5e6f708193","distinct_id":"019f7c39-8a4b-7c2d-b3e5-1f2a3b4c5d6e","properties":{"name":"boom"}},"project":{"id":48291,"url":"https://us.posthog.com/project/48291"}}`)
-	if code, ans := posthogPost(t, r, other, secret); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := posthogPost(t, r, other, secret); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("another event answered %d %s", code, ans)
 	}
 	if events() != 2 || inbox() != 1 {
@@ -981,7 +981,7 @@ func TestPostHogPackEndToEnd(t *testing.T) {
 	// A signed survey sent delivery is recorded as feedback and routed
 	// to the feedback subscription, with the answer and the survey.
 	feedback := fixture(t, "posthog_survey_sent.json")
-	if code, ans := posthogPost(t, r, feedback, secret); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := posthogPost(t, r, feedback, secret); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("the feedback delivery answered %d %s", code, ans)
 	}
 	if events() != 3 || inbox() != 2 {

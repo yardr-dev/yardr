@@ -381,7 +381,7 @@ func TestWebhookPackEndToEnd(t *testing.T) {
 	}
 	body := []byte(`{"type":"lead","action":"created","text":"New lead: Ada"}`)
 	// The delivery is recorded and in the inbox.
-	if code, ans := webhookPost(t, r, body, signed); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := webhookPost(t, r, body, signed); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("the delivery answered %d %s", code, ans)
 	}
 	if events() != 1 || inbox() != 1 {
@@ -396,7 +396,7 @@ func TestWebhookPackEndToEnd(t *testing.T) {
 	}
 	// A new body with an id is recorded, then the same id marks its retry.
 	newBody := []byte(`{"type":"lead","action":"created","text":"New lead: Grace"}`)
-	if code, ans := webhookPost(t, r, newBody, with("X-Yardr-Delivery", "run-1")); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := webhookPost(t, r, newBody, with("X-Yardr-Delivery", "run-1")); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("a delivery with an id answered %d %s", code, ans)
 	}
 	retried := []byte(`{"type":"lead","action":"created","text":"New lead: Grace","retry":1}`)
@@ -428,7 +428,7 @@ func TestWebhookPackEndToEnd(t *testing.T) {
 	}
 	// Words that are no JSON are recorded as an event of type event, and
 	// reach nobody whose subscription asks for leads.
-	if code, ans := webhookPost(t, r, []byte("backup ok"), map[string]string{"X-Yardr-Secret": secret, "Content-Type": "text/plain"}); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := webhookPost(t, r, []byte("backup ok"), map[string]string{"X-Yardr-Secret": secret, "Content-Type": "text/plain"}); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("words answered %d %s", code, ans)
 	}
 	if events() != 3 || inbox() != 2 {

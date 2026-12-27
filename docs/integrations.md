@@ -2657,7 +2657,7 @@ sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$(cat ~/.yardr/linear.se
 curl -s -X POST http://127.0.0.1:65207/hooks/linear \
     -H "Linear-Signature: $sig" -H "Linear-Delivery: $(uuidgen)" \
     -H 'Content-Type: application/json' --data-binary "$body"
-# {"seq":16}
+# {"recorded":true}
 ```
 
 `yardr events` then has the delivery, with whom it reached and why:

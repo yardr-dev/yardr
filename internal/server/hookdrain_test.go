@@ -203,8 +203,8 @@ func TestStopAnswersADeliveryInHand(t *testing.T) {
 	if _, err := conn.Write(rest); err != nil {
 		t.Errorf("the rest of the body: %v", err)
 	}
-	if code, why := answerOf(answers); code != http.StatusOK || !strings.Contains(why, `"seq"`) {
-		t.Errorf("the delivery in hand = %d %s, want 200 and its seq", code, why)
+	if code, why := answerOf(answers); code != http.StatusOK || !strings.Contains(why, `"recorded"`) {
+		t.Errorf("the delivery in hand = %d %s, want 200 and recorded", code, why)
 	}
 	waitStopped(t, done)
 	if n := hookEvents(t, c); n != 1 {

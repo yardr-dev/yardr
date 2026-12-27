@@ -1023,7 +1023,7 @@ func TestTelegramPackHearsAddressWhateverNotify(t *testing.T) {
 	}
 	r.now = time.Now()
 	// The operator's line is heard, though told through pushover.
-	if code, ans := telegramPost(t, r, fixture(t, "telegram_message_text.json")); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := telegramPost(t, r, fixture(t, "telegram_message_text.json")); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("the operator's chat answered %d %s", code, ans)
 	}
 	// Another user's address is dropped under from: operator, and a chat
@@ -1080,7 +1080,7 @@ func TestTelegramPackHearDropsStrangersEndToEnd(t *testing.T) {
 	}
 	// The operator's line is recorded and in the inbox.
 	op := fixture(t, "telegram_message_text.json")
-	if code, ans := telegramPost(t, r, op); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := telegramPost(t, r, op); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("the operator's chat answered %d %s", code, ans)
 	}
 	if events() != 1 || inbox() != 1 {
@@ -1129,7 +1129,7 @@ func TestTelegramPackHearDropsStrangersEndToEnd(t *testing.T) {
 	}
 	// The operator's edit is recorded, and nobody's inbox: the setup hears
 	// type message alone.
-	if code, ans := telegramPost(t, r, fixture(t, "telegram_edited_message.json")); code != http.StatusOK || !strings.Contains(ans, `"seq"`) {
+	if code, ans := telegramPost(t, r, fixture(t, "telegram_edited_message.json")); code != http.StatusOK || !strings.Contains(ans, `"recorded"`) {
 		t.Fatalf("the operator's edit answered %d %s", code, ans)
 	}
 	if events() != 2 || inbox() != 1 {
@@ -1356,16 +1356,15 @@ func TestTelegramPackFile(t *testing.T) {
 	}
 }
 
-// telegramSeq is the seq a kept delivery's answer names.
-func telegramSeq(t *testing.T, ans string) uint64 {
+// telegramSeq is the seq of the delivery just answered as recorded: the
+// answer names none, so it is the newest hook event of the store.
+func telegramSeq(t *testing.T, r *depot, ans string) uint64 {
 	t.Helper()
-	var a struct {
-		Seq uint64 `json:"seq"`
+	if ans != `{"recorded":true}`+"\n" {
+		t.Fatalf("answered %q, want a recorded delivery", ans)
 	}
-	if err := json.Unmarshal([]byte(ans), &a); err != nil || a.Seq == 0 {
-		t.Fatalf("answer %q names no seq: %v", ans, err)
-	}
-	return a.Seq
+	evs := r.hookEvents(t)
+	return evs[len(evs)-1].Seq
 }
 
 // A kept delivery's files are fetched after it is answered, with the
@@ -1407,7 +1406,7 @@ func TestTelegramPackFetchesFiles(t *testing.T) {
 		if strings.Contains(ans, `"dropped"`) || strings.Contains(ans, `"duplicate"`) {
 			return 0
 		}
-		return telegramSeq(t, ans)
+		return telegramSeq(t, r, ans)
 	}
 	files := func(seq uint64) []store.BlobRef {
 		t.Helper()

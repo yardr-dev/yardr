@@ -887,8 +887,10 @@ verified:
   sends the same id again for a resend. The same holds for a declared
   source whose `hook.bodies` is `repeat`.
 
-A duplicate is answered 200 with `{"duplicate": true, "seq": <first>}`, so the
-sender stops retrying, and leaves no event.
+A delivery the yard records is answered 200 with `{"recorded": true}`. A
+duplicate is answered 200 with `{"duplicate": true}`, so the sender stops
+retrying, and leaves no event. Neither answer names the event's number, which
+`yardr events` shows to the yard's own people.
 
 The keys stay as long as the delivery's event does, and no less than a replay
 of it could still pass a source's timestamp window: twice the longest

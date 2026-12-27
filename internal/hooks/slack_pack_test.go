@@ -1157,7 +1157,7 @@ func TestSlackPackFetchesFiles(t *testing.T) {
 		if strings.Contains(string(raw), `"duplicate"`) {
 			return 0
 		}
-		return telegramSeq(t, string(raw))
+		return telegramSeq(t, r, string(raw))
 	}
 	files := func(seq uint64) []store.BlobRef {
 		t.Helper()
