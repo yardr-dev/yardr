@@ -58,8 +58,8 @@ func checkHookRm(ctx context.Context, w *wtx, argv []string, actor string) error
 // hookRmCard is the card of hook rm <name>: the hook goes, and with it
 // what it says, makes, maps and acts as; the deliveries it accepted stay,
 // the issue moves it still had to make are dropped and counted, and its
-// secret file and a webhook the yard registered at the service stay where
-// they are, since no card removes a file or calls the service. The
+// secret file and a webhook registered at the service, if there is one, stay
+// where they are, since no card removes a file or calls the service. The
 // command that takes it back is the hook add card where the hook stood in
 // the shape that card makes, and none otherwise. The approval is held to
 // the hook whole and to the moves it had still to make (Seen).
@@ -102,7 +102,7 @@ func (w *wtx) hookRmCard(argv []string, asking bool) (AskRun, error) {
 	}
 	sentences = append(sentences, fmt.Sprintf("Its signing secret stays in %s: no card removes a file.", h.SecretFile))
 	if src, d, err := sourceIn(w.Tx, h.Source); err == nil && d.Hook != nil && d.Hook.Register != nil {
-		sentences = append(sentences, fmt.Sprintf("The webhook the yard registered at %s for it stays registered there: remove it at the service.", src.CalledAt(d)))
+		sentences = append(sentences, fmt.Sprintf("If a webhook is registered at %s for it, it stays registered there: remove it at the service.", src.CalledAt(d)))
 	}
 	return AskRun{
 		Argv:   argv,

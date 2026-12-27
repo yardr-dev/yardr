@@ -89,8 +89,12 @@ func TestRunAskHookRm(t *testing.T) {
 		}
 		seq := y.ask(t, hookRmAsk("hook rm bot"), "yardmaster")
 		line := strings.Join(y.asked(t, seq).Ask.Run.Does, "\n")
-		if want := "The webhook the yard registered at https://nas.local/api (host nas.local) for it stays registered there"; !strings.Contains(line, want) {
+		if want := "If a webhook is registered at https://nas.local/api (host nas.local) for it, it stays registered there: remove it at the service."; !strings.Contains(line, want) {
 			t.Fatalf("the card says %q, want it to name %q", line, want)
+		}
+		// No register call made this hook, so the card claims none.
+		if strings.Contains(line, "the yard registered") {
+			t.Fatalf("the card says %q, want no claim that the yard registered a webhook", line)
 		}
 	})
 	// ApproveAsk holds the hook's lock across the approval, as DeleteHook
