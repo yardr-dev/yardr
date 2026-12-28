@@ -122,6 +122,10 @@ func TestInitHarnessClaude(t *testing.T) {
 	if got, _ := st.Settings(ctx); got["default_kind"] != "claude" || got["operator"] != "Jo" || got["yardmaster"] != "yardmaster" || got["hearer"] != "yardmaster" || got["telemetry"] != "" {
 		t.Fatalf("settings = %v", got)
 	}
+	// Nobody said a kind was signed in to, so the yard records none.
+	if led, err := st.EventsOfKind(ctx, "login_led", 0); err != nil || len(led) != 0 {
+		t.Fatalf("login_led without --signed-in = %v, %v; want none", led, err)
+	}
 	// The yardmaster takes it from here; the commands are in init --help.
 	for _, s := range []string{"harness    claude", "naming Jo", "roles      " + filepath.Dir(prompt) + " (the yard's own)", "frozen as written", "Start the yard, wait for yardmaster and see where it is:\n\n  " + hereAt(home, "yardr init --start") + "\n", "\n  " + hereAt(home, "yardr chat") + "\n  " + hereAt(home, "yardr setup") + "\n",
 		"Day to day: use footplate, the desktop app (" + hereAt(home, "yardr docs setup") + " links it)", hereAt(home, "yardr web start"), hereAt(home, "yardr web open"), "or talk in " + hereAt(home, "yardr chat")} {
@@ -184,6 +188,49 @@ func TestInitHarnessClaude(t *testing.T) {
 	}
 	if _, err := st.GetCrew(ctx, "x"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("refused init left a crew member: %v", err)
+	}
+}
+
+// The sign-ins a program led before there was a yard: the yard made after them
+// answers each kind as signed in, the yardmaster's and the one nothing runs
+// yet alike. A kind named twice is recorded once, and none is proved, which
+// would have the daemon restart crew sessions by itself.
+func TestInitSignedIn(t *testing.T) {
+	t.Parallel()
+	st, _ := storetest.NewRPCOwned(t)
+	ctx := context.Background()
+	a := testApp(t, st, newHomeDir(t))
+	if _, err := run(t, a.rootCmd(), "init", "--harness", "claude", "--signed-in", "claude", "--signed-in", "codex", "--signed-in", "codex"); err != nil {
+		t.Fatal(err)
+	}
+	board, err := st.(modelLister).Providers(ctx, true, "", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, k := range board.Kinds {
+		if k.SignedIn != "" {
+			got[k.Kind] = k.SignedIn
+		}
+	}
+	if want := map[string]string{"claude": "login", "codex": "login"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("signed_in = %v, want %v", got, want)
+	}
+	led, err := st.EventsOfKind(ctx, "login_led", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, e := range led {
+		kind := fmt.Sprint(e.Data["kind"])
+		kinds = append(kinds, kind)
+		reason := kind + " was signed in to before the yard was made"
+		if e.Data["step"] != "logged_in" || e.Data["reason"] != reason || e.Data["proved"] != nil || e.Data["crew"] != nil {
+			t.Errorf("login_led = %v, want step logged_in, reason %q, and neither proved nor crew", e.Data, reason)
+		}
+	}
+	if !slices.Equal(kinds, []string{"claude", "codex"}) {
+		t.Errorf("login_led of %v, want claude and codex once each", kinds)
 	}
 }
 
@@ -787,6 +834,14 @@ func TestFirstRunWithoutTerminal(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "yard.db")); err == nil {
 		t.Fatal("a store was created")
+	}
+	// An unknown kind signed in to is refused before there is a yard.
+	errs.Reset()
+	if code := execute(newApp(), []string{"init", "--harness", "claude", "--signed-in", "nosuch"}); code != 1 || !strings.Contains(errs.String(), `unknown harness "nosuch"; herdr starts: `) {
+		t.Fatalf("--signed-in nosuch: exit %d: %s", code, errs.String())
+	}
+	if left, err := os.ReadDir(home); err != nil && !errors.Is(err, os.ErrNotExist) || len(left) != 0 {
+		t.Fatalf("a refused init left %v in the home (%v)", left, err)
 	}
 	errs.Reset()
 	for _, args := range [][]string{{"help"}, {"init", "--help"}, {"server", "--help"}} {

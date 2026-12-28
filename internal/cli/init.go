@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -370,6 +369,9 @@ type initOptions struct {
 	// The form never asks it: it is a making-time switch for scripts (a
 	// hosted box), not a question for a person on their own machine.
 	Permissions string
+	// SignedIn are the harness kinds signed in to before the yard was made
+	// (--signed-in), as the program that led those sign-ins says.
+	SignedIn []string
 	// Pin is the digest (--sha256) of the default pack that the yardmaster's
 	// role may be installed from, as pack check prints it; "" pins nothing,
 	// and the form gives none.
@@ -446,10 +448,12 @@ type initResult struct {
 // (keepSettings): init again changes only what its flags say.
 //
 // A run that fails leaves what it wrote before (the order is the yardmaster's
-// role, operator, yardmaster and hearer, permissions_preset, the yardmaster crew member, default_kind),
-// and the next run finishes from it: the same steps skip or keep what is
-// there, the stored settings and the yardmaster's kind stand in for flags
-// not given, and the result says what was found and what was added (partYard).
+// role, operator, yardmaster and hearer, permissions_preset, the yardmaster
+// crew member, the named login_led events, default_kind), and the next run
+// finishes from it: the same steps skip or keep what is there, the stored
+// settings and the yardmaster's kind stand in for flags not given, named
+// sign-ins are logged again, and the result says what was found and what was
+// added (partYard).
 func (a *app) initYard(ctx context.Context, cfg *config.Config, o initOptions) (*initResult, error) {
 	part, err := a.partYard(ctx, cfg)
 	if err != nil {
@@ -462,8 +466,10 @@ func (a *app) initYard(ctx context.Context, cfg *config.Config, o initOptions) (
 	if o.Harness == "" {
 		return nil, fmt.Errorf("--harness <kind> is required to create a yard; herdr starts: %s", strings.Join(agents.Kinds(), ", "))
 	}
-	if !agents.IsKind(o.Harness) {
-		return nil, fmt.Errorf("unknown harness %q; herdr starts: %s", o.Harness, strings.Join(agents.Kinds(), ", "))
+	for _, kind := range append([]string{o.Harness}, o.SignedIn...) {
+		if !agents.IsKind(kind) {
+			return nil, fmt.Errorf("unknown harness %q; herdr starts: %s", kind, strings.Join(agents.Kinds(), ", "))
+		}
 	}
 	if o.Yardmaster == "" {
 		o.Yardmaster = "yardmaster"
@@ -591,6 +597,15 @@ func (a *app) initYard(ctx context.Context, cfg *config.Config, o initOptions) (
 	}
 	if err := a.putYardmaster(ctx, st, o, res, who); err != nil {
 		return nil, err
+	}
+	// The sign-ins made before there was a yard to record them. Not proved,
+	// as no call was answered here: a proved one has the daemon restart crew
+	// sessions by itself.
+	for _, kind := range slices.Compact(slices.Sorted(slices.Values(o.SignedIn))) {
+		if err := st.LogDispatch(ctx, "", "login_led", who, map[string]any{"kind": kind, "step": "logged_in",
+			"reason": kind + " was signed in to before the yard was made"}); err != nil {
+			return nil, err
+		}
 	}
 	// default_kind last: it marks the yard initialized, so an init cut
 	// short onboards again.
@@ -768,49 +783,6 @@ func (a *app) putYardmaster(ctx context.Context, st store.API, o initOptions, re
 	_, err := st.PutCrew(ctx, store.CrewMember{Name: o.Yardmaster, Runner: "herdr", Config: conf, Dir: res.Dir,
 		On: defaultOn, MaxAge: "24h", HandoffGrace: "15m"}, who)
 	return err
-}
-
-// fallbackOperator is the operator of a yard that was told no name where
-// the environment gives none.
-const fallbackOperator = "operator"
-
-// osUserLookup is user.Current as a variable, so a test can be a machine
-// whose user lookup blocks (yardr-8ms7).
-var osUserLookup = user.Current
-
-// loginName is the OS's name for the user running yardr, "" when it has
-// none (a uid without a passwd entry, as in a container) or when its
-// lookup does not answer in time. Under Codex's sandbox getpwuid can hang
-// past signals, so the lookup runs bounded, through the helper Actor uses
-// (yardr-tbm4, yardr-8ms7). A variable so a test can be a machine that
-// does not know its user.
-var loginName = func() string {
-	name, err := config.LookupUsername(osUserLookup)
-	if err != nil {
-		return ""
-	}
-	return name
-}
-
-// defaultOperator is who the role prompts name when the onboarding was not
-// told: the login name ($USER, then $LOGNAME, then the OS's own). The
-// operator is a user, so only a name a user may have is taken (Windows'
-// DOMAIN\name is none), and without one it is "operator": init under
-// env -i, in a container or in a service unit must not fail for want of a
-// login name. Each name is tried only when the ones before it gave none:
-// with $USER set the OS is never asked, where its lookup can hang past
-// signals (yardr-8ms7).
-func defaultOperator() string {
-	if name := os.Getenv("USER"); store.ValidUserName(name) {
-		return name
-	}
-	if name := os.Getenv("LOGNAME"); store.ValidUserName(name) {
-		return name
-	}
-	if name := loginName(); store.ValidUserName(name) {
-		return name
-	}
-	return fallbackOperator
 }
 
 // bases are the file names of paths.
@@ -1063,6 +1035,12 @@ machine keeps the unattended flags, and init writes no harness consent
 for it — a bypass yard's agents still meet their harness's one-time
 accept screen once, in their first pane.
 
+--signed-in <kind> is for a program that led the sign-ins itself (yardr
+harness login <kind> --json), before there was a yard, and now makes it:
+the yard records that kind as signed in, and its clients do not offer to
+sign in to it again. Give it once for each kind whose sign-in ended well.
+Init asks no harness whether it is so.
+
 The yardmaster's role is the yard's own file: init seeds
 <home>/roles/yardmaster.md from the base role yardr carries (the starter
 line's text, which yardr line show starter prints), naming --operator as
@@ -1216,6 +1194,7 @@ Unattended flags per harness:
 		" (default: none; a set-up yard keeps its operator_style setting)")
 	cmd.Flags().StringVar(&o.About, "about", "", "one line agents should know about you (a set-up yard keeps its operator_note setting)")
 	cmd.Flags().StringVar(&o.Permissions, "permissions", "", "the harness permission preset new agents run with, as yardr harness show <kind> lists them (for claude: auto, accept edits, bypass, read only); stored as permissions_preset (default: the harness's unattended flags; a set-up yard keeps its permissions_preset setting)")
+	cmd.Flags().StringArrayVar(&o.SignedIn, "signed-in", nil, "a harness kind signed in to before the yard was made, for a program that led the sign-in itself; the yard records it as signed in (repeatable)")
 	cmd.Flags().Var(&o.Pin, "sha256", "install the yardmaster's role only from the default line whose digest this is, the last line of line check's plan (digest sha256:<hex>); another line, or the same one changed since it was read, is refused before anything is written. A yard that has its yardmaster reads no line and checks nothing")
 	return cmd
 }

@@ -804,7 +804,7 @@ Without a terminal it prints how to initialize and exits 2.
 `yardr server`, `yardr init`, `yardr daemon`, `yardr settings` and
 `yardr help` never ask.
 
-`yardr init [--harness <kind>] [--yardmaster <name>] [--dir <path>] [--model <m>] [--operator <name>] [--style <choice>] [--about <text>] [--permissions <label>] [--sha256 <digest>] [--start [--wait <duration>]]`
+`yardr init [--harness <kind>] [--yardmaster <name>] [--dir <path>] [--model <m>] [--operator <name>] [--style <choice>] [--about <text>] [--permissions <label>] [--signed-in <kind>]... [--sha256 <digest>] [--start [--wait <duration>]]`
 does the same without the form, for scripts and tests; `--harness` is required
 to create a yard, and nothing is started unless `--start` says so. Either way
 yardr:
@@ -836,7 +836,9 @@ yardr:
    `prompt=<home>/roles/yardmaster.md`, the model if given, the harness's
    unattended flags as `args`, rotating every 24h. A crew member of that name
    already there is kept as it is, so init runs again on a yard without harm;
-4. sets `default_kind` to the harness, which marks the yard set up.
+4. records each kind given with `--signed-in` as signed in, for a program that
+   led those sign-ins before there was a yard ([setup.md](setup.md));
+5. sets `default_kind` to the harness, which marks the yard set up.
 
 Init again on a yard that is set up changes only what its flags say: the
 `default_kind`, `operator` and `yardmaster` settings stand in for `--harness`,
