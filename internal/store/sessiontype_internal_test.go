@@ -12,7 +12,7 @@ type typesNothing struct{ t *testing.T }
 
 func (typesNothing) Program(context.Context, map[string]any) (string, error) { return "", nil }
 
-func (f typesNothing) Type(context.Context, map[string]any, Typing, bool, func() error) error {
+func (f typesNothing) Type(context.Context, map[string]any, Typing, func() error) error {
 	f.t.Error("a call whose event was not written was typed")
 	return nil
 }

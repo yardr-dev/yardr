@@ -24,8 +24,8 @@ type typedAt struct {
 
 func (f *typedAt) Program(context.Context, map[string]any) (string, error) { return "1.2", f.err }
 
-func (f *typedAt) Type(_ context.Context, h map[string]any, t store.Typing, crew bool, hold func() error) error {
-	f.got = append(f.got, fmt.Sprintf("%v %v %v", h["pane"], crew, t.Keys))
+func (f *typedAt) Type(_ context.Context, h map[string]any, t store.Typing, hold func() error) error {
+	f.got = append(f.got, fmt.Sprintf("%v %v", h["pane"], t.Keys))
 	if f.holds {
 		if err := hold(); err != nil {
 			return err
@@ -51,14 +51,13 @@ func typingEvents(t *testing.T, api store.API) (out []string) {
 	return out
 }
 
-// TypeSession hands the pane of the session it names to the runner, with
-// whether it is a crew member's, and leaves pane_send for each call: who, by
-// which device, which session and the kind, and nothing else. A call the runner
-// refuses or fails leaves pane_refused after it, with the refusal's word or
-// "failed" and nothing more; one that typed all leaves none. One for a session
-// with no pane leaves pane_send alone, as does one without a kind, or with
-// another word there, whose kind is empty and which types nothing; one with no
-// session cannot be recorded.
+// TypeSession hands the pane of the session it names to the runner, and leaves
+// pane_send for each call: who, by which device, which session and the kind, and
+// nothing else. A call the runner refuses or fails leaves pane_refused after it,
+// with the refusal's word or "failed" and nothing more; one that typed all
+// leaves none. One for a session with no pane leaves pane_send alone, as does
+// one without a kind, or with another word there, whose kind is empty and which
+// types nothing; one with no session cannot be recorded.
 func TestTypeSession(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -104,13 +103,13 @@ func TestTypeSession(t *testing.T) {
 		direct              bool
 		refused             string // pane_refused's actor and data, "" for none
 	}{
-		{"one letter called a sentence", sess, "sentence", ctx, []store.TypedKey{{Text: "a"}}, nil, `ada {"kind":"sentence","session":"` + sess + `"}`, "p1 false [{a }]", false, false, ""},
-		{"a run of keys called a key, from a device", "paint", "key", phone, run, nil, `ada {"kind":"key","session":"` + sess + `","via":"phone"}`, "p1 false " + fmt.Sprint(run), false, true, ""},
-		{"a crew member", "yardmaster", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key"}`, "p2 true [{hunter2 }]", false, false, ""},
-		{"a crew member's conversation", "yardmaster-ada", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key","user":"ada"}`, "p3 true [{hunter2 }]", false, false, ""},
-		{"a check that refuses", sess, "key", ctx, word, stopped, `ada {"kind":"key","session":"` + sess + `"}`, "p1 false [{hunter2 }]", false, false, `ada {"kind":"key","refused":"question_changed","session":"` + sess + `"}`},
-		{"a conversation refused, from a device", "yardmaster-ada", "key", phone, word, stopped, `ada {"crew":"yardmaster","kind":"key","user":"ada","via":"phone"}`, "p3 true [{hunter2 }]", false, true, `ada {"crew":"yardmaster","kind":"key","refused":"question_changed","user":"ada","via":"phone"}`},
-		{"a runner that fails", sess, "key", ctx, word, errors.New("herdr is gone"), `ada {"kind":"key","session":"` + sess + `"}`, "p1 false [{hunter2 }]", true, false, `ada {"kind":"key","refused":"failed","session":"` + sess + `"}`},
+		{"one letter called a sentence", sess, "sentence", ctx, []store.TypedKey{{Text: "a"}}, nil, `ada {"kind":"sentence","session":"` + sess + `"}`, "p1 [{a }]", false, false, ""},
+		{"a run of keys called a key, from a device", "paint", "key", phone, run, nil, `ada {"kind":"key","session":"` + sess + `","via":"phone"}`, "p1 " + fmt.Sprint(run), false, true, ""},
+		{"a crew member", "yardmaster", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key"}`, "p2 [{hunter2 }]", false, false, ""},
+		{"a crew member's conversation", "yardmaster-ada", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key","user":"ada"}`, "p3 [{hunter2 }]", false, false, ""},
+		{"a check that refuses", sess, "key", ctx, word, stopped, `ada {"kind":"key","session":"` + sess + `"}`, "p1 [{hunter2 }]", false, false, `ada {"kind":"key","refused":"question_changed","session":"` + sess + `"}`},
+		{"a conversation refused, from a device", "yardmaster-ada", "key", phone, word, stopped, `ada {"crew":"yardmaster","kind":"key","user":"ada","via":"phone"}`, "p3 [{hunter2 }]", false, true, `ada {"crew":"yardmaster","kind":"key","refused":"question_changed","user":"ada","via":"phone"}`},
+		{"a runner that fails", sess, "key", ctx, word, errors.New("herdr is gone"), `ada {"kind":"key","session":"` + sess + `"}`, "p1 [{hunter2 }]", true, false, `ada {"kind":"key","refused":"failed","session":"` + sess + `"}`},
 		{"a session with no pane", bare, "key", ctx, word, nil, `ada {"kind":"key","session":"` + bare + `"}`, "", true, false, ""},
 		{"no kind", sess, "", ctx, word, nil, `ada {"kind":"","session":"` + sess + `"}`, "", true, false, ""},
 		{"another kind, kept out of the event", sess, "hunter2", ctx, word, nil, `ada {"kind":"","session":"` + sess + `"}`, "", true, false, ""},

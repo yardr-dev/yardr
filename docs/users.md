@@ -1776,15 +1776,15 @@ reach at its next request.
 **Typing into an agent's pane.** The operator can type into a running agent's
 pane from its screen in a client, on the yard's own machine or from a paired
 device that makes sealed calls (pairing it with the QR makes it one); a plain
-device is refused, on a hosted yard too. A crew member's own input takes keys and
-no text: a sentence for them goes by mail, which is kept. The yard looks before
-each key whether the pane still shows what the window showed, but the look and the
-key are two moments, so in rare cases a key answers a question that has just
-changed. A key that reaches the shell behind an agent that has just ended runs
-nothing in `bash`, `zsh`, `dash` or `sh`, and nothing is typed where the shell is
-another. A `bash` set to vi keys is not fully covered: Esc moves it to its command
-mode, where a letter typed after it is a command, and `v` opens the line in an
-editor and runs it when the editor closes.
+device is refused, on a hosted yard too. The operator types at a crew member's own
+input too, and what is typed there is in no mail, only in the agent's own
+transcript. The yard looks before each key whether the pane still shows what the
+window showed, but the look and the key are two moments, so in rare cases a key
+answers a question that has just changed. A key that reaches the shell behind an
+agent that has just ended runs nothing in `bash`, `zsh`, `dash` or `sh`, and
+nothing is typed where the shell is another. A `bash` set to vi keys is not fully
+covered: Esc moves it to its command mode, where a letter typed after it is a
+command, and `v` opens the line in an editor and runs it when the editor closes.
 
 **A stolen device of the operator can type into every agent's pane.** Whoever
 holds a paired device of the operator that makes sealed calls, and can open it,

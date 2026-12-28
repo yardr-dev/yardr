@@ -1565,13 +1565,12 @@ The first check that fails drops the rest, and the call answers what stopped it:
 | `program_ended` | the program in front has ended, or is another than the one named |
 | `not_reading` | the program reads nothing, or reads lines and no keys, as when it starts or ends |
 | `question_changed` | the pane asks something the window did not show |
-| `crew_text` | text at a crew member's own input, which takes keys alone: write to them by mail |
 | `line_break` | a line break or another control character in text; nothing was typed |
 
 A client takes a word it does not know as a refusal too. At a question text and
-keys are both taken, from a crew member's pane as well, so **a key can answer a
-question**. The check and the key are two moments: in rare cases a question
-changes between them, and the key answers the new one.
+keys are both taken, so **a key can answer a question**. The check and the key
+are two moments: in rare cases a question changes between them, and the key
+answers the new one.
 
 **What cannot happen.** An agent can end just as a key is on its way, and the
 key then reaches the shell behind it. So `enter`, `tab`, `esc` and every key with
@@ -9344,15 +9343,15 @@ POST /call/TypeSession
 
 {
   "result": {
-    "refused": "crew_text",
-    "says": "text is not typed at a crew member's own input: write to them by mail, which is kept"
+    "refused": "question_changed",
+    "says": "the pane asks something, and it is not what the window showed"
   }
 }
 ```
 
 | field of the result | type | |
 |---|---|---|
-| `refused` | string, may be absent | absent where all was typed; else the check that stopped it: `program_ended` (the program in front is not the one named), `not_reading` (it reads nothing, or lines and no keys), `question_changed` (the pane asks something the window did not show), `crew_text` (text at a crew member's own input), `line_break` (a line break or another control character in text). A client takes a word it does not know as a refusal too |
+| `refused` | string, may be absent | absent where all was typed; else the check that stopped it: `program_ended` (the program in front is not the one named), `not_reading` (it reads nothing, or lines and no keys), `question_changed` (the pane asks something the window did not show), `line_break` (a line break or another control character in text). A client takes a word it does not know as a refusal too |
 | `says` | string, may be absent | beside `refused`: the same in words for a person |
 
 ### `Providers`

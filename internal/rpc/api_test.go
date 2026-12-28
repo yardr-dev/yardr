@@ -1579,7 +1579,7 @@ var apiOperatorCalls = []apiCall{
 			`{"session":"yardmaster","typing":{"kind":"sentence","unlocked":true,"program":"4711.4720","rows":[],"keys":[{"text":"Good morning"},{"key":"enter"}]}}`,
 		},
 		fields: []field{
-			{"refused", "string?", "absent where all was typed; else the check that stopped it: `program_ended` (the program in front is not the one named), `not_reading` (it reads nothing, or lines and no keys), `question_changed` (the pane asks something the window did not show), `crew_text` (text at a crew member's own input), `line_break` (a line break or another control character in text). A client takes a word it does not know as a refusal too"},
+			{"refused", "string?", "absent where all was typed; else the check that stopped it: `program_ended` (the program in front is not the one named), `not_reading` (it reads nothing, or lines and no keys), `question_changed` (the pane asks something the window did not show), `line_break` (a line break or another control character in text). A client takes a word it does not know as a refusal too"},
 			{"says", "string?", "beside `refused`: the same in words for a person"},
 		},
 	},
@@ -2716,16 +2716,16 @@ func (apiInterrupter) InterruptAgent(context.Context, map[string]any) (bool, err
 }
 
 // apiTypist is the runner of the yard of the doc that types: every key goes in,
-// and text is refused, as at a crew member's own input.
+// and text is refused, as where the pane asks something the window did not show.
 type apiTypist struct{}
 
 func (apiTypist) Program(context.Context, map[string]any) (string, error) {
 	return "4711.4720", nil
 }
 
-func (apiTypist) Type(_ context.Context, _ map[string]any, t store.Typing, _ bool, _ func() error) error {
+func (apiTypist) Type(_ context.Context, _ map[string]any, t store.Typing, _ func() error) error {
 	if t.Keys[0].Text != "" {
-		return &store.SessionTyped{Refused: "crew_text", Says: "text is not typed at a crew member's own input: write to them by mail, which is kept"}
+		return &store.SessionTyped{Refused: "question_changed", Says: "the pane asks something, and it is not what the window showed"}
 	}
 	return nil
 }

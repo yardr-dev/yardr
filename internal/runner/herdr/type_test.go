@@ -337,7 +337,7 @@ func text(s string) store.TypedKey { return store.TypedKey{Text: s} }
 func key(s string) store.TypedKey  { return store.TypedKey{Key: s} }
 
 func (p *typedPane) typed(t store.Typing) error {
-	return p.h.Type(context.Background(), p.handle, t, false, func() error { return nil })
+	return p.h.Type(context.Background(), p.handle, t, func() error { return nil })
 }
 
 func refusedAs(err error) string {
@@ -442,7 +442,6 @@ func TestTypeChecks(t *testing.T) {
 		name, screen string
 		keys         []store.TypedKey
 		rows         []string
-		crew         bool
 		program      string
 		want         string // the refusal's word, "" for none
 		wrote        []string
@@ -451,10 +450,9 @@ func TestTypeChecks(t *testing.T) {
 		{name: "a sentence at the input", keys: []store.TypedKey{text("please stop"), key("enter")}, wrote: []string{"please stop", "\x1b[13u"}, holds: 1},
 		{name: "keys herdr has a name for, and one it has not", keys: []store.TypedKey{key("up"), key("home")}, wrote: []string{"<up>", "\x1b[H"}, holds: 1},
 		{name: "another program", keys: []store.TypedKey{text("a")}, program: "1.2", want: "program_ended"},
-		{name: "a crew member's input, a key", keys: []store.TypedKey{key("esc")}, crew: true, wrote: []string{"\x1b[27u"}, holds: 1},
-		{name: "a crew member's input, a key and text", keys: []store.TypedKey{key("up"), text("a"), key("enter")}, crew: true, want: "crew_text", wrote: []string{"<up>"}, holds: 1},
+		{name: "escape at the input", keys: []store.TypedKey{key("esc")}, wrote: []string{"\x1b[27u"}, holds: 1},
 		{name: "a question as shown", screen: asks, rows: marks(asks), keys: []store.TypedKey{key("enter")}, wrote: []string{"\x1b[13u"}},
-		{name: "a crew member's question takes text", screen: asks, rows: marks(asks), crew: true, keys: []store.TypedKey{text("1")}, wrote: []string{"1"}},
+		{name: "text at a question as shown", screen: asks, rows: marks(asks), keys: []store.TypedKey{text("1")}, wrote: []string{"1"}},
 		{name: "the cursor moved since", screen: question("make", 2), rows: marks(asks), keys: []store.TypedKey{key("enter")}, wrote: []string{"\x1b[13u"}},
 		{name: "a bullet blinked above it", screen: strings.Replace(asks, "⏺", " ", 1), rows: marks(asks), keys: []store.TypedKey{key("enter")}, wrote: []string{"\x1b[13u"}},
 		{name: "another question", screen: question("rm -rf build", 1), rows: marks(asks), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
@@ -468,7 +466,6 @@ func TestTypeChecks(t *testing.T) {
 		{name: "a question without numbers over the input the window did not show", screen: bare, rows: marks(ownInput), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
 		{name: "a question over the input with its top off screen", screen: strings.Replace(clippedScreen, "touch trial-88000", "rm trial-88000", 1), rows: marks(clippedScreen), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
 		{name: "another question over the input, with a rule between its answers", screen: strings.Replace(ruled, "make", "rm -rf build", 1), rows: marks(ruled), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
-		{name: "a crew member's input under a question takes no text", screen: over("make"), rows: marks(over("make")), crew: true, keys: []store.TypedKey{text("1")}, want: "crew_text"},
 		{name: "a list an agent wrote over its input", screen: "⏺ To do:\n  1. Paint\n  2. Dry\n\n" + ownInput, keys: []store.TypedKey{key("enter")}, wrote: []string{"\x1b[13u"}, holds: 1},
 		{name: "two lines", keys: []store.TypedKey{text("one\ntwo")}, want: "line_break"},
 		{name: "an escape in text", keys: []store.TypedKey{text("a"), text("\x1b[A")}, want: "line_break"},
@@ -485,7 +482,7 @@ func TestTypeChecks(t *testing.T) {
 			in.Program = c.program
 		}
 		holds := 0
-		err := p.h.Type(context.Background(), p.handle, in, c.crew, func() error { holds++; return nil })
+		err := p.h.Type(context.Background(), p.handle, in, func() error { holds++; return nil })
 		if got := refusedAs(err); err != nil && got != c.want || err == nil && c.want != "" {
 			t.Errorf("%s: Type = %v; want %q", c.name, err, c.want)
 		}
@@ -498,6 +495,18 @@ func TestTypeChecks(t *testing.T) {
 	if got, err := api.TypeSession(context.Background(), session, typing(name, text("one\ntwo"))); err != nil || got.Refused != "line_break" {
 		t.Errorf("TypeSession with a line break = %+v, %v; want a line_break refusal", got, err)
 	}
+
+	// A crew member's own input takes a text and its Enter as any other pane does.
+	p.mu.Lock()
+	p.screen = ownInput
+	p.mu.Unlock()
+	_, err = api.PutCrew(context.Background(), store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me")
+	mustT(t, err)
+	mustT(t, api.CrewStartedFor(context.Background(), "yardmaster", "", maps.Clone(p.handle)))
+	if got, err := api.TypeSession(context.Background(), "yardmaster", typing(name, text("good morning"), key("enter"))); err != nil || got.Refused != "" {
+		t.Errorf("TypeSession at a crew member's input = %+v, %v; want it typed", got, err)
+	}
+	p.until("the crew member's program to read both", func() bool { return strings.HasSuffix(readBy(log()), "good morning\x1b[13u") })
 
 	// A window that says no unlock, a call past its bounds, a key of no name.
 	for want, in := range map[string]store.Typing{

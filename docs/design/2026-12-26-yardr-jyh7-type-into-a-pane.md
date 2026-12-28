@@ -135,7 +135,7 @@ One new call, `TypeSession`, carries the keys pressed since the last call, as a 
 - **Order holds**, because no two calls are under way together. A call for each key gives no such promise. I did not see one break the order at a small delay, but nothing prevents it.
 - **Delay stays small.** A key waits at most for the call before it, so through the relay I expect twice the 73 ms at worst.
 - **A sentence is the same thing.** It is one run of text and then Enter, as `[{"text": "please stop"}, {"key": "enter"}]`, in a call of the kind `sentence`. The yard types the text, waits until the program has read it, checks again, and presses Enter. It does not go through `Nudge`: herdr types a nudge's text, waits 300 ms and presses Enter without looking again, which is the first rule of trial 4 with a pause in it, and its Enter is one that a shell runs.
-- **The kind is said and not guessed.** Keys pressed one by one are `key`, however many of them wait and go together. Text sent as a whole is `sentence`: a paste, which goes in a call of its own, or the line of the fallback. The yard refuses a call that names neither. The kind is the window's word, so no check rests on it: at a crew member's own input, for one, the yard looks at what is in the call.
+- **The kind is said and not guessed.** Keys pressed one by one are `key`, however many of them wait and go together. Text sent as a whole is `sentence`: a paste, which goes in a call of its own, or the line of the fallback. The yard refuses a call that names neither. The kind is the window's word, so no check rests on it.
 - **No key is sent twice.** The window never repeats a call that got no answer; it stops typing and says so. The yard already refuses a sealed call that is played back.
 
 ### What the yard checks
@@ -197,7 +197,7 @@ If you leave half a line and walk away, the hold ends after ten minutes. The nex
 | Who may | The operator alone, checked on every call | tested: a member's device gets the "no such call" answer |
 | From where | A sealed device, or the yard's own machine: `linkSealed`, as for saving a prompt. Question 2 in section 5 | the refusals are tested; the choice is the operator's |
 | Is a send weighed | Once, when typing is turned on. The call says that the unlock was given, and the yard refuses one that does not. Question 3 in section 5 | read |
-| Which panes | Builders and reviewers: everything. Crew: everything at a prompt, and at their own input keys but no text. Question 4 in section 5. Exec sessions have no pane | read |
+| Which panes | Builders, reviewers and crew: everything, at the agent's own input too. Question 4 in section 5. Exec sessions have no pane | read |
 | What is kept | One event, `pane_send`, for every call: who, which device, which session, and `key` or `sentence`, as the call itself says. It is written before the checks, so a refused call has one too. Never the keys, their number or their text, in any event, log or error, with a test for it | tested on one refused call: its text was in neither the answer nor the log. The event is not built |
 | Limits | 100 things and 8 KiB of text in a call. No control characters or line breaks in text, pasted or not. One call at a time for a pane, kept by the yard, and ten a second from a window | the sizes are guesses |
 | What the person sees | The table below | proposed |
@@ -209,7 +209,7 @@ If you leave half a line and walk away, the hold ends after ten minutes. The nex
 | the program reads no keys | "Not sent: the program is not taking keys." |
 | a paste of several lines | "Only one line can be pasted here." |
 | no answer from the yard | "The yard did not answer. Look at the pane before you type again." Typing is off. |
-| text at a crew member's input | "Write to them by mail: it is kept there." |
+| text at a crew member's input | Nothing: it is typed, as in any pane. |
 | the call was refused on its way | the yard's own words, which say where it can be done |
 
 ### The three points, and the cases
@@ -313,6 +313,8 @@ I would take **A**, with the name typed back where there is no prompt. The unloc
 - **B. Everything, as in a builder's pane.** A yes lets you type any text there, commands included. The cost: what you say to them that way is in no record of the yard.
 
 I would take **A**. B is about five lines less.
+
+**B was taken** on 28 Dec 2026, and text typed at a crew member's own input is not kept as mail.
 
 ## 6. The beads it would become
 

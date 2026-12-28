@@ -37,7 +37,7 @@ func (t *SessionTyped) Error() string { return t.Says }
 // the program in front there, an error where nothing may be typed.
 type Typist interface {
 	Program(ctx context.Context, handle map[string]any) (string, error)
-	Type(ctx context.Context, handle map[string]any, t Typing, crew bool, hold func() error) error
+	Type(ctx context.Context, handle map[string]any, t Typing, hold func() error) error
 }
 
 // SetTypist is SetInterrupter for TypeSession.
@@ -79,7 +79,7 @@ func (s *Store) TypeSession(ctx context.Context, session string, t Typing) (*Ses
 	}
 	defer s.typeTurns.lock(pane)()
 	if err = ctx.Err(); err == nil { // the caller may have gone while it waited
-		err = s.typist.Type(ctx, p.handle, t, p.crew != "", func() error {
+		err = s.typist.Type(ctx, p.handle, t, func() error {
 			// The store's own call, so with no caller for daemonOnly to refuse.
 			_, err := s.HoldNudges(context.Background(), cmp.Or(p.crew, p.id), p.user, pane)
 			return err

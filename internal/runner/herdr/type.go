@@ -39,7 +39,6 @@ var (
 	errUnread      = &store.SessionTyped{Refused: "not_reading", Says: "the program is not reading what is typed"}
 	errLineMode    = &store.SessionTyped{Refused: "not_reading", Says: "the program is not reading keys: its terminal is in line mode, as when it starts or ends"}
 	errAsksNew     = &store.SessionTyped{Refused: "question_changed", Says: "the pane asks something, and it is not what the window showed"}
-	errCrewText    = &store.SessionTyped{Refused: "crew_text", Says: "text is not typed at a crew member's own input: write to them by mail, which is kept"}
 	errLineBreak   = &store.SessionTyped{Refused: "line_break", Says: "text holds a line break or another control character: only one line of plain text is typed"}
 	errNoTTY       = errors.New("the yard cannot look at the pane's terminal, so it types nothing there")
 )
@@ -87,11 +86,10 @@ func (h *Herdr) Program(ctx context.Context, handle map[string]any) (string, err
 // Type types the keys of t into the pane of handle, one thing at a time, and
 // checks before each: the program has read all that came before, it is the one
 // the window named, and where the pane asks something it is what the window
-// showed. The first check that fails drops the rest. crew says that the pane is
-// a crew member's, whose own input takes keys and no text. hold keeps the
-// yard's own typing off the session; it is called before the first thing typed
-// at the harness's input.
-func (h *Herdr) Type(ctx context.Context, handle map[string]any, t store.Typing, crew bool, hold func() error) error {
+// showed. The first check that fails drops the rest. hold keeps the yard's own
+// typing off the session; it is called before the first thing typed at the
+// harness's input.
+func (h *Herdr) Type(ctx context.Context, handle map[string]any, t store.Typing, hold func() error) error {
 	sends, err := typedSends(t)
 	if err != nil {
 		return err
@@ -117,9 +115,6 @@ func (h *Herdr) Type(ctx context.Context, handle map[string]any, t store.Typing,
 		own, err := h.typePlace(ctx, pane, kind, t.Rows)
 		if err != nil {
 			return err
-		}
-		if own && crew && t.Keys[len(t.Keys)-len(sends)].Text != "" {
-			return errCrewText
 		}
 		if own && !held {
 			// The hold is a write to disk, so the checks are made again after it.

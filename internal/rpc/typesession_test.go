@@ -34,7 +34,7 @@ func (f *typedInto) Program(context.Context, map[string]any) (string, error) {
 	return "71.72", nil
 }
 
-func (f *typedInto) Type(_ context.Context, _ map[string]any, t store.Typing, _ bool, _ func() error) error {
+func (f *typedInto) Type(_ context.Context, _ map[string]any, t store.Typing, _ func() error) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.keys = append(f.keys, t.Keys...)
