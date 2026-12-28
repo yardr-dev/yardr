@@ -57,14 +57,13 @@ func (s *Store) TypeSession(ctx context.Context, session string, t Typing) (*Ses
 	if p.crew != "" {
 		about = sessionData(p.user, map[string]any{"crew": p.crew, "kind": kind})
 	}
-	// Each write gets a copy: delivering a bead-less event adds to its data.
 	record := func(ctx context.Context, event string) error {
 		return s.writeVia(ctx, func(w *wtx) error {
 			operator, err := operatorIn(w.Tx)
 			if err != nil {
 				return err
 			}
-			return w.event("", event, cmp.Or(w.via.user, operator), maps.Clone(about))
+			return w.event("", event, cmp.Or(w.via.user, operator), about)
 		})
 	}
 	if err := record(ctx, "pane_send"); err != nil {

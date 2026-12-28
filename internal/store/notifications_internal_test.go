@@ -3,11 +3,53 @@ package store
 import (
 	"context"
 	"encoding/binary"
+	"errors"
+	"maps"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	bolt "go.etcd.io/bbolt"
 )
+
+// bbolt may run a write again after rolling its batch back, and delivery adds
+// to an event's data as it goes. The second attempt reaches whom the first
+// did, and the caller's map holds only what the caller put there.
+func TestBeadlessEventOfAWriteRunTwice(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := searchYard(t)
+	if _, err := s.AddUser(ctx, "ada", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	sub := Subscription{Source: SourceYardr, Scope: ScopeAll, Where: map[string]string{"kind": "workspace_kept"}}
+	if err := s.AddSubscription(ctx, "ada", sub, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	attempts := 0
+	s.afterWriteAttempt = func() error {
+		if attempts++; attempts == 1 {
+			return errors.New("forced batch rollback")
+		}
+		return nil
+	}
+	data := map[string]any{"reason": "uncommitted work"}
+	err := s.LogEvent(ctx, "", "workspace_kept", "yard", data)
+	s.afterWriteAttempt = nil
+	if err != nil || attempts != 2 {
+		t.Fatalf("the write: %v after %d attempts, want it done on the second", err, attempts)
+	}
+	if page, err := s.UserNotifications(ctx, "ada", 0, "ada"); err != nil || len(page.Notifications) != 1 {
+		t.Fatalf("notifications = %+v, %v; want one", page, err)
+	}
+	evs, err := s.EventsOfKind(ctx, "workspace_kept", 10)
+	if err != nil || len(evs) != 1 || Notified(evs[0], "ada") == "" {
+		t.Fatalf("events = %+v, %v; want one that names ada as notified", evs, err)
+	}
+	if keys := slices.Sorted(maps.Keys(data)); !slices.Equal(keys, []string{"reason"}) {
+		t.Errorf("the caller's map has the keys %v, want reason alone", keys)
+	}
+}
 
 // A store from before notifications has one cursor per user, for all of
 // the inbox. Opening it gives the user the second, at the first: what was

@@ -44,6 +44,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -678,9 +679,9 @@ func (w *wtx) event(bead, kind, actor string, data map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if data == nil {
-		data = map[string]any{}
-	}
+	// A copy: bbolt may run a write again, and delivery adds to the data.
+	data, given := map[string]any{}, data
+	maps.Copy(data, given)
 	if device := w.viaOf(actor); device != "" {
 		data["via"] = device
 	}
