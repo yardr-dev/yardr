@@ -41,6 +41,7 @@ type typedPane struct {
 	handle map[string]any
 	master *os.File
 	shell  int
+	edits  bool // whether the shell has a line editor, which leaves line mode at each prompt
 
 	mu      sync.Mutex
 	screen  string                 // what the pane shows
@@ -63,7 +64,7 @@ func newTypedPane(t *testing.T, shell ...string) *typedPane {
 	tty, err := os.OpenFile(name, os.O_RDWR|syscall.O_NOCTTY, 0)
 	mustT(t, err)
 	defer tty.Close()
-	p := &typedPane{t: t, dir: t.TempDir(), master: master, screen: ownInput}
+	p := &typedPane{t: t, dir: t.TempDir(), master: master, screen: ownInput, edits: filepath.Base(shell[0]) != "dash"}
 	cmd := exec.Command(shell[0], shell[1:]...)
 	cmd.Dir = p.dir
 	cmd.Env = []string{"HOME=" + p.dir, "TERM=xterm-256color", "PATH=/usr/bin:/bin", "PS1=$ "}
@@ -143,13 +144,23 @@ func (p *typedPane) write(s string) {
 }
 
 // ran is the shell's word that it has read all that was typed: its line is
-// emptied and a command run on it.
+// emptied and a command run on it. The mark is made while that command still
+// runs, with the terminal in line mode, where the kernel holds what is typed
+// next and the ^U of the next call erases it before the shell's editor sees it.
+// So a shell that edits lines is waited for until it has left line mode for its
+// next prompt; dash has no editor and never leaves line mode.
 func (p *typedPane) ran() {
 	p.t.Helper()
 	mark := filepath.Join(p.dir, "mark")
 	p.write("\x15: >" + mark + "\r")
 	p.until("the shell to read on", func() bool { _, err := os.Stat(mark); return err == nil })
 	mustT(p.t, os.Remove(mark))
+	if p.edits {
+		p.until("the shell's next prompt", func() bool {
+			set, err := unix.IoctlGetTermios(int(p.master.Fd()), ttySettings)
+			return err == nil && set.Lflag&unix.ICANON == 0
+		})
+	}
 }
 
 func (p *typedPane) until(what string, done func() bool) {
