@@ -212,18 +212,6 @@ func answerFirst(t *AskTemplate, back string) {
 	t.Recommend, t.Why = 1, fmt.Sprintf("It answers the question %s asked; the bead goes on from there.", back)
 }
 
-// retryFirst puts the move back to failed, the stage whose failed outcome
-// brought the bead here, first on t, a card of moves, worded as trying again.
-// It recommends nothing: the yard cannot tell whether what failed is fixed.
-// A flow that lists no such move gets none: the card offers the flow's moves.
-func retryFirst(t *AskTemplate, failed string) {
-	if i := slices.IndexFunc(t.Options, func(o AskTemplateOption) bool { return o.fires() == moveTo+failed }); i >= 0 {
-		retry := t.Options[i]
-		retry.Consequence = "Try again: the bead goes back to " + failed + ", which runs its step again."
-		t.Options = slices.Insert(slices.Delete(t.Options, i, i+1), 0, retry)
-	}
-}
-
 // stageAsk builds the ask to puts on entering stage, to who, with entry
 // the seq of the event that entered the bead: the template's question and
 // context, the options per kind, frozen with the stage, the move per stored
@@ -371,7 +359,7 @@ func questionQuote(notes []Note, actor string) []string {
 // framed is the template with the yard's bead header written in, so that a
 // person answering away from the bead (on paper, on the hosted screen, from
 // a notification) decides about a known thing: the question gains the bead's
-// id and title, and the context starts with the bead and its branch and,
+// id and title, and the context has a line for the bead and its branch and,
 // where the bead carries a finish note, the note's first line (finishLine).
 // A bead of a dir depot has no branch (the depot has no base, and its beads
 // no worktree), so for it, dir, the header names none: the depot's kind is
@@ -385,14 +373,15 @@ func questionQuote(notes []Note, actor string) []string {
 // after the header says where the work stands: which group (else the actor)
 // asked at which stage and, where the bead carries a finish note, that the
 // change is built and its tests passed. Where failed is set instead, the stage
-// whose failed outcome brought the bead here, the question says it failed and
-// the line which group (else the actor) reported that. before (hereBefore),
-// where set, is the line right after the header. A template that accepts:
-// a head has its line after those (headLine). The template's own lines stand
-// word for word after them: its authors write literal text, and nothing in it
-// is filled in. It is a copy, since the template is the stage file's and every
-// member's card is built from it, and the header is frozen into each card as it
-// is put, whatever the bead and its notes become.
+// whose failed outcome brought the bead here, the question says it failed, and
+// what that session wrote and then the line naming which group (else the actor)
+// reported it come ahead of the header. before (hereBefore), where set, is the
+// line right after the header. A template that accepts: a head has its line
+// after those (headLine). The template's own lines stand word for word after
+// them: its authors write literal text, and nothing in it is filled in. It is a
+// copy, since the template is the stage file's and every member's card is built
+// from it, and the header is frozen into each card as it is put, whatever the
+// bead and its notes become.
 func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, failed, before string, dir bool) *AskTemplate {
 	card := *t
 	title := OneLine(row.Title)
@@ -406,6 +395,13 @@ func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, f
 		card.Context = append(card.Context, before)
 	}
 	finish := finishLine(notes)
+	var quote []string
+	if quoteBy != "" {
+		quote = questionQuote(notes, quoteBy)
+	}
+	if len(quote) == 0 && finish != "" {
+		quote = []string{finish}
+	}
 	if back != "" {
 		card.Question = fmt.Sprintf("%s asks a question before the bead goes on — %s: %s", back, row.ID, title)
 		stands := fmt.Sprintf("Asked at %s by %s.", back, OneLine(cmp.Or(group, quoteBy)))
@@ -415,14 +411,9 @@ func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, f
 		card.Context = append(card.Context, stands)
 	} else if failed != "" {
 		card.Question = fmt.Sprintf("%s failed before the bead went on — %s: %s", failed, row.ID, title)
-		card.Context = append(card.Context, fmt.Sprintf("Failed at %s by %s.", failed, OneLine(cmp.Or(group, quoteBy))))
-	}
-	var quote []string
-	if quoteBy != "" {
-		quote = questionQuote(notes, quoteBy)
-	}
-	if len(quote) == 0 && finish != "" {
-		quote = []string{finish}
+		// What failed is read first, then where; the bead's own line follows.
+		where := fmt.Sprintf("Failed at %s by %s.", failed, OneLine(cmp.Or(group, quoteBy)))
+		card.Context, quote = slices.Concat(quote, []string{where}, card.Context), nil
 	}
 	card.Context = append(card.Context, quote...)
 	card.Context = append(card.Context, t.quote...)
@@ -458,7 +449,7 @@ func (t *AskTemplate) framed(row *beadRow, notes []Note, quoteBy, group, back, f
 // question's own options are the card's where they named their moves, else
 // the stage's card quotes them, and the question is taken back once the cards
 // are put. A card of moves put by a failed outcome offers the way back to the
-// stage that failed first (retryFirst).
+// stage that failed first and no move past it (retryFirst).
 func (w *wtx) putStageAsks(row *beadRow, stage string, entry uint64, f *Flow, tmpl *AskTemplate, broken error) error {
 	if broken != nil {
 		return w.event(row.UUID, badTemplateEvent, stageAskAuthor, map[string]any{
@@ -541,13 +532,14 @@ func (w *wtx) putStageAsks(row *beadRow, stage string, entry uint64, f *Flow, tm
 	if back != "" {
 		answerFirst(tmpl, back)
 	} else if failed != "" {
-		retryFirst(tmpl, failed)
+		retryFirst(tmpl, f, stage, failed)
 	}
 	tmpl.needWords(f, stage, row, back, failed)
 	// What each option's stage is for, once the first option has its own words.
 	// A question's own options have no stage here: they say what its asker wrote.
+	// A failed card adds none: what failed is what it has to say.
 	for i, o := range tmpl.Options {
-		if line := tmpl.summaries[o.goes]; line != "" {
+		if line := tmpl.summaries[o.goes]; line != "" && failed == "" {
 			tmpl.Options[i].Consequence = strings.TrimSuffix(o.Consequence, ".") + ": " + line
 		}
 	}

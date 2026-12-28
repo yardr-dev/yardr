@@ -991,8 +991,9 @@ backlog: The bead goes back to be reshaped by the yardmaster.
   the stage an option goes to has a `summary:` line in its stage file, the
   option ends with it after a colon, in the place of its full stop ("The bead
   moves to approved: The assembly tests the bead and lands it on `main`, one
-  bead at a time."); a stage without one adds nothing, and the first sentence
-  that a flow map falls back on is not used. On a card put by a question
+  bead at a time."); a stage without one adds nothing, the first sentence that
+  a flow map falls back on is not used, and a card put by a `failed` outcome
+  (below) adds none. On a card put by a question
   (below) an option adds what it does to the work of the stage that asked, by
   the flow's order of stages alone: "It comes through <stage> again." for a
   stage earlier than it, and "It skips X, Y." for a later one, naming the
@@ -1020,17 +1021,21 @@ backlog: The bead goes back to be reshaped by the yardmaster.
   as one put by a question says which asked, and so does one put by a limited
   outcome that has used its rounds and sent the bead to its `then` stage. Its
   question reads "<stage> failed before the bead went on", then the bead's id
-  and title, in place of the stage file's question, and the line after the one
-  that names the bead reads "Failed at <stage> by <group>.", naming the group
-  that owned the bead when it reported the outcome, and "by <actor>" where none
-  did. The failing session's note is quoted next, as a question's is. The move
-  back to the stage that failed is the first option, worded as trying again:
-  "Try again: the bead goes back to X, which runs its step again." The bead is
-  in X again and its group takes it as on any entry. Nothing is recommended,
-  since the yard cannot tell whether what failed is fixed, and where the
-  stage's moves do not list X no way back is added: the card offers the flow's
-  moves. A stage whose card is a `choice`, a card that is a hand question's own
-  and a bead moved to the stage by hand read as before.
+  and title, in place of the stage file's question. It opens with what failed:
+  the failing session's note, quoted as a question's is, comes first, then
+  "Failed at <stage> by <group>.", naming the group that owned the bead when it
+  reported the outcome, and "by <actor>" where none did, and then the line that
+  names the bead. The move back to the stage that failed is the first option,
+  worded as trying again: "Try again: the bead goes back to X, which runs its
+  step again." The bead is in X again and its group takes it as on any entry.
+  Nothing is recommended, since the yard cannot tell whether what failed is
+  fixed, and where the stage's moves do not list X no way back is added. The
+  card offers no move past X: an option to a stage after X in the flow's order
+  is left out, unless that stage is terminal or is the one the bead waits in,
+  and the card ends no option with a stage's `summary:` line. The person may
+  still move the bead by hand to any stage the flow allows. A stage whose card
+  is a `choice`, a card that is a hand question's own and a bead moved to the
+  stage by hand read as before.
 
   An option whose pick needs words says so (`note_required: true`), on a
   `moves` card and a `choice` card alike, so that a client can ask for them
@@ -1102,7 +1107,8 @@ written when the card is put and frozen into it, so that a person answering
 away from the bead (on paper, on the hosted screen, from a notification) knows
 what the card is about. The question gains ` — <id>: <title>`. The context
 starts with `Bead: <id> — <title> (branch yard/<id>)`, or with `Bead: <id> —
-<title>` alone for a bead of a dir depot, which has no branch; then, where the
+<title>` alone for a bead of a dir depot, which has no branch (a failed card
+puts what failed ahead of it, above); then, where the
 bead carries a finish note, that note's first line as its writer wrote it (cut at
 600 characters); then the template's lines, word for word. A finish note is a
 plain note with a line of its own `test: <command> @ <commit>: pass, ...`, and

@@ -189,6 +189,24 @@ func absorb(tmpl *AskTemplate, q Ask) (*AskTemplate, bool) {
 	return &card, false
 }
 
+// retryFirst fits t, a card of moves of stage, to the failed outcome of failed
+// that brought the bead there. A move past failed, in the flow's order, would
+// skip the step that failed, so the card offers only the moves up to it, and
+// those that close the bead or leave it in stage. The move back to failed goes
+// first, worded as trying again, where the flow lists it. It recommends
+// nothing: the yard cannot tell whether what failed is fixed.
+func retryFirst(t *AskTemplate, f *Flow, stage, failed string) {
+	at := slices.Index(f.Stages, failed)
+	t.Options = slices.DeleteFunc(t.Options, func(o AskTemplateOption) bool {
+		return slices.Index(f.Stages, o.goes) > at && !f.IsTerminal(o.goes) && o.goes != stage
+	})
+	if i := slices.IndexFunc(t.Options, func(o AskTemplateOption) bool { return o.fires() == moveTo+failed }); i >= 0 {
+		retry := t.Options[i]
+		retry.Consequence = "Try again: the bead goes back to " + failed + ", which runs its step again."
+		t.Options = slices.Insert(slices.Delete(t.Options, i, i+1), 0, retry)
+	}
+}
+
 // needWords marks the options of t whose pick needs words, on the card of an
 // entry into stage: the outcome question, whose words are the question; a move
 // back to an earlier stage, as a move by hand needs a note (MovesFor); and the

@@ -246,8 +246,8 @@ func TestAskPutQueuesNoCommentWhere(t *testing.T) {
 	failedCard := func(id string, quote ...string) {
 		t.Helper()
 		cards := stageAsks(t, s, id)
-		want := append([]string{"Bead: " + id + " — " + id + " (branch yard/" + id + ")", "Failed at new by yardr-" + id + "-new."}, quote...)
-		want = append(want, "The latest note says what could not be answered.")
+		want := append(slices.Clone(quote), "Failed at new by yardr-"+id+"-new.",
+			"Bead: "+id+" — "+id+" (branch yard/"+id+")", "The latest note says what could not be answered.")
 		if len(cards) != 1 || !slices.Equal(cards[0].Ask.Context, want) {
 			t.Fatalf("failed entry %s: cards %+v, want context %q", id, cards, want)
 		}
