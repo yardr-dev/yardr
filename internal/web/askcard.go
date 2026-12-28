@@ -44,11 +44,12 @@ type AskCard struct {
 	// beside the ask's number.
 	Question string
 	Age      string
-	// Asker is who asked; Talk is the conversation with them
-	// (/talk?with=<asker>), "" where the viewing user may not write to
-	// them.
-	Asker string
-	Talk  string
+	// Asker is who asked. Talk is the conversation the card links and
+	// TalkWords what the link reads (cardSite.talkTo), both "" where it
+	// links none.
+	Asker     string
+	Talk      string
+	TalkWords string
 	// Context are the ask's context lines; Says names their speaker above
 	// them on a run card (<asker> says:).
 	Context []string
@@ -515,14 +516,16 @@ func cardFollows(follows []store.FollowAsked, operator bool) []cardFollow {
 // cardSite is where a card stands: the yard for its sentences,
 // whether the window holds the gate a weighty card is approved under, whether
 // the view acts as an operator, who alone may open the files behind a
-// summary card, and the crew and users the viewing user may write to one of.
+// summary card, the crew and users the viewing user may write to one of, and
+// the coordinator's name.
 type cardSite struct {
-	Home     string
-	Yard     string
-	Gate     bool
-	Operator bool
-	Crew     []store.CrewMember
-	Users    []store.User
+	Home       string
+	Yard       string
+	Gate       bool
+	Operator   bool
+	Crew       []store.CrewMember
+	Users      []store.User
+	Yardmaster string
 }
 
 // holdsGate reports whether this window can carry a weighty card's approval:
@@ -576,9 +579,9 @@ func lettered(weight []store.AskWeight) []store.AskWeight {
 }
 
 // cardSite reads where the request's cards stand: the yard's name, whether
-// the window holds the gate, and the crew and users for the Ask about this
-// link. The link stands only where the view acts, so a view
-// that acts as no user reads no crew and no users.
+// the window holds the gate, and the crew, the users and the coordinator's
+// name for the card's link to a conversation. The link stands only where the
+// view acts, so a view that acts as no user reads none of the three.
 func (s *Server) cardSite(ctx context.Context) (cardSite, error) {
 	yard := s.yardName(ctx)
 	site := cardSite{Home: s.home, Yard: yard, Gate: s.holdsGate(ctx), Operator: s.isOperator(ctx)}
@@ -592,17 +595,39 @@ func (s *Server) cardSite(ctx context.Context) (cardSite, error) {
 	if site.Users, err = s.st.Users(ctx); err != nil {
 		return cardSite{}, err
 	}
+	settings, err := s.st.Settings(ctx)
+	if err != nil {
+		return cardSite{}, err
+	}
+	site.Yardmaster = yardmasterName(settings)
 	return site, nil
 }
 
-// talkTo is the conversation with the asker, "" where the viewing user may
-// not write to them: the talk page's own check, which holds a conversation
-// with a crew member or another user of the yard.
-func (c cardSite) talkTo(as, asker string) string {
-	if as == "" || !isTalkPeer(c.Crew, c.Users, as, asker) {
-		return ""
+// talkTo is the conversation a card links and the words of the link: the
+// asker's where the viewing user may write to them, else the coordinator's,
+// since the yard itself and a builder whose session has ended are nobody to
+// write to. Both are "" where there is neither. Who may be written to is the
+// talk page's own check: a crew member or another user of the yard.
+func (c cardSite) talkTo(as, asker string) (link, words string) {
+	if as == "" {
+		return "", ""
 	}
-	return "/talk?with=" + url.QueryEscape(asker)
+	with, words := asker, "Ask about this"
+	if !isTalkPeer(c.Crew, c.Users, as, with) {
+		// Nobody asks about their own card, and a card from a linked yard is
+		// not the coordinator's to speak for.
+		if asker == as || strings.Contains(asker, "@") {
+			return "", ""
+		}
+		with, words = c.Yardmaster, "Ask the yardmaster"
+		if with != "yardmaster" {
+			words = "Ask " + with
+		}
+		if !isTalkPeer(c.Crew, c.Users, as, with) {
+			return "", ""
+		}
+	}
+	return "/talk?with=" + url.QueryEscape(with), words
 }
 
 // Card is the bead page's ask as the ask partial renders it: under the
@@ -615,7 +640,7 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 		Bead: p.Bead.ID, Ask: a.Ask, OnBead: true,
 		Yard:   p.site.Yard,
 		Weight: lettered(a.Weight), Question: a.Question, Age: age(time.Since(a.Since)),
-		Asker: a.Asker, Talk: p.site.talkTo(p.As, a.Asker),
+		Asker:   a.Asker,
 		Context: a.Context, Options: a.Options, Recommend: a.Recommend, Why: a.Why, Several: a.Several, Recommended: a.Recommended,
 		Files: askFiles(p.site.Home, a.Files), home: p.site.Home,
 		Mapping: a.Identity != nil, About: a.About, Held: p.HeldPayloads[a.Ask], User: a.To,
@@ -623,6 +648,7 @@ func (p BeadPage) Card(a store.BeadAsk) AskCard {
 		Picks: len(a.Weight) == 0 || a.Identity == nil && len(a.Follows) == 0 || (p.site.Gate && p.site.Operator),
 		Words: a.Secret == nil, Follows: cardFollows(a.Follows, p.site.Operator),
 	}
+	out.Talk, out.TalkWords = p.site.talkTo(p.As, a.Asker)
 	out.Answer = out.Words && len(a.Options) == 0 && a.Run == nil
 	out.Says, out.Signed = a.Run != nil, a.Says
 	out.Default = a.Default
@@ -665,7 +691,7 @@ func (w Waiting) Card(r Reason) AskCard {
 		Bead: w.Bead, Ask: r.Ask,
 		Yard: w.site.Yard, Title: w.Title, Stage: w.Stage, Topic: w.Topic,
 		Weight: lettered(r.Weight), Question: r.Text, Age: age(time.Since(r.Since)),
-		Asker: r.Asker, Talk: w.site.talkTo(w.As, r.Asker),
+		Asker:   r.Asker,
 		Context: r.Context, Options: r.Options, Recommend: r.Recommend, Why: r.RecommendWhy, Several: r.Several, Recommended: r.Recommended,
 		Files: askFiles(w.site.Home, r.Files), home: w.site.Home,
 		Mapping: r.Identity != nil, User: r.To,
@@ -673,6 +699,7 @@ func (w Waiting) Card(r Reason) AskCard {
 		Picks: len(r.Weight) == 0 || r.Identity == nil && len(r.Follows) == 0 || (w.site.Gate && w.site.Operator),
 		Words: r.SecretLine == "", Follows: cardFollows(r.Follows, w.site.Operator),
 	}
+	out.Talk, out.TalkWords = w.site.talkTo(w.As, r.Asker)
 	out.ShowsCode, out.LoginCode = r.ShowsCode, r.LoginCode
 	out.Answer = out.Words && len(r.Options) == 0 && !r.IsRun
 	out.Says, out.Signed = r.IsRun, r.Says

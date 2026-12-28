@@ -254,8 +254,8 @@
          a post with no option), the words alone as a note, then Put aside,
          then Decline. Every button of the form posts the chosen option with
          it, so the handler reads the action of Put aside and Decline before
-         the option. Ask about this stands where the viewing user may write
-         to the asker. A weighty card offers no control the yard would refuse
+         the option. The link to a conversation stands where cardSite.talkTo
+         gives one. A weighty card offers no control the yard would refuse
          for want of its person's word: no pick on a mapping card, no giving
          on a secret one, no approval on a run card where this window has no
          gate, or on a member's card that is not their own. An approval
@@ -283,7 +283,7 @@
     <button class="wv-btn" type="submit" name="action" value="give">Give in {{$.Yard}}</button>
     {{- end}}{{end}}
     {{- with .Talk}}
-    <a class="wv-btn" href="{{at .}}">Ask about this</a>
+    <a class="wv-btn" href="{{at .}}">{{$.TalkWords}}</a>
     {{- end}}
     <button class="wv-btn" type="submit" name="action" value="later">Put aside</button>
     <button class="wv-btn" type="submit" name="action" value="decline" title="Say no to all options. The asker finds another way.">Decline</button>

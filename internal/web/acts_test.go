@@ -298,9 +298,9 @@ func TestBeadAskButtons(t *testing.T) {
 		}
 	}
 	// yardmaster is no crew member and no user of this yard, so the card
-	// carries no Ask about this: there is no conversation to open.
-	if strings.Contains(r.body, "Ask about this") {
-		t.Errorf("the card links Ask about this at an asker nobody can write to:\n%s", r.body)
+	// links no conversation: there is none to open.
+	if strings.Contains(r.body, talkLink) {
+		t.Errorf("the card links a conversation in a yard with nobody to write to:\n%s", r.body)
 	}
 	// Enter in the words field presses the form's default button, so a person
 	// who types words and hits Enter posts what that button names. That is
@@ -352,8 +352,9 @@ func TestBeadAskButtons(t *testing.T) {
 	if r := f4.get("/beads/" + b4.ID); !strings.Contains(r.body, `<a class="wv-btn" href="/talk?with=yardmaster">Ask about this</a>`) {
 		t.Errorf("the card to a crew member's asker lacks Ask about this:\n%s", r.body)
 	}
-	// And where the asker is another user, but not where the asker is the
-	// viewing user themselves.
+	// And where the asker is another user. Not where the asker is the viewing
+	// user themselves, or is of a linked yard, though there is a yardmaster to
+	// ask.
 	f5, _ := talkFixture(t, "jo")
 	ctx5 := context.Background()
 	must(t, func() error { _, err := f5.st.AddUser(ctx5, "jo", "jo"); return err }())
@@ -369,13 +370,16 @@ func TestBeadAskButtons(t *testing.T) {
 	if r := f5.get("/beads/" + b5.ID); !strings.Contains(r.body, `<a class="wv-btn" href="/talk?with=kay">Ask about this</a>`) {
 		t.Errorf("the card to another user's asker lacks Ask about this:\n%s", r.body)
 	}
-	b6, err := f5.st.CreateBead(ctx5, store.NewBead{Title: "a window", Stage: "new", Depot: "home"}, "jo")
+	_, err = f5.st.PutCrew(ctx5, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "jo")
 	must(t, err)
-	if _, err := f5.st.AddAsk(ctx5, b6.ID, ask, "jo"); err != nil {
-		t.Fatal(err)
-	}
-	if r := f5.get("/beads/" + b6.ID); strings.Contains(r.body, "Ask about this") {
-		t.Errorf("the card to the viewing user's own asker links Ask about this:\n%s", r.body)
+	for _, asker := range []string{"jo", "hal@north"} {
+		b6, err := f5.st.CreateBead(ctx5, store.NewBead{Title: "a window", Stage: "new", Depot: "home"}, "jo")
+		must(t, err)
+		_, err = f5.st.AddAsk(ctx5, b6.ID, ask, asker)
+		must(t, err)
+		if r := f5.get("/beads/" + b6.ID); !strings.Contains(r.body, "Move the links now?") || strings.Contains(r.body, talkLink) {
+			t.Errorf("the card asked by %s is not drawn, or links a conversation:\n%s", asker, r.body)
+		}
 	}
 	// A words ask answers with words.
 	f2, _ := talkFixture(t, "jo")
@@ -1157,11 +1161,11 @@ func TestNeedsAnswerButtons(t *testing.T) {
 	if !strings.Contains(line.body, sendButton) {
 		t.Errorf("/line has no Send as a note button:\n%s", line.body)
 	}
-	// yardmaster is no crew member and no user here, so neither row links
-	// Ask about this; where they are one, both rows do.
+	// yardmaster is no crew member and no user here, so neither row links a
+	// conversation; where they are one, both rows do.
 	for _, c := range []struct{ target, body string }{{"/", r.body}, {"/line", line.body}} {
-		if strings.Contains(c.body, "Ask about this") {
-			t.Errorf("%s links Ask about this at an asker nobody can write to:\n%s", c.target, c.body)
+		if strings.Contains(c.body, talkLink) {
+			t.Errorf("%s links a conversation in a yard with nobody to write to:\n%s", c.target, c.body)
 		}
 	}
 	must(t, func() error {
@@ -1172,6 +1176,26 @@ func TestNeedsAnswerButtons(t *testing.T) {
 		if r := f.get(target); !strings.Contains(r.body, `<a class="wv-btn" href="/talk?with=yardmaster">Ask about this</a>`) {
 			t.Errorf("%s lacks Ask about this to the crew asker's conversation:\n%s", target, r.body)
 		}
+	}
+	// A card the yard itself put has nobody to write to, so it asks the
+	// yardmaster, on the overview as on its bead's page, and a coordinator of
+	// another name by that name.
+	byYard, err := f.st.CreateBead(ctx, store.NewBead{Title: "a gate", Stage: "new", Depot: "home"}, "jo")
+	must(t, err)
+	_, err = f.st.AddAsk(ctx, byYard.ID, ask, "yard")
+	must(t, err)
+	for _, target := range []string{"/", "/beads/" + byYard.ID} {
+		if r := f.get(target); !strings.Contains(r.body, talkLink+`yardmaster">Ask the yardmaster</a>`) {
+			t.Errorf("%s lacks Ask the yardmaster on the card the yard put:\n%s", target, r.body)
+		}
+	}
+	must(t, func() error {
+		_, err := f.st.PutCrew(ctx, store.CrewMember{Name: "mayor", Runner: "herdr"}, "jo")
+		return err
+	}())
+	must(t, f.st.SetSetting(ctx, store.YardmasterSetting, "mayor", "jo"))
+	if r := f.get("/beads/" + byYard.ID); !strings.Contains(r.body, talkLink+`mayor">Ask mayor</a>`) {
+		t.Errorf("the card the yard put does not ask the coordinator by their name:\n%s", r.body)
 	}
 	// The needs answer lands as the view's user.
 	rev := revOf(t, f, b.ID)

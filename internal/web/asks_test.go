@@ -72,6 +72,8 @@ const (
 	putAsideButton = `<button class="wv-btn" type="submit" name="action" value="later">Put aside</button>`
 	// pickWords is the words field's placeholder on a card with options.
 	pickWords = `placeholder="Words with the pick, or alone as a note"`
+	// talkLink opens the card's link to a conversation, whoever it is with.
+	talkLink = `<a class="wv-btn" href="/talk?with=`
 )
 
 // choosers are the parts that let a person choose or submit an option.
