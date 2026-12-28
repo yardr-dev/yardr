@@ -84,8 +84,9 @@ No file, nothing runs.
 `isolated-yard bare` makes the same yard without a herdr server and prints D
 alone: for what starts no agent (a server, a daemon, the CLI), and where
 herdr is not installed. Nothing in it can open a pane: `yardr up` there
-finds no herdr, on PATH or with the login shell, and says so. It ends with
-`down` too.
+finds no herdr, on PATH or with the login shell, and says so. It is not
+initialised: the next command is `D/e yardr init --harness claude`. It ends
+with `down` too.
 
 `sources/` is a stand-in for the Linear and GitHub APIs, for testing packs
 and hooks in the yard. With `-github-app-key D/app.pem` it is a GitHub App
@@ -140,6 +141,14 @@ A second yard that connects (`edge connect http://A --as laptop`) is approved
 under the name it presents, and each reaches the other through the stand-in:
 once both are findable, `yardr peer link http://A/ada/laptop` links them, as in
 [peers.md](../../docs/peers.md#by-address).
+
+## Traps of any yard
+
+- End a yard with `contrib/isolated-yard/isolated-yard down D`, not with
+  `D/e yardr down`. `yardr down` asks each running crew member, the yardmaster
+  included, for a handoff and waits up to 2 minutes for it, and the stand-in
+  writes none. `down D` stops what runs in the yard by pid and asks for
+  nothing. A trial of `yardr down` itself passes `--handoff-wait 0`.
 
 ## Copilot in a yard
 
@@ -414,6 +423,34 @@ Each of these cost calls the first time the view was shot by hand.
   before the press, and list it with the first command after. `No requests
   captured` means the press sent nothing. A reload is the control: it lists
   its GETs, so an empty list is no dead listing.
+
+## A card that carries a line apply
+
+From an empty yard to a card that asks the operator to set a directory depot up
+from the `dir` line. A bare yard is enough: the server writes the card and no
+agent runs.
+
+```
+contrib/isolated-yard/isolated-yard bare      # builds yardr from this checkout, prints D
+D/e yardr init --harness claude --operator ada
+mkdir D/notes
+D/e yardr --actor ada depot add notes D/notes --kind dir
+D/e yardr line check dir --depot notes        # the plan, and what it asks
+D/e yardr --actor yardmaster bead ask --new - <<'ASK'
+Q: Set up depot notes from the dir line?
+C: The depot follows no flow, so nothing routes its beads.
+R: line apply dir --depot notes --bind builders=claude --bind reviewers=claude --members backlog=ada --members decisions=ada
+ASK
+D/e yardr --actor ada bead show <id>          # the card: the plan, then each new file whole
+contrib/isolated-yard/isolated-yard down D
+```
+
+The ask prints the id of the bead it made. A card is refused while the plan
+still asks anything, and the refusal names what: here an agent for each of the
+two new groups and the members of the two people groups, each answered by a
+`--bind` or a `--members` that names the group as the line does (`builders`,
+not the yard's `notes-builders`). The yardmaster is the one to ask: the
+operator needs no approval for `line apply`, and is refused the card.
 
 ## Stocking a yard for Crew, talk and Settings
 

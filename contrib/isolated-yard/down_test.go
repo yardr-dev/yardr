@@ -1126,6 +1126,13 @@ func TestLoginShellFindsNothingOfTheMachine(t *testing.T) {
 	if got != "none" && !slices.Contains([]string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}, filepath.Dir(got)) {
 		t.Fatalf("the login shell of a bare yard finds herdr outside the system's directories: %s", got)
 	}
+	// Nor does its git ask a credential helper of the machine's: the empty
+	// value, which clears them, is the last one listed, a line each.
+	out := in(t, d, "git", "config", "--get-all", "credential.helper")
+	helpers := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if last := helpers[len(helpers)-1]; last != "" {
+		t.Errorf("git in a bare yard asks the credential helper %q:\n%s", last, out)
+	}
 }
 
 // TestWrapperEnvironment pins what D/e passes through from the environment

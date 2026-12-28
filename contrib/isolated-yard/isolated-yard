@@ -14,8 +14,9 @@
 #                               bare, below; a test may run it by hand)
 #
 # A bare yard is for what starts no agent (a server, a daemon, the CLI): no
-# herdr is on its PATH, so nothing in it can open a pane. It ends with `down`
-# like any other.
+# herdr is on its PATH, so nothing in it can open a pane. It is not
+# initialised: the next command is `D/e yardr init --harness claude`. It ends
+# with `down` like any other.
 #
 # Run `up` from the worktree under test: D/bin/yardr is `go build` of the
 # current directory. What keeps a run isolated:
@@ -511,7 +512,11 @@ build() {
   # agent on its panes' PATH (yardr-0pk6).
   printf 'PATH=%s/bin:/usr/bin:/bin:/usr/sbin:/sbin\nexport PATH\n' "$d" >"$d/h/.profile"
   # Commits in a test depot need an author; the caller's gitconfig is not read.
-  printf '[user]\n\tname = tester\n\temail = tester@example.invalid\n[init]\n\tdefaultBranch = main\n' >"$d/h/.gitconfig"
+  # The system's gitconfig is still read, and Apple's git names osxkeychain in
+  # it. With no keychain in this home a push over http waits on that helper and
+  # never ends. An empty helper clears the ones named before it: git then asks
+  # at a terminal, and fails where there is none.
+  printf '[user]\n\tname = tester\n\temail = tester@example.invalid\n[init]\n\tdefaultBranch = main\n[credential]\n\thelper =\n' >"$d/h/.gitconfig"
   # D/e passes __CF_USER_TEXT_ENCODING through from the caller's environment
   # (or the value macOS gives, when the caller has none): without it a newly
   # built binary's first run under `codex sandbox` stalls in dyld's
