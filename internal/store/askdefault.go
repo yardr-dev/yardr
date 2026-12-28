@@ -89,7 +89,8 @@ func (d AskDefault) named() bool { return d.Default != nil || d.By != nil }
 
 // askDefaultRow is one row of an index of asks by time: an ask whose default is
 // due at By, or, in bAskExpiries, a general card whose hour ends at By, or, in
-// bAskWaits, an ask whose day ends at By.
+// bAskWaits, an ask whose day ends at By. In bOwnRuns it has no bead, and Ask is
+// the first record of the daily mail due at By.
 type askDefaultRow struct {
 	Bead string    `json:"bead"` // the bead's uuid
 	Ask  uint64    `json:"ask"`

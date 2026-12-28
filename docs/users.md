@@ -419,7 +419,7 @@ more:
 | `off` | nothing | none |
 | `mail` | the delegated list ([below](#what-it-runs)), each run recorded and told to the operator after it ran | the operator's cited local mail |
 | `timed` | what `mail` runs, and nothing more yet. What it adds is a routine run ask the yardmaster files with a default, taken at its time unless the operator answers | the card, unanswered by its time |
-| `standing` | also a short list of routine commands ([below](#on-the-yardmasters-own-reason)), each run recorded and told to the operator with the reason the yardmaster gave | the yardmaster's own reason |
+| `standing` | also a short list of routine commands ([below](#on-the-yardmasters-own-reason)), each run recorded, and told to the operator with the reason the yardmaster gave, in one mail the next morning | the yardmaster's own reason |
 
 No yard starts at `standing`, and none is moved to it.
 
@@ -576,9 +576,9 @@ yardmaster, below `standing`, and beside a cited mail. A cited mail opens at
 Some of what the yardmaster does needs no step: it adds, changes and removes
 routes that loosen no stage ([groups.md](groups.md#changing-a-route)) and sets a
 group's `--limit`. These run at `standing` as at every step, with `--why` or
-without it, and there each is recorded and told too. The record of a route holds
-the route whole, before and after. One made with no reason says `no reason
-given`.
+without it, and there each is recorded, and told in the same daily mail. The
+record of a route holds the route whole, before and after. One made with no
+reason says `no reason given`.
 
 **The reason is a record and no safeguard.** It is there for the operator to
 read. The yard does not judge its words, and a yardmaster that was talked into a
@@ -673,18 +673,28 @@ changed: depot web (base)
 taken back by: yardr depot base web main
 ```
 
-A run on the yardmaster's own reason is told the same way, with the reason where
-the mail would stand:
+What the yardmaster ran with no mail to cite, at `standing`, is recorded in the
+same write and told later: one mail at the next 08:00 on the machine's clock has
+every such run since the last one, a line to each. It goes to the user the
+`operator` setting names then. A day with no such run sends none, and a yard
+whose daemon was not running at 08:00 sends the mail when it runs again:
 
 ```
-yardmaster ran, on its own reason (record 31, which yardr delegation show 31 reads):
-  yardr group set builders model=sonnet
-why: the weekly window is at 85 percent
-changed: group builders (model)
-taken back by: yardr group set builders 'model=opus'
+The yardmaster changed 3 things on its own since the last mail:
+  31  route night: changed    web-builders is at its weekly limit
+  32  group web-builders: model sonnet → opus    two beads came back from review twice
+  33  setting max_sessions: 4 → 6    no reason given
+Each one whole, with its way back: yardr delegation show <number>
 ```
 
-The mail carries no before-values; the record does. `yardr delegation show
+The operator need not wait for it: each run stands in `yardr delegation list`
+and on `/delegations` as soon as it is made. A run that has no way back is
+mailed at once instead, and is not in the daily mail. Where the lines are too
+many for one mail, it says how many are left out.
+
+The mail for a run on a cited mail carries no before-values. The daily mail has
+them for a `kind`, `model`, `effort`, `--limit`, `base` and `max_sessions`, and
+names any other setting alone. The record has them all. `yardr delegation show
 <id>` and the record's page in the hosted web (`/delegations/<id>`) read it
 for an operator alone, any operator and not only the one acted for. A
 member, a crew member (the yardmaster that ran it too) and a call that names

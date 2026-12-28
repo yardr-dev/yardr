@@ -132,7 +132,7 @@ func (a *app) delegate(root *cobra.Command) {
 		if err != nil || cmd == root {
 			continue
 		}
-		cmd.Flags().String("why", "", "the yardmaster runs this on its own reason, one line, with no mail cited: recorded (yardr delegation show) and mailed to the operator where "+store.DelegationSetting+" is at "+store.StepStanding.String())
+		cmd.Flags().String("why", "", "the yardmaster runs this on its own reason, one line, with no mail cited: recorded (yardr delegation show) and told to the operator in one mail at the next 08:00, where "+store.DelegationSetting+" is at "+store.StepStanding.String())
 		run := cmd.RunE
 		cmd.RunE = func(c *cobra.Command, args []string) error {
 			if !c.Flags().Changed("why") {

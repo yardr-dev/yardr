@@ -9,7 +9,8 @@
 // yardmaster (3.6), and nothing else changes. Every delegated write keeps
 // a record in its own bucket, whose one read is an operator's (3.4),
 // leaves the yardmaster's journal a pointer to it, and mails the operator
-// what ran, in the write that runs the command.
+// what ran, in the write that runs the command. What the yardmaster ran on
+// its own word waits for the daily mail instead (delegation_daily.go).
 package store
 
 import (
@@ -78,7 +79,7 @@ var yardmasterDelegation = Setting{Key: DelegationSetting, Help: "how far the ya
 	"crew set of kind, model, dir and preset args for a member other than the yardmaster, a kind being one the yard runs already on the machine's own login, " +
 	"depot base between a branch and the same branch of origin, user set notify=, hook add in its safe shape, line apply and connector apply of what yardr embeds, and peer pair --card (on the mail of any user of the yard, a fresh one each time)). " +
 	"A depot's test command, any other base, a line by its URL and the first use of a kind each go on a card; " +
-	"timed (what mail opens, and nothing yet beyond it); or standing (also, on a reason of the yardmaster's own (--why) and no mail, each run recorded and mailed: group add and group set of kind, model, effort and preset args for agents that work no review, depot base as above, and max_sessions up to the machine's processors; its routes and group limits, which need no step, are recorded there too); true and false still read as mail and off. Unset, it reads as hosted does: mail for a hosted yard, off for one you run yourself. " +
+	"timed (what mail opens, and nothing yet beyond it); or standing (also, on a reason of the yardmaster's own (--why) and no mail, each run recorded, and all of them mailed together at the next 08:00: group add and group set of kind, model, effort and preset args for agents that work no review, depot base as above, and max_sessions up to the machine's processors; its routes and group limits, which need no step, are recorded and mailed so there too); true and false still read as mail and off. Unset, it reads as hosted does: mail for a hosted yard, off for one you run yourself. " +
 	"Raising it weighs trust. An operator sets it with a run ask (yardr bead ask <bead> - with R: settings set yardmaster_delegation <step> on stdin), or on the hosted web's Config page, where raising it takes a fresh sign-in and lowering it none; the yardmaster never changes it",
 	Check: func(v string) error {
 		if !slices.Contains(delegationValues, v) {
@@ -611,7 +612,8 @@ func configBack(command string, changes []DelegatedChange, fields map[string]str
 // of, with body, in this write: the record in its bucket (its body in one
 // blob where it passes MaxDelegationInline), a pointer on the
 // yardmaster's journal naming its id alone, and mail to the operator it
-// was for. The change's own event carries none of it (3.4).
+// was for: at once, or for a run that cites no mail and has a way back in
+// the daily one. The change's own event carries none of it (3.4).
 func (w *wtx) recordDelegated(d *DelegatedCall, of string, body DelegatedBody) error {
 	ym, err := yardmasterIn(w.Tx)
 	if err != nil {
@@ -623,6 +625,7 @@ func (w *wtx) recordDelegated(d *DelegatedCall, of string, body DelegatedBody) e
 	if err != nil {
 		return err
 	}
+	waits := d.Mail == 0 && body.Back != "" // read before a blob takes the body
 	keys := make([]string, 0, len(body.Changes))
 	for _, c := range body.Changes {
 		keys = append(keys, c.Key)
@@ -647,6 +650,9 @@ func (w *wtx) recordDelegated(d *DelegatedCall, of string, body DelegatedBody) e
 		if err := w.addNoteSession(r.Journal, NoteJournal, pointer, ym, ""); err != nil {
 			return err
 		}
+	}
+	if waits {
+		return w.ownRunWaits(rec.ID)
 	}
 	return w.event("", "mail", "yard", map[string]any{"to": d.For, "to_user": true, "text": delegatedMail(rec, keys)})
 }

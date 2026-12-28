@@ -562,9 +562,9 @@ the pane-resolved actor.
 
 Anyone may add or set a route, and the operator or the yardmaster may remove
 one, with no card, as long as it loosens no stage. With `yardmaster_delegation`
-at `standing`, each route the yardmaster adds, sets or removes is recorded and
-mailed to the operator, with its `--why` where it gave one. It is the operator's
-where, for some bead of some depot:
+at `standing`, each route the yardmaster adds, sets or removes is recorded, and
+told to the operator in one mail the next morning, with its `--why` where it
+gave one. It is the operator's where, for some bead of some depot:
 
 - **a stage of people stops being one**: its beads would go to agents, a
   script, another yard or nobody. The same holds where they would go to

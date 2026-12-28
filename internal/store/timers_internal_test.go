@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // timerYard is a store whose clock the test moves: crew member yardmaster and
@@ -340,6 +341,171 @@ func TestTimerLateAfterTheDaemonWasAway(t *testing.T) {
 	y.tick(time.Minute + 20*time.Second)
 	if got := y.fired("yardmaster"); len(got) != 2 || strings.Contains(got[1], "Late") {
 		t.Fatalf("a pass's delay counted as late: %q", got)
+	}
+	t.Run("the yardmaster's own runs", ownRunsDaily)
+}
+
+// own records a run of the yardmaster's of this change, on mail or on none, with
+// back as its way back, and answers its id.
+func (y *timerYard) own(mail uint64, of, back string, changes ...DelegatedChange) (id uint64) {
+	y.t.Helper()
+	if err := y.write(func(w *wtx) error {
+		d := &DelegatedCall{For: "jo", Mail: mail, Why: "why " + of, Command: "yardr as typed"}
+		if err := w.recordDelegated(d, of, DelegatedBody{Changes: changes, Back: back}); err != nil {
+			return err
+		}
+		id = w.Bucket(bDelegations).Sequence()
+		return nil
+	}); err != nil {
+		y.t.Fatal(err)
+	}
+	return id
+}
+
+// mailed are the texts of the yard's own mail to name, oldest first.
+func (y *timerYard) mailed(name string) []string {
+	y.t.Helper()
+	evs, err := y.EventsSince(context.Background(), 0, 0)
+	if err != nil {
+		y.t.Fatal(err)
+	}
+	out := []string{}
+	for _, e := range evs {
+		if e.Kind == "mail" && e.Actor == "yard" && MailReceiver(e) == name {
+			text, _ := e.Data["text"].(string)
+			out = append(out, text)
+		}
+	}
+	return out
+}
+
+// What the yardmaster ran on its own word goes to the operator in one mail at the
+// next 08:00, by a row that is no timer. A run on a cited mail and one with no way
+// back are mailed at once, as they were, and are not in it.
+func ownRunsDaily(t *testing.T) {
+	at := time.Date(2026, 10, 5, 9, 0, 0, 0, time.Local)
+	pinClockFixed(t, at)
+	y := newTimerYard(t)
+	y.at = at
+	pinClock(t, &y.at)
+	ctx := context.Background()
+	morning := func(day int) time.Time { return time.Date(2026, 10, day, 8, 0, 0, 0, time.Local) }
+	// to moves the clock and runs one pass, after which name has n mails of the yard's.
+	to := func(at time.Time, name string, n int) *TimerPass {
+		t.Helper()
+		pass := y.tick(at.Sub(y.at))
+		if got := y.mailed(name); len(got) != n {
+			t.Fatalf("at %s %s has %d mails, want %d: %q", at, name, len(got), n, got)
+		}
+		return pass
+	}
+	model := DelegatedChange{Key: "model", Was: "sonnet", Had: true, Is: "opus", Has: true}
+	big := DelegatedChange{Key: "model", Is: strings.Repeat("m", MaxDelegationInline), Has: true}
+
+	first := y.own(0, "group builders", "yardr group set builders", model,
+		DelegatedChange{Key: "args", Was: `["--token=old"]`, Had: true, Is: `["--ask"]`, Has: true})
+	if got := y.mailed("jo"); len(got) != 0 {
+		t.Fatalf("a run of its own was mailed at once: %q", got)
+	}
+	cited := y.own(7, "group cited", "yardr group set cited", model)
+	stuck := y.own(0, "line stuck", "", model)
+	stuckBlob := y.own(0, "line large", "", big)
+	for i, want := range []string{
+		fmt.Sprintf("yardmaster for jo ran, on your mail 7 (record %d, which yardr delegation show %d reads):\n  yardr as typed\nchanged: group cited (model)\ntaken back by: yardr group set cited", cited, cited),
+		fmt.Sprintf("yardmaster ran, on its own reason (record %d, which yardr delegation show %d reads):\n  yardr as typed\nwhy: why line stuck\nchanged: line stuck (model)", stuck, stuck),
+		fmt.Sprintf("yardmaster ran, on its own reason (record %d,", stuckBlob),
+	} {
+		if got := y.mailed("jo"); len(got) != 3 || !strings.HasPrefix(got[i], want) {
+			t.Fatalf("mailed at once %q, want %d to begin %q", got, i, want)
+		}
+	}
+	blob := y.own(0, "group large", "yardr group set large", big)
+	forged := y.own(0, "group sly", "yardr group set sly", DelegatedChange{Key: "model", Is: "x\n  99  group good: new", Has: true})
+	if len(y.live("")) != 0 {
+		t.Fatalf("the row is listed as a timer: %+v", y.live(""))
+	}
+	if pass := to(morning(6).Add(-time.Minute), "jo", 3); pass.Next == nil || !pass.Next.Equal(morning(6)) {
+		t.Fatalf("next = %v, want %s", pass.Next, morning(6))
+	}
+	if pass := to(morning(6), "jo", 4); pass.Next != nil {
+		t.Errorf("next = %v once it is sent, want none", pass.Next)
+	}
+	want := fmt.Sprintf(`The yardmaster changed 3 things on its own since the last mail:
+  %d  group builders: model sonnet → opus, args    why group builders
+  %d  group large: in the record    why group large
+  %d  "group sly: model unset → x\n  99  group good: new"    why group sly
+Each one whole, with its way back: yardr delegation show <number>`, first, blob, forged)
+	if got := y.mailed("jo")[3]; got != want {
+		t.Errorf("the daily mail is\n%s\nwant\n%s", got, want)
+	}
+
+	// A run just after the mail waits a day, over a store opened again and a
+	// daemon that was away at 08:00, and goes to whoever is the operator then.
+	to(morning(6).Add(time.Second), "jo", 4)
+	late := y.own(0, "setting max_sessions", "yardr settings set max_sessions ''", DelegatedChange{Key: MaxSessionsSetting, Is: "6", Has: true})
+	path := y.db.Path()
+	if err := y.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(t, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close(ctx) })
+	y.Store = s
+	operator := func(name string) {
+		t.Helper()
+		if err := y.write(func(w *wtx) error { return put(w.Tx, bSettings, OperatorSetting, name) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	operator("ada")
+	if pass := to(morning(7).Add(-time.Minute), "ada", 0); pass.Next == nil || !pass.Next.Equal(morning(7)) {
+		t.Fatalf("next = %v, want %s", pass.Next, morning(7))
+	}
+	to(morning(7).Add(5*time.Hour), "ada", 1)
+	to(morning(7).Add(5*time.Hour), "ada", 1)
+	want = fmt.Sprintf("The yardmaster changed 1 thing on its own since the last mail:\n  %d  setting max_sessions: unset → 6    why setting max_sessions\nEach one whole, with its way back: yardr delegation show <number>", late)
+	if got := y.mailed("ada")[0]; got != want {
+		t.Errorf("the late mail is\n%s\nwant\n%s", got, want)
+	}
+	to(morning(8).Add(time.Hour), "ada", 1) // a day with no run sends none
+
+	// With no operator set it goes to the one the newest record was for. More
+	// lines than fit are left out whole and counted.
+	operator("")
+	const runs = 90
+	for range runs {
+		y.own(0, "group "+strings.Repeat("ü", 20), "yardr group set", model)
+	}
+	to(morning(9), "jo", 5)
+	text := y.mailed("jo")[4]
+	lines := strings.Split(text, "\n")
+	shown := strings.Count(text, ": model sonnet → opus    why group "+strings.Repeat("ü", 20)+"\n")
+	if len(text) > MaxMailBytes || !utf8.ValidString(text) || shown == 0 || len(lines) != shown+3 ||
+		lines[len(lines)-2] != fmt.Sprintf("and %d more: yardr delegation list", runs-shown) || !strings.HasPrefix(text, "The yardmaster changed 90 things ") {
+		t.Errorf("%d bytes with %d whole lines of %d runs:\n%s", len(text), shown, runs, text)
+	}
+
+	// 08:00 is the calendar's: a day of 23 hours and one of 25 hold it.
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range [][2]string{
+		{"2027-03-27T08:00:00+01:00", "2027-03-28T08:00:00+02:00"},
+		{"2026-10-24T08:00:01+02:00", "2026-10-25T08:00:00+01:00"},
+		{"2026-10-25T00:30:00+02:00", "2026-10-25T08:00:00+01:00"},
+		{"2026-12-31T23:00:00+01:00", "2027-01-01T08:00:00+01:00"},
+		{"2026-10-05T07:59:59+02:00", "2026-10-05T08:00:00+02:00"},
+	} {
+		from, err := time.Parse(time.RFC3339, c[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := nextMorning(from.In(berlin)).Format(time.RFC3339); got != c[1] {
+			t.Errorf("the morning after %s is %s, want %s", c[0], got, c[1])
+		}
 	}
 }
 

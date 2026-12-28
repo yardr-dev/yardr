@@ -40,7 +40,7 @@ func (w *wtx) indexAskWait(uuid string, seq uint64) error {
 	return put(w.Tx, bAskWaits, askDefaultKey(by, uuid, seq), askDefaultRow{Bead: uuid, Ask: seq, By: by})
 }
 
-// raiseAskWaits is the last part of FireTimers: it raises AskWaited for each
+// raiseAskWaits is a part of FireTimers: it raises AskWaited for each
 // ask whose day is over at at, and says when the next one's is. A row goes in
 // the write that raises its event, so an ask raises one, also across a restart.
 // A row that fails stays for the next pass and holds up no other.

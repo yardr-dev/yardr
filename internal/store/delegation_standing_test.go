@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/store"
@@ -116,8 +117,9 @@ func presetArgs(t *testing.T, kind, label string) []any {
 
 // Each command of the list runs from the yardmaster's pane on a reason at
 // standing, and leaves a record that has the reason, what stood and the way
-// back, and a mail that says it. Below standing, with no usable reason, with a
-// mail beside it or from anyone else each is refused and writes nothing.
+// back, and a line of the one mail of the next morning. Below standing, with no
+// usable reason, with a mail beside it or from anyone else each is refused and
+// writes nothing.
 func standingRuns(t *testing.T) {
 	t.Helper()
 	const reason = "the builders wait on a cheaper model"
@@ -179,12 +181,41 @@ func standingRuns(t *testing.T) {
 		if rec.Of != c.of || rec.Why != reason || rec.Mail != 0 || rec.For != "jo" || rec.Command != "yardr as typed" || len(rec.Changes) == 0 || !strings.HasPrefix(rec.Back, c.back) {
 			t.Errorf("%s: record %+v, want of %s for jo on the reason, taken back by %q", c.name, rec, c.of, c.back)
 		}
-		if telling := y.telling(t); !strings.HasPrefix(telling, "yardmaster ran, on its own reason (record "+itoa(rec.ID)+",") || !strings.Contains(telling, "\nwhy: "+reason+"\n") {
-			t.Errorf("%s: the telling is %q", c.name, telling)
+		if telling := y.telling(t); telling != "" {
+			t.Errorf("%s: mailed at once: %q", c.name, telling)
 		}
 	}
 	if n := len(y.records(t)); n != len(runs) {
 		t.Errorf("%d records of %d runs", n, len(runs))
+	}
+	y.toldInTheMorning(t, reason,
+		"group builders: model sonnet → opus", "group builders: effort unset → high", "group builders: args",
+		"group spare: --limit 1 → 2, kind codex → claude", "group helpers: new", "depot shed: base origin/main → main", "setting max_sessions: unset → 1")
+}
+
+// toldInTheMorning passes the yard's next 08:00, when jo is mailed these changes,
+// each on reason and in the order of the records, and nothing sooner.
+func (y *standingYard) toldInTheMorning(t *testing.T, reason string, changes ...string) {
+	t.Helper()
+	pass, err := y.own.FireTimers(y.ctx, time.Now().Add(-time.Hour))
+	if err != nil || pass.Next == nil || pass.Next.Local().Format("15:04:05") != "08:00:00" {
+		t.Fatalf("the pass before = %+v, %v, want one due at 08:00", pass, err)
+	}
+	due := *pass.Next
+	for _, at := range []time.Time{due.Add(-time.Minute), due} {
+		if telling := y.telling(t); telling != "" {
+			t.Errorf("mailed before %s: %q", at, telling)
+		}
+		if _, err := y.own.FireTimers(y.ctx, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := "The yardmaster changed " + strconv.Itoa(len(changes)) + " things on its own since the last mail:\n"
+	for i, c := range changes {
+		want += "  " + strconv.Itoa(i+1) + "  " + c + "    " + reason + "\n"
+	}
+	if got := y.telling(t); got != want+"Each one whole, with its way back: yardr delegation show <number>" {
+		t.Errorf("the morning's mail is\n%s\nwant\n%s", got, want)
 	}
 }
 
@@ -484,9 +515,9 @@ func standingRecordsFreeWrites(t *testing.T) {
 				if json.Unmarshal([]byte(set.Was), &was) != nil || json.Unmarshal([]byte(set.Is), &is) != nil || was.Note != "first" || is.Note != "second" || is.Stage != "new" || is.Group != "builders" {
 					t.Errorf("the set's record holds %q -> %q", set.Was, set.Is)
 				}
-				if want := "\nwhy: " + map[bool]string{true: "no reason given", false: reason}[reason == ""] + "\n"; !strings.Contains(y.telling(t), want) {
-					t.Errorf("the telling %q lacks %q", y.telling(t), want)
-				}
+				word := "route " + r.ID
+				y.toldInTheMorning(t, map[bool]string{true: "no reason given", false: reason}[reason == ""],
+					word+": added", word+": changed", word+": removed", "group builders: --limit 1 → 4", "group script: --limit 1 → 4")
 				// The operator's own writes leave none.
 				op := y.route(t, store.Route{Stage: "new", Group: "builders"})
 				if n := len(y.records(t)); n != 5 {
