@@ -24,12 +24,12 @@ import (
 // the about-beads, the recommendation and why, and the default with its time,
 // which must still be as far off as a new ask's (tellAsk). Its options are the
 // old ones in their order, then the new ones, then You decide. The person is
-// not told again outside the yard (carryTelling), and the card waits its day
-// from when the old one was asked (carryAskWait). It is refused, with nothing
-// written, for an ask that takes one pick, one that is answered, put aside,
-// declined or taken back, one put to a person of another yard and one that
-// commands follow (--follows), and for no option or one whose label the card
-// has already.
+// not told again outside the yard (carryTelling), nor by a linked yard that
+// holds a copy (replacedCopy), and the card waits its day from when the old one
+// was asked (carryAskWait). It is refused, with nothing written, for an ask
+// that takes one pick, one that is answered, put aside, declined or taken back,
+// one put to a person of another yard and one that commands follow
+// (--follows), and for no option or one whose label the card has already.
 func (s *Store) AddAskOptions(ctx context.Context, id string, seq uint64, options []AskOption, actor string) (uint64, error) {
 	switch {
 	case seq == 0:
@@ -65,7 +65,7 @@ func (s *Store) AddAskOptions(ctx context.Context, id string, seq uint64, option
 	// The replacement is the old asker's ask and not the adder's call: it
 	// names no caller and no session of the adder's, so the asker's gates are
 	// the asker's.
-	add, err := s.newAsk(WithSession(WithCaller(ctx, 0), ""), again, old.Note.Author)
+	add, err := s.newAsk(replacing(WithSession(WithCaller(ctx, 0), ""), seq), again, old.Note.Author)
 	if err != nil {
 		return 0, err
 	}
@@ -83,7 +83,7 @@ func (s *Store) AddAskOptions(ctx context.Context, id string, seq uint64, option
 		if !slices.Equal(r.SaysNotes, old.SaysNotes) {
 			return fmt.Errorf("lines were signed onto ask %d on %s while its options were added, so nothing was written: run it again: %w", seq, row.ID, ErrConflict)
 		}
-		carry, err := w.carryTelling(r.Ask.To, row.UUID, seq)
+		carry, err := w.carryTelling(r.Ask.To, Push{AskBead: row.UUID, AskSeq: seq})
 		if err != nil {
 			return err
 		}
@@ -96,7 +96,7 @@ func (s *Store) AddAskOptions(ctx context.Context, id string, seq uint64, option
 		if err := w.carryAskWait(row.UUID, seq, fresh); err != nil {
 			return err
 		}
-		return carry(fresh)
+		return carry(Push{AskBead: row.UUID, AskSeq: fresh})
 	})
 	if err != nil {
 		return 0, err
@@ -185,13 +185,15 @@ func moreOptions(n int) string {
 	return fmt.Sprintf("%d more options", n)
 }
 
-// carryTelling keeps the person of a card from being told of it twice where the
-// yard files it again in this write: what is still owed them outside the yard
-// for the ask old on the bead uuid is owed for the one that takes its place
-// instead, and what the write queues for them as news of the replacement is not
-// sent. It is called before the write files anything, and what it answers once
-// the new ask stands. Mail is left as it is: it has news of its own.
-func (w *wtx) carryTelling(user, uuid string, old uint64) (func(fresh uint64) error, error) {
+// carryTelling keeps the person of a card from being told of it twice where
+// another takes its place in this write, one the yard files again
+// (AddAskOptions) or a linked yard's (deliverAsk): what is still owed them
+// outside the yard for the ask old is owed for the new one instead, and what
+// the write queues for them as news of the replacement is not sent. An ask is
+// named as a Push names it, by AskBead, AskSeq and AskKey. It is called before
+// the write files anything, and what it answers once the new ask stands. Mail
+// is left as it is: it has news of its own.
+func (w *wtx) carryTelling(user string, old Push) (func(fresh Push) error, error) {
 	since := w.Bucket(bEvents).Sequence()
 	var pushes, rows []string
 	for _, k := range keys(w.Tx, bPushes, user+"\x00") {
@@ -199,7 +201,7 @@ func (w *wtx) carryTelling(user, uuid string, old uint64) (func(fresh uint64) er
 		if _, err := get(w.Tx, bPushes, k, &p); err != nil {
 			return nil, err
 		}
-		if p.Part == PushAsk && p.AskBead == uuid && p.AskSeq == old {
+		if p.Part == PushAsk && p.AskBead == old.AskBead && p.AskSeq == old.AskSeq && p.AskKey == old.AskKey {
 			pushes = append(pushes, k)
 		}
 	}
@@ -208,7 +210,7 @@ func (w *wtx) carryTelling(user, uuid string, old uint64) (func(fresh uint64) er
 		if _, err := get(w.Tx, bFoot, k, &f); err != nil {
 			return nil, err
 		}
-		if f.Kind != FootDecision || f.AskBead != uuid || f.AskSeq != old {
+		if f.Kind != FootDecision || f.AskBead != old.AskBead || f.AskSeq != old.AskSeq || f.AskKey != old.AskKey {
 			continue
 		}
 		// A row that waited for a return the person is not to be told of
@@ -219,10 +221,10 @@ func (w *wtx) carryTelling(user, uuid string, old uint64) (func(fresh uint64) er
 			rows = append(rows, k)
 		}
 	}
-	return func(fresh uint64) error {
+	return func(fresh Push) error {
 		// What this write queued as a new telling goes first, before what is
 		// owed is named for the new ask.
-		if err := dropFootAsk(w.Tx, user, uuid, fresh, ""); err != nil {
+		if err := dropFootAsk(w.Tx, user, fresh.AskBead, fresh.AskSeq, fresh.AskKey); err != nil {
 			return err
 		}
 		for _, k := range keys(w.Tx, bPushes, user+"\x00") {
@@ -241,7 +243,7 @@ func (w *wtx) carryTelling(user, uuid string, old uint64) (func(fresh uint64) er
 			if _, err := get(w.Tx, bPushes, k, &p); err != nil {
 				return err
 			}
-			p.AskSeq = fresh
+			p.AskBead, p.AskSeq, p.AskKey = fresh.AskBead, fresh.AskSeq, fresh.AskKey
 			if err := put(w.Tx, bPushes, k, p); err != nil {
 				return err
 			}
@@ -252,7 +254,8 @@ func (w *wtx) carryTelling(user, uuid string, old uint64) (func(fresh uint64) er
 				return err
 			}
 			// Told now or on its way: it waits for no return.
-			f.AskSeq, f.AsideSeq = fresh, 0
+			f.AskBead, f.AskSeq, f.AskKey = fresh.AskBead, fresh.AskSeq, fresh.AskKey
+			f.AsideSeq, f.AsideMsg, f.RemoteAside = 0, "", false
 			if err := put(w.Tx, bFoot, k, f); err != nil {
 				return err
 			}

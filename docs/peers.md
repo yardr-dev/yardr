@@ -1201,6 +1201,18 @@ one yard stands aside in the others until the same time.
   as a refusal it does not know, and opens the question again with mail
   from `yard`. So does a yard on a build from before `aside` with that
   word: its copy stays open, and a pick there lands here as the newer one.
+- **A card given more options** (`yardr bead ask --add-to`) is taken back
+  here and filed again, and each copy of the new card names, in `replaces`,
+  the message that carried the old one to the same name. A yard that takes
+  it while the old card is open in the person's queue tells them nothing
+  anew: whatever it still had to tell them outside the yard for the old card
+  it tells for the new one instead, so their phone rings once for the card.
+  A card they answered, declined or put aside there is told of as any
+  question is. A yard on a build from before `replaces` ignores it and tells
+  of every new card. A yard tells once more, too, where options are added
+  again while the last new card is still unsent, after an earlier one has
+  arrived there: the unsent one is never sent, so the newest names a message
+  that yard never had.
 - **A pick that was on its way** when the settle arrived lands here as the
   newer pick, as any newer pick does, and the copy there is marked all the
   same. An ask the other yard answered first is not settled there by a
@@ -1733,7 +1745,10 @@ ask is stored on the bead as any ask is, with `To: mckean@north`, and in
 the same write one message of kind `ask` is queued for the peer: the bead's
 handle, title, topic and stage, its body cut at 16 KB saying so, the ask's
 seq, asker and since, the ask's JSON whole, and each about-bead as id,
-title and stage. It stands in one decisions queue: north's. A link carries
+title and stage, and, on a [copy of a card given more
+options](#reach-a-users-asks-are-also-sent-to-the-name), `replaces`, the id
+of the message that carried the old card to the same name. It stands in one
+decisions queue: north's. A link carries
 no blobs with an ask, so an ask to `<person>@<peer>` takes no
 `--option-file` and no `--file`: the files stay in the yard that asks. It takes no
 `--default` either, and a yard that receives an ask which names one refuses it as no ask: the yard that
@@ -1762,7 +1777,10 @@ twice is taken once. A person with [`notify`](users.md#told-outside-the-yard)
 in this yard is told of it on their phone by this yard, the one that took
 it into their queue: `yardmaster@north asks` and the start of the
 question, once it has stood open for 20 seconds. The asking yard tells
-nobody of an ask it addressed across.
+nobody of an ask it addressed across. A question that replaces one still
+open in that person's queue (`replaces`), from the same asker on the same
+bead, is not told of anew: what was still to be told for the old one is told
+for it. A yard on a build from before `replaces` ignores it and tells again.
 
 | reason | when |
 |---|---|

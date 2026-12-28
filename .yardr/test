@@ -1795,7 +1795,7 @@ internal/store/crew.go 1187 crew records and their events
 internal/store/flows.go 1257 flow parsing and storage
 internal/store/graph.go 1197 the dependency graph and its queries
 internal/store/hooks.go 1078 webhook parsing and the say shapes
-internal/store/peerasks.go 1070 peer asks, their answers and ask copies
+internal/store/peerasks.go 1043 peer asks, their answers and ask copies
 internal/store/peerbeads.go 1718 peer bead intake and fetching
 internal/store/peers.go 1513 peer records and their allowances
 internal/store/peersend.go 1261 sending beads to peers and settling them

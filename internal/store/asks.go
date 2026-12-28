@@ -528,7 +528,7 @@ func (s *Store) newAsk(ctx context.Context, ask Ask, actor string) (func(w *wtx,
 				V: PeerAskVersion, To: name, From: actor,
 				Bead: row.ID, Title: row.Title, Topic: topicOf(row.Bead), Stage: row.Stage,
 				Labels: row.Labels, Body: cutNote(row.Body),
-				Seq: seq, Since: n.At, Ask: sent, About: aboutBeads,
+				Seq: seq, Since: n.At, Ask: sent, About: aboutBeads, Replaces: replacedCopy(ctx, w.Tx, row.UUID, p.Key, name),
 			})
 			if err != nil {
 				return nil, err

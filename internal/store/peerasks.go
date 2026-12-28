@@ -84,6 +84,10 @@ type peerAsk struct {
 	Since  time.Time     `json:"since"`
 	Ask    Ask           `json:"ask"`
 	About  []peerAskBead `json:"about,omitempty"`
+	// Replaces is the id of the message that carried, to the same name at the
+	// same peer, the ask this one stands in for (AddAskOptions). A build from
+	// before it ignores it and tells the person of this one as of any.
+	Replaces string `json:"replaces,omitempty"`
 }
 
 // peerAnswer is the body of a message of kind PeerAsk that answers one: its
@@ -407,37 +411,6 @@ func askBytes(a Ask) int {
 		n += len(o.Label) + len(o.Consequence)
 	}
 	return n
-}
-
-// deliverAsk keeps the ask m brought from p as a foreign ask, keyed by the
-// peer's key, and logs its arrival as a noted event naming the foreign
-// bead bead@peer, which clients receive as stored: footplate re-reads
-// UserAsks on it with no change. The peer part is this yard's own name for
-// the link, which the sender cannot choose. The yard that takes a question
-// into a person's queue tells them of it outside the yard (queueAskPush).
-func (w *wtx) deliverAsk(p *Peer, m PeerMessage, ask *peerAsk) error {
-	// As an ask written here: a run of spaces in a line would pad it to
-	// the terminal's width on the card, so another yard's words fold too.
-	ask.Ask.Question = foldQuestion(ask.Ask.Question)
-	for i, line := range ask.Ask.Context {
-		ask.Ask.Context[i] = foldSpaces(line)
-	}
-	rec := foreignAsk{
-		Message: m.ID, Key: p.Key, To: ask.To, From: ask.From,
-		Bead: ask.Bead, Title: ask.Title, Topic: ask.Topic, Stage: ask.Stage,
-		Labels: ask.Labels, Body: ask.Body, Seq: ask.Seq, Since: ask.Since,
-		Ask: ask.Ask, About: ask.About, TakenAt: now(),
-	}
-	if err := put(w.Tx, bPeerAsks, join(p.Key, m.ID), rec); err != nil {
-		return err
-	}
-	if err := w.event(ask.Bead+"@"+p.Name, "noted", ask.From+"@"+p.Name, map[string]any{"ask": ask.Seq}); err != nil {
-		return err
-	}
-	if err := w.queueAskPush(ask.To, "", 0, join(p.Key, m.ID)); err != nil {
-		return err
-	}
-	return w.queueFootAsk(ask.To, "", 0, join(p.Key, m.ID))
 }
 
 // foreignAsksOnBead are the foreign asks the peer whose key is key took on
