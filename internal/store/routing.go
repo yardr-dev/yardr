@@ -770,7 +770,7 @@ func (s *Store) AddRoute(ctx context.Context, r Route, actor string) (*Route, er
 		if err := w.gateRoutes(ctx, actor, true, func() error { return put(w.Tx, bRoutes, r.ID, r) }); err != nil {
 			return err
 		}
-		return w.event("", "route_added", actor, routeEvent(r))
+		return w.wroteRoute(ctx, actor, nil, &r, w.event("", "route_added", actor, routeEvent(r)))
 	})
 	if err != nil {
 		return nil, err

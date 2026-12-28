@@ -7,6 +7,10 @@ package cli
 // holds them to its own records in the write and keeps the record; the
 // CLI decides nothing. preset=<label> names a harness kind's permission
 // preset where args would go, so a delegated run never carries free args.
+//
+// A shorter list runs with a reason (--why) in its place (design yardr-6g18
+// 3.2): the store records it at the step standing, and refuses there what a
+// reason does not open.
 
 import (
 	"encoding/json"
@@ -26,6 +30,10 @@ import (
 // delegable are the commands the yardmaster may run for an operator,
 // by their path under yardr (design yardr-m90n 3.2).
 var delegable = [][]string{{"group", "add"}, {"group", "set"}, {"crew", "set"}, {"depot", "base"}, {"user", "set"}, {"hook", "add"}, {"pack", "apply"}, {"line", "apply"}, {"connector", "apply"}, {"peer", "pair"}}
+
+// reasoned are the commands that take --why, by their path under yardr: those
+// the store opens on a reason, and the writes of routes, which need no step.
+var reasoned = [][]string{{"group", "add"}, {"group", "set"}, {"depot", "base"}, {"settings", "set"}, {"route", "add"}, {"route", "set"}, {"route", "rm"}}
 
 // presetUse is how the help of a command that reads preset=<label> tells
 // of it. The commands say the same words, with the command's own way to
@@ -119,6 +127,31 @@ func (a *app) delegate(root *cobra.Command) {
 			return run(c, args)
 		}
 	}
+	for _, path := range reasoned {
+		cmd, _, err := root.Find(path)
+		if err != nil || cmd == root {
+			continue
+		}
+		cmd.Flags().String("why", "", "the yardmaster runs this on its own reason, one line, with no mail cited: recorded (yardr delegation show) and mailed to the operator where "+store.DelegationSetting+" is at "+store.StepStanding.String())
+		run := cmd.RunE
+		cmd.RunE = func(c *cobra.Command, args []string) error {
+			if !c.Flags().Changed("why") {
+				return run(c, args)
+			}
+			for _, cited := range []string{"for", "mail"} {
+				if c.Flags().Changed(cited) {
+					return fmt.Errorf("--why is the yardmaster's own reason, in place of the operator's mail: it does not go with --%s", cited)
+				}
+			}
+			why, _ := c.Flags().GetString("why")
+			// Checked here too, since the store reads a blank one as none given.
+			if err := store.CheckWhy(why); err != nil {
+				return err
+			}
+			c.SetContext(store.WithDelegation(c.Context(), store.DelegatedCall{Why: why, Command: commandWords(c, args)}))
+			return run(c, args)
+		}
+	}
 }
 
 // delegatedRun says whether c runs as a delegated run (--for).
@@ -127,8 +160,12 @@ func delegatedRun(c *cobra.Command) bool {
 	return who != ""
 }
 
+// runFlags are the flags that say on what a run goes, which its record keeps
+// in fields of their own.
+var runFlags = []string{"for", "mail", "why"}
+
 // commandWords is the command c runs, as typed: its path, its words and
-// its own flags it was given, --for and --mail aside, each quoted as a
+// its own flags it was given, the run's own (runFlags) aside, each quoted as a
 // terminal reads it. The record keeps it whole; the root's flags (--actor,
 // --json, --home) say who ran it and how it printed, which the record says
 // apart. The flags come in the flag set's order, by name, a repeated flag's
@@ -143,7 +180,7 @@ func commandWords(c *cobra.Command, args []string) string {
 	// walks none. The flag itself is shared with the set that parsed the
 	// command line, and says whether it was given.
 	c.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
-		if !f.Changed || f.Name == "for" || f.Name == "mail" {
+		if !f.Changed || slices.Contains(runFlags, f.Name) {
 			return
 		}
 		values := []string{f.Value.String()}
@@ -324,8 +361,9 @@ yardr bead ask <bead> -.`,
 		Short: "Change a depot's base",
 		Long: `Sets the ref the depot's bead branches start from, as yardr depot add --base
 does. A base that does not resolve in the depot's checkout is refused. With
---for the base moves only between a branch and the same branch of origin
-(main and origin/main), and only where the two hold the same .yardr/ files.`,
+--for or --why the base moves only between a branch and the same branch of
+origin (main and origin/main), and only where the two hold the same .yardr/
+files.`,
 		Example: `  yardr depot base web origin/trunk`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -355,9 +393,9 @@ func (a *app) delegationCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List delegated runs' records, newest first (an operator's alone)",
 		Long: `Lists the records of delegated runs, the newest first, one line each: its id,
-when it ran, the operator it ran for, the mail it ran on, what it changed and,
-for a line or connector apply, how far it got. Only an operator reads the
-records; anyone else is told they are not there. yardr delegation show <id>
+when it ran, the operator it ran for, the mail it ran on or the yardmaster's own
+reason, what it changed and, for a line or connector apply, how far it got. Only
+an operator reads the records; anyone else is told they are not there. yardr delegation show <id>
 reads one whole.`,
 		Example: `  yardr delegation list --limit 10`,
 		Args:    cobra.NoArgs,
@@ -378,7 +416,11 @@ reads one whole.`,
 					fmt.Fprintln(w, "no delegated records")
 				}
 				for _, rec := range recs {
-					fmt.Fprintf(w, "%d  %s  for %s  mail %d  %s", rec.ID, rec.At.Local().Format("2006-01-02 15:04"), rec.For, rec.Mail, rec.Of)
+					on := fmt.Sprintf("mail %d", rec.Mail)
+					if rec.Mail == 0 {
+						on = "why: " + rec.Reason()
+					}
+					fmt.Fprintf(w, "%d  %s  for %s  %s  %s", rec.ID, rec.At.Local().Format("2006-01-02 15:04"), rec.For, on, rec.Of)
 					if rec.State != "" {
 						fmt.Fprintf(w, "  [%s]", rec.State)
 					}
@@ -392,8 +434,8 @@ reads one whole.`,
 		Use:   "show <id>",
 		Short: "Show a delegated run's record (an operator's alone)",
 		Long: `Shows the record of a delegated run: what the yardmaster ran for an operator,
-on which of their mails, what each setting it changed held before, and how
-it is taken back. Only an operator reads a record; anyone else is told it is
+on which of their mails or on what reason of its own, what each setting it
+changed held before, and how it is taken back. Only an operator reads a record; anyone else is told it is
 not there. The mail the yard sent the operator for the run names its id.`,
 		Example: `  yardr delegation show 12`,
 		Args:    cobra.ExactArgs(1),
@@ -429,7 +471,11 @@ not there. The mail the yard sent the operator for the run names its id.`,
 // writeDelegation prints a record as yardr delegation show reads it.
 func writeDelegation(w io.Writer, rec *store.Delegation) {
 	fmt.Fprintf(w, "record %d: %s for %s, %s\n", rec.ID, rec.Yardmaster, rec.For, rec.At.Local().Format("2006-01-02 15:04"))
-	fmt.Fprintf(w, "on mail %d from %s\n", rec.Mail, rec.For)
+	if rec.Mail == 0 {
+		fmt.Fprintf(w, "why: %s\n", rec.Reason())
+	} else {
+		fmt.Fprintf(w, "on mail %d from %s\n", rec.Mail, rec.For)
+	}
 	fmt.Fprintf(w, "changed: %s\n", rec.Of)
 	fmt.Fprintf(w, "ran: %s\n", or(rec.Command, "(no command words were sent)"))
 	for _, ch := range rec.Changes {

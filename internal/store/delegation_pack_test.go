@@ -602,11 +602,28 @@ func TestDelegatedPackFlowPointerRouteAndRecordWrites(t *testing.T) {
 	if err := y.api.DeleteRoute(packCtx, standing.ID, "yardmaster"); err == nil {
 		t.Error("removing a route the record does not stand in for was let through")
 	}
+	// At the step standing too, where the yardmaster's own route writes are
+	// recorded: these are the line's, whose one record has them.
+	if err := y.api.SetSetting(y.ctx, store.DelegationSetting, "standing", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	records := func() int {
+		t.Helper()
+		recs, err := y.api.Delegations(y.ctx, "jo", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(recs)
+	}
+	before := records()
 	if err := y.api.DeleteRoute(packCtx, standingNew.ID, "yardmaster"); err != nil {
 		t.Errorf("removing the route the record's route replaces: %v", err)
 	}
 	if _, err := y.api.AddRoute(packCtx, store.Route{Stage: "new", Depot: &shedDepot, Group: "builders"}, "yardmaster"); err != nil {
 		t.Errorf("the record's own route: %v", err)
+	}
+	if after := records(); after != before {
+		t.Errorf("a line's routes left %d records of their own", after-before)
 	}
 	label, priority := "urgent", 1
 	badRoutes := []struct {

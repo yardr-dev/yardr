@@ -802,6 +802,7 @@ func (s *Store) SetSetting(ctx context.Context, key, value, actor string) error 
 			return fmt.Errorf("operator: %w", err)
 		}
 	}
+	ctx = s.holdReason(ctx, false)
 	return s.write(func(w *wtx) error {
 		if key == HerdrSessionSetting {
 			// Alone (settingAsk): the check turns on which panes run
@@ -811,7 +812,7 @@ func (s *Store) SetSetting(ctx context.Context, key, value, actor string) error 
 				return err
 			}
 		}
-		return w.setSetting(ctx, key, value, known, actor, nil)
+		return w.reasonSetting(ctx, key, value, known, actor)
 	})
 }
 
@@ -820,7 +821,7 @@ func (s *Store) SetSetting(ctx context.Context, key, value, actor string) error 
 // then the ask it was approved on, which the event carries. known is
 // whether key is one of KnownSettings.
 func (w *wtx) setSetting(ctx context.Context, key, value string, known bool, actor string, by *approvedOn) error {
-	if err := w.may(ctx, actor, ActChangeSetting, Object{Kind: KindSetting, Name: key, Ask: settingAsk(key)}); err != nil {
+	if err := w.may(ctx, actor, ActChangeSetting, Object{Kind: KindSetting, Name: key, Ask: settingAsk(key), Delegate: onReason(ctx)}); err != nil {
 		return err
 	}
 	if !known && (value != "" || w.Bucket(bSettings).Get([]byte(key)) == nil) {

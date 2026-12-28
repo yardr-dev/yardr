@@ -38,6 +38,7 @@ type GroupChange struct {
 // that exists, are the operator's alone (checkGroupDefine, gateRoutes); the
 // rest is anyone's. From a pane the write is recorded as the pane's actor (paneAuthor).
 func (s *Store) PutGroup(ctx context.Context, g Group, actor string) error {
+	ctx = s.holdReason(ctx, true)
 	return s.write(func(w *wtx) error {
 		// Batch reruns this closure, so it writes a copy.
 		g := g
@@ -279,13 +280,14 @@ func (s *Store) SetGroup(ctx context.Context, name string, e GroupEdit, actor st
 	if e.Limit != nil && *e.Limit < 0 {
 		return nil, fmt.Errorf("group %s: a limit is 0 or more", name)
 	}
+	ctx = s.holdReason(ctx, true)
 	var ch *GroupChange
 	err := s.write(func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
 			return err
 		}
-		d, err := w.delegated(ctx, resolved)
+		d, err := w.groupRun(ctx, e, resolved)
 		if err != nil {
 			return err
 		}
@@ -340,7 +342,7 @@ func (w *wtx) setGroup(ctx context.Context, name string, e GroupEdit, actor stri
 		return nil, err
 	}
 	if d != nil {
-		if err := w.delegatedGroup(d, ch.Was, *g, true); err != nil {
+		if err := w.delegatedGroup(ctx, d, ch.Was, *g, true); err != nil {
 			return nil, err
 		}
 	}

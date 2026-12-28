@@ -49,7 +49,7 @@ func TestWebDelegationSwitch(t *testing.T) {
 		t.Fatalf("GET /config as jo: %d:\n%s", r.status, r.body)
 	} else if body := squash(r.body); !strings.Contains(body, `<div class="wv-setting"><div class="wv-setting__text"><p class="wv-setting__name">Yardmaster for the operator</p>`) ||
 		!strings.Contains(body, `<span class="wv-state wv-state--on">mail</span><form method="post" action="/config/delegation"`) ||
-		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="off">Set to off</button><button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button></form>`) ||
+		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="off">Set to off</button><button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button><button class="wv-btn" type="submit" name="action" value="standing">Set to standing</button></form>`) ||
 		!strings.Contains(body, "Raising the step takes a fresh sign-in.") {
 		// At mail, the switch is a setting row with its state and a button
 		// for each other step, and says that raising it takes a sign-in.
@@ -61,7 +61,7 @@ func TestWebDelegationSwitch(t *testing.T) {
 	if r := y.getNoFollow("/config", sam); strings.Contains(r.body, "Yardmaster for the operator") {
 		t.Errorf("GET /config as sam shows the switch:\n%s", r.body)
 	}
-	for _, action := range []string{"off", "mail", "timed"} {
+	for _, action := range []string{"off", "mail", "timed", "standing"} {
 		// A write the store refuses is a red line under the head.
 		if r := y.post("/config/delegation", sam, url.Values{"action": {action}}); r.status != http.StatusOK ||
 			!strings.Contains(squash(r.body), `<h1 class="wv-title">Config</h1><p class="wv-meta">The yard's configuration is the operator's to read.</p><p class="wv-callout">the yardmaster&#39;s delegation is the operator&#39;s to switch</p></header>`) {
@@ -80,10 +80,10 @@ func TestWebDelegationSwitch(t *testing.T) {
 		t.Fatalf("after off the switch is %q", got)
 	}
 	// Off, the setting row says so, that raising the step takes a fresh
-	// sign-in, and offers the two steps above.
+	// sign-in, and offers the three steps above.
 	if body := squash(y.getNoFollow("/config", jo).body); !strings.Contains(body, `<span class="wv-state">off</span>`) ||
 		!strings.Contains(body, `<p class="wv-setting__help">Raising the step takes a fresh sign-in.</p>`) ||
-		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="mail">Set to mail</button><button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button>`) ||
+		!strings.Contains(body, `<button class="wv-btn" type="submit" name="action" value="mail">Set to mail</button><button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button><button class="wv-btn" type="submit" name="action" value="standing">Set to standing</button>`) ||
 		strings.Contains(switchRow(body, "Yardmaster for the operator"), `value="off"`) {
 		t.Errorf("GET /config after off: the switch is no setting row that is off:\n%s", body)
 	}
@@ -149,8 +149,33 @@ func TestWebDelegationSwitch(t *testing.T) {
 	if r := y.getNoFollow(loc.Query().Get("return_to"), fresh); r.status != http.StatusSeeOther || setting() != "timed" {
 		t.Fatalf("the fresh return of timed: %d, the switch is %q", r.status, setting())
 	}
-	// Lowering it takes the operator check alone, by one step or by two.
-	for _, c := range []struct{ from, to string }{{"timed", "mail"}, {"timed", "off"}} {
+	// So does raising it to standing, the last step, where no sign-in is
+	// spoken of any more. Its help says what the step opens and what it leaves
+	// open, and calls the reason no guard.
+	r = y.post("/config/delegation", jo, url.Values{"action": {"standing"}})
+	loc, err = url.Parse(r.header.Get("Location"))
+	if r.status != http.StatusSeeOther || err != nil || loc.Path != "/edge/reauth" || setting() != "timed" {
+		t.Fatalf("raising it to standing: %d %q, the switch is %q, want the gateway re-authentication", r.status, r.header.Get("Location"), setting())
+	}
+	fresh = y.token("jo@example.net", authAt(time.Now().Add(5*time.Second)))
+	if r := y.getNoFollow(loc.Query().Get("return_to"), fresh); r.status != http.StatusSeeOther || setting() != "standing" {
+		t.Fatalf("the fresh return of standing: %d, the switch is %q", r.status, setting())
+	}
+	row := switchRow(squash(y.getNoFollow("/config", jo).body), "Yardmaster for the operator")
+	for _, want := range []string{`<span class="wv-state wv-state--on">standing</span>`, "Set to timed", "guards nothing",
+		"At every step, a stranger who talks the yardmaster round can have a group that never asks permission run a command.",
+		"a depot's base between a branch and the same branch of origin"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("at standing the switch's row lacks %q:\n%s", want, row)
+		}
+	}
+	for _, gone := range []string{"Set to standing", "Raising the step takes a fresh sign-in", "test command"} {
+		if strings.Contains(row, gone) {
+			t.Errorf("at standing the switch's row has %q:\n%s", gone, row)
+		}
+	}
+	// Lowering it takes the operator check alone, by one step or by more.
+	for _, c := range []struct{ from, to string }{{"standing", "timed"}, {"standing", "off"}, {"timed", "mail"}, {"timed", "off"}} {
 		must(t, y.st.SetSetting(ctx, store.DelegationSetting, c.from, "jo"))
 		if r := y.post("/config/delegation", jo, url.Values{"action": {c.to}}); r.status != http.StatusSeeOther || r.header.Get("Location") != "/config" || setting() != c.to {
 			t.Errorf("lowering it from %s to %s: %d %q, the switch is %q", c.from, c.to, r.status, r.header.Get("Location"), setting())
@@ -181,6 +206,45 @@ func (y oldRepositoryRuns) DelegationBlob(ctx context.Context, id uint64, actor 
 		body.From, body.Prior = old[0], old[1]
 	}
 	return body, err
+}
+
+// A run on the yardmaster's own reason shows it on both pages where the mail
+// stands, and a route written with none says so. A record on a mail reads as it
+// did.
+func webDelegationReason(t *testing.T) {
+	t.Helper()
+	y := newApproveYard(t, true)
+	ctx, jo := context.Background(), y.token("jo@example.net")
+	must(t, y.st.PutGroup(ctx, store.Group{Name: "builders", Runner: "herdr", Config: map[string]any{"kind": "claude"}}, "jo"))
+	must(t, y.st.Mail(ctx, "yardmaster", "put the builders on opus", "jo"))
+	mail, err := y.st.Head(ctx)
+	must(t, err)
+	must(t, y.st.SetSetting(ctx, store.DelegationSetting, "standing", "jo"))
+	for _, c := range []struct {
+		model string
+		call  store.DelegatedCall
+	}{
+		{"opus", store.DelegatedCall{For: "jo", Mail: mail}},
+		{"sonnet", store.DelegatedCall{Why: "a <cheaper> model will do"}},
+	} {
+		_, err := y.st.SetGroup(store.WithDelegation(ctx, c.call), "builders", store.GroupEdit{Set: map[string]any{"model": c.model}}, "yardmaster")
+		must(t, err)
+	}
+	_, err = y.st.AddRoute(ctx, store.Route{Stage: "new", Group: "builders"}, "yardmaster")
+	must(t, err)
+	list := squash(y.getNoFollow("/delegations", jo).body)
+	for id, c := range map[string]struct{ row, fact string }{
+		"1": {"mail " + itoa(mail), "<dt>on mail</dt><dd>" + itoa(mail) + " from jo</dd>"},
+		"2": {"why: a &lt;cheaper&gt; model will do", "<dt>why</dt><dd>a &lt;cheaper&gt; model will do</dd>"},
+		"3": {"why: no reason given", "<dt>why</dt><dd>no reason given</dd>"},
+	} {
+		if !strings.Contains(list, "<td>jo</td><td>"+c.row+"</td>") {
+			t.Errorf("the list lacks %q:\n%s", c.row, list)
+		}
+		if page := squash(y.getNoFollow("/delegations/"+id, jo).body); !strings.Contains(page, c.fact) {
+			t.Errorf("record %s lacks %q:\n%s", id, c.fact, page)
+		}
+	}
 }
 
 // A delegated record's page is an operator's alone; a member, and a
@@ -469,6 +533,7 @@ func TestWebDelegationRecord(t *testing.T) {
 			t.Errorf("the JSON of a record of a member who left names the member: %s", r.body)
 		}
 	})
+	t.Run("reason and no-reason records", webDelegationReason)
 }
 
 // pageObjects reads the delegated pack record id's page in its JSON form and

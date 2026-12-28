@@ -318,6 +318,10 @@ func TestDelegatedRuns(t *testing.T) {
 	}
 	t.Run("depot base restrictions", delegatedDepotBaseCases)
 	t.Run("kind restrictions", delegatedKindCases)
+	t.Run("standing", func(t *testing.T) {
+		standingRuns(t)
+		standingRecordsFreeWrites(t)
+	})
 }
 
 func itoa(n uint64) string { return strconv.FormatUint(n, 10) }
@@ -643,7 +647,7 @@ func TestDelegationSwitch(t *testing.T) {
 	}
 	// Stored as typed, and on at every step above off: each value opens the
 	// leg, the kind changing back and forth so that no call is a no-op.
-	for i, value := range []string{"true", "mail", "timed"} {
+	for i, value := range []string{"true", "mail", "timed", "standing"} {
 		if err := y.api.SetSetting(y.ctx, store.DelegationSetting, value, "jo"); err != nil {
 			t.Fatal(err)
 		}
@@ -659,12 +663,12 @@ func TestDelegationSwitch(t *testing.T) {
 		if err := y.api.SetSetting(y.ctx, store.DelegationSetting, value, "jo"); err != nil {
 			t.Fatal(err)
 		}
-		if err := set(y.as(y.mail, ""), "codex"); err == nil || err.Error() != today.Error() {
+		if err := set(y.as(y.mail, ""), "claude"); err == nil || err.Error() != today.Error() {
 			t.Errorf("a hosted yard with the switch %q: err = %v, want today's %q", value, err, today)
 		}
 	}
 	err := y.api.SetSetting(y.ctx, store.DelegationSetting, "sometimes", "jo")
-	for _, value := range []string{"off", "mail", "timed", "true", "false"} {
+	for _, value := range []string{"off", "mail", "timed", "standing", "true", "false"} {
 		if err == nil || !strings.Contains(err.Error(), value) {
 			t.Errorf("an unknown value is refused as %v, which lacks %q", err, value)
 		}
@@ -873,6 +877,12 @@ func TestDelegatedRefusals(t *testing.T) {
 	if _, err := y.api.Delegation(y.ctx, 1, "jo"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a refused run left a record: %v", err)
 	}
+	t.Run("standing", func(t *testing.T) {
+		standingIsTheYardmasters(t)
+		standingRefusals(t)
+		standingGrantedAccess(t)
+		standingLeavesReviewsAlone(t)
+	})
 }
 
 // A delegated run adds a new hook in the card's safe shape: replacing one
@@ -1098,13 +1108,15 @@ func TestDelegationSwitchAsk(t *testing.T) {
 	// turn, and stored as typed. The card weighs trust only where it raises
 	// the step the switch stands at then, read in the write: mail to timed
 	// and off to mail or timed do, and the card names the step; timed to mail
-	// or off, and a value at the step it stands at (true after mail), do not.
+	// or off, and a value at the step it stands at (true after mail), do not;
+	// standing is raised to from every other step.
 	for _, c := range []struct {
 		to     string
 		raises bool
 	}{
 		{"timed", true}, {"mail", false}, {"off", false}, {"mail", true}, {"true", false},
 		{"timed", true}, {"false", false}, {"timed", true}, {"off", false}, {"timed", true},
+		{"standing", true}, {"timed", false}, {"standing", true}, {"mail", false}, {"standing", true}, {"off", false}, {"standing", true},
 	} {
 		seq, err := ask("settings set yardmaster_delegation "+c.to, "ada")
 		if err != nil {
@@ -1125,6 +1137,7 @@ func TestDelegationSwitchAsk(t *testing.T) {
 			t.Fatalf("after approval of %s the switch is %q, %v", c.to, settings[store.DelegationSetting], err)
 		}
 	}
+	t.Run("standing card names prompt-skipping groups", standingCardWeight)
 }
 
 // The two settings of an ask's default are proposable by value, as the

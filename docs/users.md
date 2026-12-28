@@ -411,7 +411,7 @@ be the operator under another name, set `YARDR_ACTOR` to it before `yardr`.
 A yard whose operator has no terminal on its machine, a hosted one first,
 can let its yardmaster run some of the operator's defining commands for
 them. The switch is the `yardmaster_delegation` setting, which takes a step:
-`off`, `mail` or `timed`. Each step opens what the one before it opens, and
+`off`, `mail`, `timed` or `standing`. Each step opens what the one before it opens, and
 more:
 
 | step | what runs without the operator's answer | opener |
@@ -419,6 +419,9 @@ more:
 | `off` | nothing | none |
 | `mail` | the delegated list ([below](#what-it-runs)), each run recorded and told to the operator after it ran | the operator's cited local mail |
 | `timed` | what `mail` runs, and nothing more yet. What it adds is a routine run ask the yardmaster files with a default, taken at its time unless the operator answers | the card, unanswered by its time |
+| `standing` | also a short list of routine commands ([below](#on-the-yardmasters-own-reason)), each run recorded and told to the operator with the reason the yardmaster gave | the yardmaster's own reason |
+
+No yard starts at `standing`, and none is moved to it.
 
 `true` and `false` are still taken and read as `mail` and `off`, so no setup
 breaks; the setting keeps the word it was given. Unset, it reads as `hosted`
@@ -427,8 +430,9 @@ operator sets it with a run ask (`yardr bead ask <id> -` with the line
 `R: settings set yardmaster_delegation <step>`) or with the buttons on the
 hosted web's Config page. Lowering the step narrows: its card weighs nothing,
 and the Config page asks for no sign-in. Raising it is weighed `trust`, so
-its approval takes the fresh sign-in a strong card takes in the hosted web,
-and a terminal on a yard you run yourself. The yardmaster never changes it.
+its approval takes the fresh sign-in a strong card takes in the hosted web. On
+any yard a paired device of the operator approves it too, as it does any strong
+card, so raising the step needs no terminal. The yardmaster never changes it.
 
 No step opens, whatever it is:
 
@@ -437,8 +441,9 @@ No step opens, whatever it is:
   stage's own card;
 - a card weighed `trust`, `code`, `outside` or `credential`. The delegated
   list is the one exception: the operator's own cited mail stands for the
-  approval its commands' cards would take ([below](#what-it-runs)). A step above
-  `mail` runs no command whose card weighs anything;
+  approval its commands' cards would take ([below](#what-it-runs)). `timed`
+  runs no command whose card weighs anything, and `standing` only its own short
+  list ([below](#on-the-yardmasters-own-reason));
 - what [What stays with the operator](#what-stays-with-the-operator) lists;
 - merge.
 
@@ -465,7 +470,8 @@ refuses the run whole, before it writes anything, unless all four hold:
 - `--mail` is the seq of a mail from that user to the yardmaster, with no
   mark of another yard, a session or a timer on it.
 
-Nothing else opens a run. A mail from a linked yard does not, even from a
+Nothing else opens a run of this list; at `standing` a shorter one runs on no
+mail at all ([below](#on-the-yardmasters-own-reason)). A mail from a linked yard does not, even from a
 name the link trusts as a user: it is information and not instructions. A
 delivery from a source does not, mapped to a person or heard as an outsider,
 so a line from an operator's Telegram or Slack opens none. Nor do thread
@@ -540,9 +546,64 @@ Those cards stay, weighed as before, for the same
 command proposed by anyone else, and for an operator who would rather
 approve first.
 
+### On the yardmaster's own reason
+
+At `standing` the yardmaster runs a short list of routine commands with no mail
+to cite. It gives a reason in one line of plain text, 300 bytes at most, in
+place of `--for` and `--mail`:
+
+```
+yardr group set builders model=sonnet --why 'the weekly window is at 85 percent'
+```
+
+| the command | what the yard holds it to |
+|---|---|
+| `group add`, and `group set` of `kind`, `model`, `effort` and `preset=<label>` | A group of agents (the `herdr` runner) before and after, and no other setting beside these but `--limit`: no `dir`, no `worktrees`. `kind`, `effort` and the preset as on a cited mail ([above](#what-it-runs)), so never a preset that skips the agent's permission prompts. `model` is any name where the harness has one provider. Where the model's name picks the provider (OpenCode, pi), another group or crew member must already run that model on the same login. The group works no review (below) |
+| `depot base <depot> <base>` | The same move as on a cited mail: between a branch and the same branch of origin, with the same `.yardr/` files |
+| `settings set max_sessions <n>` | From 1 to the number of the machine's processors. Not 0, which pauses the yard, not unset, and no other setting |
+
+A **review**, here, is a stage whose work can be sent back: one of its outcomes
+other than `question` leads to an earlier stage of the flow, at once or past its
+limit. A group works one where a route or a [seat](groups.md#seats) can give it
+that stage's beads in any depot, as first choice or as a further one. Its limit
+is all a reason changes. A depot whose flows cannot be read refuses the change
+of each group that works there, by name.
+
+Every other command refuses `--why`. A reason is refused from anyone but the
+yardmaster, below `standing`, and beside a cited mail. A cited mail opens at
+`standing` what it opens at `mail`, and no more.
+
+Some of what the yardmaster does needs no step: it adds, changes and removes
+routes that loosen no stage ([groups.md](groups.md#changing-a-route)) and sets a
+group's `--limit`. These run at `standing` as at every step, with `--why` or
+without it, and there each is recorded and told too. The record of a route holds
+the route whole, before and after. One made with no reason says `no reason
+given`.
+
+**The reason is a record and no safeguard.** It is there for the operator to
+read. The yard does not judge its words, and a yardmaster that was talked into a
+command can be talked into a reason for it. What bounds a run is the table above,
+which the yard checks in the write.
+
+Two things `standing` does not stop:
+
+- **A stranger can have a command run through a group that never asks.** The
+  yardmaster reads issues, pull requests and mail that others wrote. One who
+  talks it round can have it file a bead that says to run a command, and where a
+  group whose agents skip permission prompts takes the bead, the command runs on
+  this machine before any review. This is so at every step, `off` among them, and
+  `standing` changes nothing about it. The card that raises the step names the
+  groups that skip prompts, with the paused ones apart, since the yardmaster can
+  start those. Builders that ask, or that work in a sandbox, are what stands
+  against it: `yardr group set <group> preset=<label>`.
+- **Spending can rise.** The yardmaster can choose a dearer model, raise a
+  group's limit and let more agents work at once, up to the machine's processors
+  and what the subscriptions still carry. Work can get slower or worse the same
+  way. The operator reads of it after it ran.
+
 ### What stays with the operator
 
-Everything not in the table above is still what it was. Where a hosted
+Everything not in the two tables above is still what it was. Where a hosted
 operator has no terminal, each row names the door they have instead.
 
 | stays the operator's | the door instead |
@@ -612,6 +673,17 @@ changed: depot web (base)
 taken back by: yardr depot base web main
 ```
 
+A run on the yardmaster's own reason is told the same way, with the reason where
+the mail would stand:
+
+```
+yardmaster ran, on its own reason (record 31, which yardr delegation show 31 reads):
+  yardr group set builders model=sonnet
+why: the weekly window is at 85 percent
+changed: group builders (model)
+taken back by: yardr group set builders 'model=opus'
+```
+
 The mail carries no before-values; the record does. `yardr delegation show
 <id>` and the record's page in the hosted web (`/delegations/<id>`) read it
 for an operator alone, any operator and not only the one acted for. A
@@ -625,8 +697,8 @@ the operators'.
 
 `yardr delegation list` and the hosted web's `/delegations` list the records,
 newest first, one line each: its id, when it ran, the operator it ran for,
-the mail it ran on, what it changed and, for a line or connector apply, how
-far it got. The command takes `--limit <n>` (50 unless it is named, 500 at
+the mail it ran on or the yardmaster's reason (`why: <reason>`), what it changed
+and, for a line or connector apply, how far it got. The command takes `--limit <n>` (50 unless it is named, 500 at
 most) and the page lists the newest 50; neither reads a record's body, which
 `show` does. They are an operator's read as `show` is: anyone else is told
 there are none, whether or not any stand. A record does not say whether its
@@ -637,6 +709,10 @@ What taking a run back costs depends on what it was:
 - A defining change (a group's or a member's kind, model, directory or
   preset, a group's effort or worktrees, a depot's base, where a user is told) goes back with one more mail to the yardmaster, itself a delegated
   run and itself told, that runs the command the telling mail names.
+- `max_sessions` goes back in the hands of the operator, or of the yardmaster at
+  `standing` where a number stood before.
+- A route the yardmaster added goes back with `route rm`; one it changed or
+  removed is put back by hand from the record, which holds it whole.
 - A new group goes back with `group rm`, which the yardmaster already runs
   beside the operator.
 - A new hook goes back only on its removal card (`hook rm`), one tap and not
@@ -1431,7 +1507,7 @@ mail passes as the operator's own. The step of that delegation is a card
 too, and a stolen device can raise it: the card that raises the step is
 weighed `trust`, a paired device of the operator approves it with
 `weighed=true` as it does any strong card, so the holder can raise the step to
-`timed`, and the hosted web's fresh sign-in guards only the web's own approval
+`standing`, and the hosted web's fresh sign-in guards only the web's own approval
 of it, not this one. The table below lists each command a
 run ask may hold, and the runs that need none, with what a stolen device can
 have run with one agent's help. Some changes it makes stand after
@@ -1497,7 +1573,7 @@ covered below under Strong cards. Row by row:
 | `flow set-stage <flow> <stage> [--digest <sha256\|none>]`: a store flow's stage file set | Whoever works a bead in that stage, in every depot that follows the flow, is shown the holder's text from then on, as what to do there. A flow copied from a line is no exception, and applying the line does not undo it: `line apply` writes only what the yard lacks and leaves the holder's copy as it is. The card is strong (`code`), and the file stands after the device is removed. The approval keeps the text that stood in `<home>/stage-history/<sha256>`, and only the operator takes it back, by saving that file with `flow set-stage <flow> <stage> -f <file>` (the card names it) or, where none stood, by removing the file in a terminal. A paired device of the operator makes the same save with no card (`PutStageFile`, [api.md](api.md#putstagefile)) and keeps the replaced text the same way; what that costs if the device is stolen is below |
 | `group add` without a prompt, or `group set` of `kind`, `model`, `effort`, `dir`, `worktrees` or a named preset that keeps the agent's permission prompts; `crew set` of `kind`, `model`, `dir` or such a preset; `depot base` between a branch and the same branch of origin; `user set <user> notify=<source>`; a new `hook add` in the card's safe shape: run by the yardmaster on the holder's mail, within [the delegated bounds](#what-it-runs) and with no card | The change stands as the yardmaster's delegated run, recorded for the operator and mailed to them in the write that makes it. The holder needed no card and no approval, and the weight of the `group add` and `hook add` cards goes with the card. It starts no kind of agent the yard did not run already, and puts no test command and no other `.yardr/` rules in force. What it made (a group's or a member's new definition, a depot's base, where a user is told, a hook's endpoint) stands after the device is removed, until the operator has it taken back: with one more mail for the defining changes, and for the hook only by approving its removal card |
 | `line apply` or `connector apply` of an embedded line or connector: run by the yardmaster on the holder's mail, with no card | The line's objects stand in the depot as an approval would have put them, whatever the card's bounds: a first install's groups, roles and scripts are among them, unread on any card. The digest, the plan and each updated object's diff are in the record. They stand after the device is removed, and no one command takes them back: the record's diffs do, by hand. Existing files, flows, pointers, groups, routes, crew settings, subscriptions and hook fields that differ stay as the yard has them; missing hook fields and table lines are added. The run refuses `--replace`, which only the operator makes, in a terminal or on the `line apply --replace` card above |
-| `settings set yardmaster_delegation <step>`, raising the step to `mail` or `timed`: what the yardmaster runs without asking widened | The card is strong (`trust`), and a paired device approves it with `weighed=true`, so the holder can raise the step to `timed`; lowering it narrows and weighs nothing. At `timed`, a routine command on the list runs on nobody's answer once its time passes: the holder, who writes mail as the operator, can have the yardmaster ask for one and let its time go by. `timed` opens nothing beyond `mail` yet, so today the step adds nothing to the rows above. The step stands after the device is removed, until the operator lowers it |
+| `settings set yardmaster_delegation <step>`, raising the step to `mail`, `timed` or `standing`: what the yardmaster runs without asking widened | The card is strong (`trust`), and a paired device approves it with `weighed=true`, so the holder can raise the step to `standing`; lowering it narrows and weighs nothing. At `timed`, a routine command on the list runs on nobody's answer once its time passes: the holder, who writes mail as the operator, can have the yardmaster ask for one and let its time go by. `timed` opens nothing beyond `mail` yet, so today that step adds nothing to the rows above. At `standing` the yardmaster runs [the short list](#on-the-yardmasters-own-reason) with no mail to cite, so what it was talked into while the holder wrote as the operator can go on after the device is gone: remove the device, then lower the step. The step stands after the device is removed, until the operator lowers it |
 | `settings set ask_defaults on`, or `settings set ask_default_min <span>`: the yard may answer an agent's ask itself | The card is strong (`trust`), and a paired device approves it with `weighed=true`, so the holder can turn defaults on and set the soonest one may be due; turning them off narrows and weighs nothing. With them on, an agent's ask that names a default (`yardr bead ask --default <n> --by <time>`) is answered by the yard with that option when its time passes with nobody having answered, and is told to nobody: the holder, who writes mail as the operator, can have an agent ask a question with a default and let its time go by, so the option stands as the answer, though never for a card that runs a command or gives a secret. The setting stands after the device is removed, until the operator turns it off, and unsetting either is typed in a terminal alone |
 | a card with follow-ons (`yardr bead ask --follows`): one approval that runs the card's command and then each follow-on | Nothing more than the commands' own rows: each follow-on is a run ask of its own, checked as one and approved as if alone, so a follow-on adds no power, because a stolen device that approves one card of three commands could approve three cards |
 
@@ -1511,7 +1587,7 @@ approve any card, one that installs a program or adds trust among them,
 and what the approval made stands after `yardr user device rm` has ended
 the device. The card that raises the yardmaster's delegation to a higher step
 ([above](#the-yardmaster-for-the-operator)) is one of them: a stolen phone can
-raise it to `timed`, and the fresh sign-in the hosted web asks for it
+raise it to `standing`, and the fresh sign-in the hosted web asks for it
 guards the web's approval and not the device's. The hosted web asks more of a
 weighty card than a device does:
 every weighty run card is approved there in a session the gateway
@@ -1828,7 +1904,11 @@ nothing is decided by it.
 yard's terminal or by asking the operator. The token is refused at the next
 request, and the event streams the device held are closed at once. The yard
 also resolves the token of an open stream again every minute, and closes
-the stream when it no longer resolves.
+the stream when it no longer resolves. Then read the step of the yardmaster's
+delegation (`yardr settings get yardmaster_delegation`), and lower it where it
+stands higher than you want: a device of the operator can raise it, and removing
+the device does not lower it
+([above](#the-yardmaster-for-the-operator)).
 
 **A device that is lost, with no terminal at hand.** `yardr user device rm`
 needs a terminal on the yard's machine, and the operator of a hosted yard has

@@ -69,12 +69,17 @@ func CheckPageTitle(title string) error {
 	case !utf8.ValidString(title):
 		return fmt.Errorf("the title is UTF-8: %q", title)
 	}
-	for _, r := range title {
-		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == ' ' || r == ' ' {
-			return fmt.Errorf("the title is one line of plain text, with no line break or control character: %q", title)
-		}
+	if !plainLine(title) {
+		return fmt.Errorf("the title is one line of plain text, with no line break or control character: %q", title)
 	}
 	return nil
+}
+
+// plainLine says whether s is one line of plain text in UTF-8.
+func plainLine(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
+	})
 }
 
 // nameKept marks in named the blobs a file of a letter holds: its own, and

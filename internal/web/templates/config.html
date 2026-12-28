@@ -38,9 +38,11 @@
     <div class="wv-setting">
       <div class="wv-setting__text">
         <p class="wv-setting__name">Yardmaster for the operator</p>
-        <p class="wv-setting__help">At mail, the yardmaster may run an operator's defining commands for them on that operator's own mail to it: a group's kind, model, directories and permission preset, a crew member's beside the yardmaster's own, a depot's test command and base, where a user is told, and a new hook in its safe shape. Each run is recorded and mailed to the operator as it runs. Prompts, commands, secrets and free args stay on cards or at a terminal.</p>
+        <p class="wv-setting__help">At mail, the yardmaster may run an operator's defining commands for them on that operator's own mail to it: a group's kind, model, directories and permission preset, a crew member's beside the yardmaster's own, a depot's base between a branch and the same branch of origin, where a user is told, and a new hook in its safe shape. Each run is recorded and mailed to the operator as it runs. Prompts, commands, secrets and free args stay on cards or at a terminal.</p>
         <p class="wv-setting__help">Off runs nothing. Timed runs what mail runs, and nothing more yet.</p>
-        {{- if ne . "timed"}}
+        <p class="wv-setting__help">Standing also runs a few routine commands with no mail, on a reason the yardmaster gives: a group's kind, model, effort or asking preset where it works no review, a depot's base, and the cap on sessions. The reason is a record for you to read and guards nothing.</p>
+        <p class="wv-setting__help">At every step, a stranger who talks the yardmaster round can have a group that never asks permission run a command.</p>
+        {{- if ne . "standing"}}
         <p class="wv-setting__help">Raising the step takes a fresh sign-in.</p>
         {{- end}}
       </div>
@@ -49,6 +51,7 @@
         {{- if ne . "off"}}<button class="wv-btn" type="submit" name="action" value="off">Set to off</button>{{end}}
         {{- if ne . "mail"}}<button class="wv-btn" type="submit" name="action" value="mail">Set to mail</button>{{end}}
         {{- if ne . "timed"}}<button class="wv-btn" type="submit" name="action" value="timed">Set to timed</button>{{end}}
+        {{- if ne . "standing"}}<button class="wv-btn" type="submit" name="action" value="standing">Set to standing</button>{{end}}
       </form>
     </div>
   </section>

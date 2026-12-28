@@ -109,7 +109,7 @@ func (w *wtx) setRoute(ctx context.Context, id string, e RouteEdit, actor string
 	if err := w.gateRoutes(ctx, actor, false, func() error { return put(w.Tx, bRoutes, id, *r) }); err != nil {
 		return nil, err
 	}
-	return ch, w.event("", "route_set", actor, map[string]any{"was": routeEvent(ch.Was), "is": routeEvent(*r)})
+	return ch, w.wroteRoute(outsidePack(ctx), actor, &ch.Was, r, w.event("", "route_set", actor, map[string]any{"was": routeEvent(ch.Was), "is": routeEvent(*r)}))
 }
 
 // DeleteRoute removes a route and logs route_removed.
@@ -135,7 +135,7 @@ func (w *wtx) deleteRoute(ctx context.Context, id, actor string) error {
 	if err := w.gateRoutes(ctx, actor, true, func() error { return w.Bucket(bRoutes).Delete([]byte(id)) }); err != nil {
 		return err
 	}
-	return w.event("", "route_removed", actor, routeEvent(r))
+	return w.wroteRoute(ctx, actor, &r, nil, w.event("", "route_removed", actor, routeEvent(r)))
 }
 
 // PutRoute adds, changes or removes a yard-default route with no card.

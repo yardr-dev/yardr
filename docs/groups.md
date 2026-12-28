@@ -153,7 +153,11 @@ agent's prompts, and adds a group with them, citing that mail's sender with
 yardr group set reviewers model=opus effort=high preset=accept-edits --for ada --mail 1042
 ```
 
-The yard records the run for the operator and mails it to them. Free `args`,
+The yard records the run for the operator and mails it to them. At the step
+`standing` the yardmaster also sets `kind`, `model`, `effort` and a preset that
+asks, and adds a group with them, on a reason of its own with no mail
+(`--why <reason>`), where the group works no review
+([users.md](users.md#on-the-yardmasters-own-reason)). Free `args`,
 `env_file`, a `prompt`, a `cmd`, `outside`, `queue`, the members and `peer` of a
 group that exists and a change of its runner to or from `exec` or `manual` are never part
 of it. Every other setting is changed as above.
@@ -557,7 +561,9 @@ session ends; the next claim takes the new chain. The write is recorded as
 the pane-resolved actor.
 
 Anyone may add or set a route, and the operator or the yardmaster may remove
-one, with no card, as long as it loosens no stage. It is the operator's
+one, with no card, as long as it loosens no stage. With `yardmaster_delegation`
+at `standing`, each route the yardmaster adds, sets or removes is recorded and
+mailed to the operator, with its `--why` where it gave one. It is the operator's
 where, for some bead of some depot:
 
 - **a stage of people stops being one**: its beads would go to agents, a

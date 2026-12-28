@@ -38,22 +38,24 @@ const DelegationSetting = "yardmaster_delegation"
 
 // DelegationStep is how far the switch opens the yardmaster's hands, each step
 // opening what the one before it opens, and more: StepOff nothing, StepMail
-// the delegated list on an operator's cited local mail, and StepTimed so far
-// no more than StepMail.
+// the delegated list on an operator's cited local mail, StepTimed so far no more
+// than StepMail, and StepStanding a short list on a reason of the yardmaster's
+// own (delegation_standing.go).
 type DelegationStep int
 
 const (
 	StepOff DelegationStep = iota
 	StepMail
 	StepTimed
+	StepStanding
 )
 
 // String is the step's name, as the switch takes it.
-func (s DelegationStep) String() string { return [...]string{"off", "mail", "timed"}[s] }
+func (s DelegationStep) String() string { return [...]string{"off", "mail", "timed", "standing"}[s] }
 
 // delegationValues are the values the switch takes: the steps by name, and
 // true and false, which read as mail and off so that no setup breaks.
-var delegationValues = []string{"off", "mail", "timed", "true", "false"}
+var delegationValues = []string{"off", "mail", "timed", "standing", "true", "false"}
 
 // DelegationStepOf is the step a value of the switch, or of hosted, reads as;
 // a value that names none reads as off.
@@ -63,6 +65,8 @@ func DelegationStepOf(v string) DelegationStep {
 		return StepMail
 	case "timed":
 		return StepTimed
+	case "standing":
+		return StepStanding
 	}
 	return StepOff
 }
@@ -74,11 +78,11 @@ var yardmasterDelegation = Setting{Key: DelegationSetting, Help: "how far the ya
 	"crew set of kind, model, dir and preset args for a member other than the yardmaster, a kind being one the yard runs already on the machine's own login, " +
 	"depot base between a branch and the same branch of origin, user set notify=, hook add in its safe shape, line apply and connector apply of what yardr embeds, and peer pair --card (on the mail of any user of the yard, a fresh one each time)). " +
 	"A depot's test command, any other base, a line by its URL and the first use of a kind each go on a card; " +
-	"or timed (what mail opens, and nothing yet beyond it); true and false still read as mail and off. Unset, it reads as hosted does: mail for a hosted yard, off for one you run yourself. " +
+	"timed (what mail opens, and nothing yet beyond it); or standing (also, on a reason of the yardmaster's own (--why) and no mail, each run recorded and mailed: group add and group set of kind, model, effort and preset args for agents that work no review, depot base as above, and max_sessions up to the machine's processors; its routes and group limits, which need no step, are recorded there too); true and false still read as mail and off. Unset, it reads as hosted does: mail for a hosted yard, off for one you run yourself. " +
 	"Raising it weighs trust. An operator sets it with a run ask (yardr bead ask <bead> - with R: settings set yardmaster_delegation <step> on stdin), or on the hosted web's Config page, where raising it takes a fresh sign-in and lowering it none; the yardmaster never changes it",
 	Check: func(v string) error {
 		if !slices.Contains(delegationValues, v) {
-			return fmt.Errorf("%s %q: off, mail, timed, true or false", DelegationSetting, v)
+			return fmt.Errorf("%s %q: off, mail, timed, standing, true or false", DelegationSetting, v)
 		}
 		return nil
 	}}
@@ -132,7 +136,8 @@ func settingSetWeight(w *wtx, run AskRun) ([]AskWeight, error) {
 	}
 	now, err := delegationStep(w.Tx)
 	if to := DelegationStepOf(value); err == nil && to > now {
-		return []AskWeight{weighs(WeightTrust, "the yardmaster may run more of the operator's commands without asking: "+to.String())}, nil
+		skippers, err := w.skippersWeight(to)
+		return append([]AskWeight{weighs(WeightTrust, "the yardmaster may run more of the operator's commands without asking: "+to.String())}, skippers...), err
 	}
 	return nil, err
 }
@@ -157,6 +162,10 @@ type DelegatedCall struct {
 	For     string `json:"for"`
 	Mail    uint64 `json:"mail"`
 	Command string `json:"command,omitempty"`
+	// Why is the yardmaster's own reason, in place of For and Mail (standingIn).
+	// It is a record for the operator to read: it proves nothing and opens
+	// nothing, and what a run may do is the store's checks' to say.
+	Why string `json:"why,omitempty"`
 }
 
 type delegationKey struct{}
@@ -195,11 +204,14 @@ func delegatedIn(ctx context.Context, tx *bolt.Tx, actor string) (*DelegatedCall
 // be any user of the yard and not an operator alone: the pairing card's
 // (pairing_card_policy.go), where the operator that confirms is a different
 // person from the one whose word opens it. Every other part of the leg
-// stands as it is.
+// stands as it is. It takes no reason: only standingIn does.
 func delegatedFor(ctx context.Context, tx *bolt.Tx, actor string, anyUser bool) (*DelegatedCall, error) {
 	d, ok := DelegationOf(ctx)
 	if !ok {
 		return nil, nil
+	}
+	if d.Why != "" {
+		return nil, fmt.Errorf("this command takes no reason (--why): %s", notOnReason)
 	}
 	if on, err := delegationOn(tx); err != nil || !on {
 		return nil, err
@@ -259,7 +271,7 @@ func (w *wtx) delegated(ctx context.Context, actor string) (*DelegatedCall, erro
 // delegation passing delegatedIn is let through; any other refusal of r
 // stands in r's own words. It widens no other rule, and no other deed. A
 // delegated pack apply's deed stands on its record instead (packDelegated),
-// whatever its site marks.
+// whatever its site marks. A reason passes in a write that holds it (holdReason).
 func delegable(r rule) rule {
 	return func(ctx context.Context, tx *bolt.Tx, actor string, act Action, obj Object) error {
 		err := r(ctx, tx, actor, act, obj)
@@ -277,7 +289,11 @@ func delegable(r rule) rule {
 		if !obj.Delegate {
 			return err
 		}
-		d, derr := delegatedIn(ctx, tx, actor)
+		leg := delegatedIn
+		if onReason(ctx) && slices.Contains([]Action{ActChangeGroup, ActChangeDepotBase, ActChangeSetting}, act) {
+			leg = standingIn
+		}
+		d, derr := leg(ctx, tx, actor)
 		if derr != nil {
 			return derr
 		}
@@ -424,8 +440,10 @@ type Delegation struct {
 	Yardmaster string    `json:"yardmaster"`
 	For        string    `json:"for"`
 	At         time.Time `json:"at"`
-	// Mail is the seq of the operator's mail the run cites.
+	// Mail is the seq of the operator's mail the run cites, 0 for a run of the
+	// yardmaster's own, whose reason is Why where it gave one.
 	Mail uint64 `json:"mail"`
+	Why  string `json:"why,omitempty"`
 	// Of is what the run changed: "group reviewers", "hook acme".
 	Of string `json:"of"`
 	// State is a delegated pack apply's state: "started" while its import
@@ -600,7 +618,7 @@ func (w *wtx) recordDelegated(d *DelegatedCall, of string, body DelegatedBody) e
 		return err
 	}
 	body.Command = d.Command
-	rec := Delegation{Yardmaster: ym, For: d.For, At: now(), Mail: d.Mail, Of: of, DelegatedBody: body}
+	rec := Delegation{Yardmaster: ym, For: d.For, At: now(), Mail: d.Mail, Why: d.Why, Of: of, DelegatedBody: body}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return err
@@ -646,8 +664,12 @@ func delegatedMail(rec Delegation, keys []string) string {
 	if len(command) > MaxMailBytes/2 {
 		command = command[:MaxMailBytes/2] + "…"
 	}
-	text := fmt.Sprintf("yardmaster for %s ran, on your mail %d (record %d, which yardr delegation show %d reads):\n  %s\nchanged: %s",
-		rec.For, rec.Mail, rec.ID, rec.ID, or(command, "(no command words were sent)"), rec.Of)
+	who, why := fmt.Sprintf("yardmaster for %s ran, on your mail %d", rec.For, rec.Mail), ""
+	if rec.Mail == 0 {
+		who, why = "yardmaster ran, on its own reason", "\nwhy: "+rec.Reason()
+	}
+	text := fmt.Sprintf("%s (record %d, which yardr delegation show %d reads):\n  %s%s\nchanged: %s",
+		who, rec.ID, rec.ID, or(command, "(no command words were sent)"), why, rec.Of)
 	if len(keys) > 0 {
 		text += " (" + strings.Join(keys, ", ") + ")"
 	}
@@ -754,7 +776,7 @@ func (w *wtx) delegatedPutGroup(ctx context.Context, g *Group, actor string) err
 	if _, pack := DelegatedPackOf(ctx); pack {
 		return putGroup(ctx, w, g, actor, false)
 	}
-	d, err := w.delegated(ctx, actor)
+	d, err := standingIn(ctx, w.Tx, actor)
 	if err != nil {
 		return err
 	}
@@ -766,15 +788,15 @@ func (w *wtx) delegatedPutGroup(ctx context.Context, g *Group, actor string) err
 	if err := putGroup(ctx, w, g, actor, false); err != nil || d == nil {
 		return err
 	}
-	return w.delegatedGroup(d, old, *g, had)
+	return w.delegatedGroup(ctx, d, old, *g, had)
 }
 
 // delegatedGroup holds a delegated group add or set to the values the leg
-// carries (delegatedDefine, heldKind) and records it: what changed of old, which
-// stood where had, and how it is taken back: a new group is removed as
-// the yardmaster removes groups already, a replaced one on another runner
-// is added back whole, and any other is set back.
-func (w *wtx) delegatedGroup(d *DelegatedCall, old, g Group, had bool) error {
+// carries (delegatedDefine, heldKind, reasonGroup) and records it: what
+// changed of old, which stood where had, and how it is taken back: a new
+// group is removed, a replaced one on another runner is added back whole,
+// and any other is set back.
+func (w *wtx) delegatedGroup(ctx context.Context, d *DelegatedCall, old, g Group, had bool) error {
 	subject := "group " + g.Name
 	if err := w.delegatedDefine(subject, old.Config, g.Config, slices.Sorted(maps.Keys(groupDelegates))); err != nil {
 		return err
@@ -788,6 +810,9 @@ func (w *wtx) delegatedGroup(d *DelegatedCall, old, g Group, had bool) error {
 		{Key: "--members", Was: strings.Join(old.Members, ","), Had: had, Is: strings.Join(g.Members, ","), Has: true},
 	}
 	changes := configChanged(old.Config, g.Config, fields...)
+	if err := w.reasonGroup(ctx, d, old, g, had, changes); err != nil {
+		return err
+	}
 	var back string
 	switch {
 	case !had:

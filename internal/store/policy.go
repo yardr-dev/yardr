@@ -281,7 +281,7 @@ func init() {
 		ActTrustPeerName, ActSendAsksToPeer, ActAllowPeerMessages, ActRaisePeerMail, ActChangePeerAddress,
 		ActRenamePeer, ActRoutePeerBeads, ActSetUpPackSources, ActChangeFlow,
 		ActBringUp,
-		ActAddUser, ActRemoveUser, ActChangeRole, ActMapIdentity, ActChangeSetting, ActPruneStore,
+		ActAddUser, ActRemoveUser, ActChangeRole, ActMapIdentity, ActPruneStore,
 		ActGiveHarnessKey, ActGiveCrewCredential, ActGiveHookSecret, ActAllowThreads, ActRemoveTimer,
 		ActConnectEdge, ActDisconnectEdge, ActNameUpgradeDepot, ActInstallRelease, ActListAllTimers, ActDeleteYardHome,
 	} {
@@ -292,7 +292,7 @@ func init() {
 	}
 	// The operator's, with the delegated leg beside it for the deeds a
 	// site marks Delegate (delegation.go).
-	for _, act := range []Action{ActChangeCrew, ActChangeGroup, ActChangeDepotBase, ActAddHook, ActApplyPack} {
+	for _, act := range []Action{ActChangeCrew, ActChangeGroup, ActChangeDepotBase, ActChangeSetting, ActAddHook, ActApplyPack} {
 		coreRules[act] = delegable(ruleOperator)
 	}
 	for _, act := range []Action{ActAddSource, ActSetSourceKey, ActRemoveSource, ActIgnoreSender, ActUnignoreSender, ActGrantSource, ActAnswerSourceLogin} {

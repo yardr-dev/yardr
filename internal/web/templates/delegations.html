@@ -1,7 +1,7 @@
 {{- /* /delegations, a table, the fourth stage kind: one row to a delegated
        record, the newest first, as `yardr delegation list` prints them. The id
        opens the record's page; the row says when the run was, the operator it
-       ran for, what opened it (their mail, for now), what it changed and, for
+       ran for, what opened it (their mail, or the yardmaster's reason), what it changed and, for
        a line or connector apply, its state. Crew's page like the record's, with
        no row open, since no one member is the page's. An operator's alone, any
        operator's: a 404 for anyone else, as the record's page is. A snapshot. */}}
@@ -22,7 +22,7 @@
           <td class="wv-num"><a class="wv-id" href="{{at "/delegations/"}}{{.ID}}">{{.ID}}</a></td>
           <td><time datetime="{{.At.UTC.Format "2006-01-02T15:04:05Z"}}" title="{{.At.Local.Format "2006-01-02 15:04:05"}}">{{.At.Local.Format "Jan 2 15:04"}}</time></td>
           <td>{{.For}}</td>
-          <td>mail {{.Mail}}</td>
+          <td>{{if .Mail}}mail {{.Mail}}{{else}}why: {{.Reason}}{{end}}</td>
           <td>{{.Of}}</td>
           <td>{{with .State}}{{.}}{{else}}<span class="wv-nil">–</span>{{end}}</td>
         </tr>

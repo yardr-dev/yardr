@@ -93,12 +93,13 @@ func (s *Store) PutDepot(ctx context.Context, r Depot, actor string) error {
 // read it: git does not run inside a write, so a delegated run is held here to
 // the base that check was made of.
 func (s *Store) putCheckedDepot(ctx context.Context, r Depot, actor string, checked *Depot) error {
+	ctx = s.holdReason(ctx, false)
 	return s.write(func(w *wtx) error {
 		resolved, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
 			return err
 		}
-		d, err := w.delegated(ctx, resolved)
+		d, err := standingIn(ctx, w.Tx, resolved)
 		if err != nil {
 			return err
 		}
@@ -131,7 +132,7 @@ func (s *Store) delegatedBase(ctx context.Context, r Depot, actor string) (*Depo
 	var was Depot
 	moves := false
 	err := s.read(func(tx *bolt.Tx) error {
-		if d, err := delegatedIn(ctx, tx, actor); err != nil || d == nil {
+		if d, err := standingIn(ctx, tx, actor); err != nil || d == nil {
 			return err
 		}
 		had, err := get(tx, bDepots, r.Name, &was)

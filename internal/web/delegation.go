@@ -40,7 +40,7 @@ const delegationChallenge = "config/delegation/"
 // delegationStepNamed is the step the form's action names, ok false for a word
 // that names none: the store reads "banana" as off, and a typo must not.
 func delegationStepNamed(name string) (store.DelegationStep, bool) {
-	for _, step := range []store.DelegationStep{store.StepOff, store.StepMail, store.StepTimed} {
+	for _, step := range []store.DelegationStep{store.StepOff, store.StepMail, store.StepTimed, store.StepStanding} {
 		if step.String() == name {
 			return step, true
 		}
@@ -83,7 +83,7 @@ func (s *Server) handleDelegationPost(w http.ResponseWriter, r *http.Request) {
 	step, named := delegationStepNamed(action)
 	if !named {
 		if action == "" {
-			s.configAgain(w, r, "off, mail or timed: the button names the step")
+			s.configAgain(w, r, "off, mail, timed or standing: the button names the step")
 		} else {
 			s.configAgain(w, r, fmt.Sprintf("no delegation step is named %q", action))
 		}

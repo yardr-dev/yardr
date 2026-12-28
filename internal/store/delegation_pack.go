@@ -43,6 +43,12 @@ func DelegatedPackOf(ctx context.Context) (uint64, bool) {
 	return id, ok && id != 0
 }
 
+// underPack says whether the call writes under a started record, which is then
+// the record of the write. outsidePack is ctx under none, for a write that no
+// apply makes and no record holds (a route set), whatever header the call sent.
+func underPack(ctx context.Context) bool              { id, _ := DelegatedPackOf(ctx); return id != 0 }
+func outsidePack(ctx context.Context) context.Context { return WithDelegatedPack(ctx, 0) }
+
 // DelegatedPackStart is what a delegated pack apply records before its
 // first object: the pack, the depot it goes into ("" for a pack of kind
 // source, into the yard), its digest, and the plan's objects with each

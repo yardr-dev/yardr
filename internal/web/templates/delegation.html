@@ -23,7 +23,7 @@
         <section class="wv-record" aria-labelledby="record">
           <h2 class="wv-sh" id="record"><span>Record {{.ID}}: {{.Yardmaster}} for {{.For}}</span></h2>
           <dl class="wv-facts">
-            <dt>on mail</dt><dd>{{.Mail}} from {{.For}}</dd>
+            {{if .Mail}}<dt>on mail</dt><dd>{{.Mail}} from {{.For}}</dd>{{else}}<dt>why</dt><dd>{{.Reason}}</dd>{{end}}
             <dt>changed</dt><dd>{{.Of}}</dd>
             <dt>ran</dt><dd><code>{{or .Command "(no command words were sent)"}}</code></dd>
             {{- with .State}}

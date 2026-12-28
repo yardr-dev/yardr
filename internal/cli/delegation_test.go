@@ -236,12 +236,96 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 		t.Errorf("an empty base left %+v, %v", d, err)
 	}
 	refusedAs(t, st, "jo", "depot docs is a directory depot: it has no base", "depot", "base", "docs", "origin/main")
+	t.Run("reasoned run", reasonedRunFromTheCLI)
+}
+
+// A command of the short list runs from the yardmaster on --why, which reaches
+// the store over the socket, and its record prints the reason where a mail
+// stands. A blank reason, one beside --for or --mail, and one below standing are
+// refused; the store's words reach the terminal as they are.
+func reasonedRunFromTheCLI(t *testing.T) {
+	t.Helper()
+	st := userYard(t)
+	ctx := context.Background()
+	mustAs(t, st, "jo", "group", "add", "builders", "--runner", "herdr", "--set", "kind=claude")
+	mustAs(t, st, "jo", "depot", "add", "site", originRepo(t), "--base", "origin/main")
+	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "timed")
+	const why = "the builders' week is nearly spent"
+	runs := [][]string{
+		{"group", "set", "builders", "model=opus", "effort=high", "preset=accept-edits"},
+		{"group", "add", "helpers", "--runner", "herdr", "--set", "kind=claude"},
+		{"depot", "base", "site", "main"},
+		{"settings", "set", store.MaxSessionsSetting, "1"},
+	}
+	for _, words := range runs {
+		_, err := as(t, st, "yardmaster", append(slices.Clone(words), "--why", why)...)
+		const says = "a run on a reason (--why) takes yardmaster_delegation at standing, and an operator to tell (the operator setting): " +
+			"cite the operator's mail for it (--for, --mail) where a mail opens it, or propose it on a card"
+		if err == nil || !strings.HasSuffix(err.Error(), says) {
+			t.Errorf("%v at timed: %v, want the store's words whole", words, err)
+		}
+	}
+	mustAs(t, st, "jo", "settings", "set", store.DelegationSetting, "standing")
+	for _, c := range []struct {
+		want  string
+		flags []string
+	}{
+		{"this one is blank", []string{"--why", ""}},
+		{"this one is blank", []string{"--why", " "}},
+		{"one line of plain text", []string{"--why", "one\ntwo"}},
+		{"it does not go with --for", []string{"--why", why, "--for", "jo", "--mail", "3"}},
+		{"it does not go with --mail", []string{"--why", why, "--mail", "3"}},
+	} {
+		refusedAs(t, st, "yardmaster", c.want, append(slices.Clone(runs[0]), c.flags...)...)
+	}
+	refusedAs(t, st, "jo", "is the yardmaster's (yardmaster) alone; this is jo", append(slices.Clone(runs[0]), "--why", why)...)
+	refusedAs(t, st, "yardmaster", "unknown flag: --why", "crew", "set", "yardmaster", "model=opus", "--why", why)
+	for _, words := range runs {
+		mustAs(t, st, "yardmaster", append(slices.Clone(words), "--why", why)...)
+	}
+	// Routes and a limit run with a reason or without one, and are recorded.
+	mustAs(t, st, "yardmaster", "route", "add", "--stage", "new", "--group", "builders", "--why", why)
+	routes, err := st.Routes(ctx)
+	if err != nil || len(routes) != 1 {
+		t.Fatalf("routes = %+v, %v", routes, err)
+	}
+	mustAs(t, st, "yardmaster", "route", "set", routes[0].ID, "--note", "for now", "--why", why)
+	mustAs(t, st, "yardmaster", "route", "rm", routes[0].ID)
+	mustAs(t, st, "yardmaster", "group", "set", "builders", "--limit", "2")
+
+	recs, err := st.Delegations(ctx, "jo", 0)
+	if err != nil || len(recs) != 8 {
+		t.Fatalf("%d records, %v; want 8", len(recs), err)
+	}
+	list := mustAs(t, st, "jo", "delegation", "list")
+	for _, want := range []string{"  for jo  why: " + why + "  group builders\n", "  for jo  why: " + why + "  setting max_sessions\n", "  for jo  why: no reason given  route "} {
+		if !strings.Contains(list, want) {
+			t.Errorf("delegation list lacks %q:\n%s", want, list)
+		}
+	}
+	show := mustAs(t, st, "jo", "delegation", "show", "1")
+	for _, want := range []string{"record 1: yardmaster for jo", "\nwhy: " + why + "\n", "ran: yardr group set builders model=opus effort=high preset=accept-edits\n", "taken back by: yardr group set builders"} {
+		if !strings.Contains(show, want) {
+			t.Errorf("delegation show lacks %q:\n%s", want, show)
+		}
+	}
+	if strings.Contains(show, "on mail") {
+		t.Errorf("the record of a reason speaks of a mail:\n%s", show)
+	}
+	if show := mustAs(t, st, "jo", "delegation", "show", "8"); !strings.Contains(show, "\nwhy: no reason given\n") {
+		t.Errorf("a limit with no reason:\n%s", show)
+	}
+	for _, path := range reasoned {
+		if help := mustAs(t, st, "jo", append(slices.Clone(path), "--help")...); !strings.Contains(help, "--why") {
+			t.Errorf("yardr %s --help lacks --why", strings.Join(path, " "))
+		}
+	}
 }
 
 // A delegated run's record keeps the command as typed: its path, its words and
 // each flag it was given, quoted as a terminal reads them, the flags by name
 // and a repeated flag's values in the order given. A flag it was not given
-// stays out though it has a default. So do --for and --mail, which the record
+// stays out though it has a default. So do --for, --mail and --why, which the record
 // keeps apart, and the root's --actor, --json and --home, which say who ran the
 // command and how it printed.
 func TestDelegatedCommandWords(t *testing.T) {
@@ -270,6 +354,8 @@ func TestDelegatedCommandWords(t *testing.T) {
 		{"--for, --mail and the root's flags stay out", []string{"depot", "base"},
 			[]string{"shed", "my base", "--for", "jo", "--mail", "7", "--actor", "yardmaster", "--json", "--home", "/yard"},
 			"yardr depot base shed 'my base'"},
+		{"--why stays out", []string{"route", "add"}, []string{"--stage", "new", "--group", "builders", "--why", "a quiet week"},
+			"yardr route add --group builders --stage new"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
