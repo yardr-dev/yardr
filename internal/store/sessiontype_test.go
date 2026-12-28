@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
+	"strings"
 	"testing"
 
 	"yardr.dev/yardr/internal/store"
@@ -32,28 +34,31 @@ func (f *typedAt) Type(_ context.Context, h map[string]any, t store.Typing, crew
 	return f.err
 }
 
-// paneSends are the pane_send events of the yard, each as its actor and data.
-func paneSends(t *testing.T, api store.API) (sends []string) {
+// typingEvents are the pane_send and pane_refused events of the yard, oldest
+// first, each as its kind, actor and data.
+func typingEvents(t *testing.T, api store.API) (out []string) {
 	t.Helper()
-	events, err := api.Events(context.Background(), "", 0)
+	events, err := api.Events(context.Background(), "", 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range events {
-		if e.Kind == "pane_send" {
+		if e.Kind == "pane_send" || e.Kind == "pane_refused" {
 			data, _ := json.Marshal(e.Data)
-			sends = append(sends, e.Actor+" "+string(data))
+			out = append(out, e.Kind+" "+e.Actor+" "+string(data))
 		}
 	}
-	return sends
+	return out
 }
 
 // TypeSession hands the pane of the session it names to the runner, with
-// whether it is a crew member's, and leaves one event for each call: who, by
+// whether it is a crew member's, and leaves pane_send for each call: who, by
 // which device, which session and the kind, and nothing else. A call the runner
-// refuses, one it fails and one for a session with no pane leave theirs too. A
-// call without a kind, or with another word there, leaves its event with an empty kind and types nothing; one with no session
-// cannot be recorded.
+// refuses or fails leaves pane_refused after it, with the refusal's word or
+// "failed" and nothing more; one that typed all leaves none. One for a session
+// with no pane leaves pane_send alone, as does one without a kind, or with
+// another word there, whose kind is empty and which types nothing; one with no
+// session cannot be recorded.
 func TestTypeSession(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -97,19 +102,21 @@ func TestTypeSession(t *testing.T) {
 		event, handed       string // "" for none
 		fails               bool
 		direct              bool
+		refused             string // pane_refused's actor and data, "" for none
 	}{
-		{"one letter called a sentence", sess, "sentence", ctx, []store.TypedKey{{Text: "a"}}, nil, `ada {"kind":"sentence","session":"` + sess + `"}`, "p1 false [{a }]", false, false},
-		{"a run of keys called a key, from a device", "paint", "key", phone, run, nil, `ada {"kind":"key","session":"` + sess + `","via":"phone"}`, "p1 false " + fmt.Sprint(run), false, true},
-		{"a crew member", "yardmaster", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key"}`, "p2 true [{hunter2 }]", false, false},
-		{"a crew member's conversation", "yardmaster-ada", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key","user":"ada"}`, "p3 true [{hunter2 }]", false, false},
-		{"a check that refuses", sess, "key", ctx, word, stopped, `ada {"kind":"key","session":"` + sess + `"}`, "p1 false [{hunter2 }]", false, false},
-		{"a runner that fails", sess, "key", ctx, word, errors.New("herdr is gone"), `ada {"kind":"key","session":"` + sess + `"}`, "p1 false [{hunter2 }]", true, false},
-		{"a session with no pane", bare, "key", ctx, word, nil, `ada {"kind":"key","session":"` + bare + `"}`, "", true, false},
-		{"no kind", sess, "", ctx, word, nil, `ada {"kind":"","session":"` + sess + `"}`, "", true, false},
-		{"another kind, kept out of the event", sess, "hunter2", ctx, word, nil, `ada {"kind":"","session":"` + sess + `"}`, "", true, false},
-		{"no session", "nobody", "key", ctx, word, nil, "", "", true, false},
+		{"one letter called a sentence", sess, "sentence", ctx, []store.TypedKey{{Text: "a"}}, nil, `ada {"kind":"sentence","session":"` + sess + `"}`, "p1 false [{a }]", false, false, ""},
+		{"a run of keys called a key, from a device", "paint", "key", phone, run, nil, `ada {"kind":"key","session":"` + sess + `","via":"phone"}`, "p1 false " + fmt.Sprint(run), false, true, ""},
+		{"a crew member", "yardmaster", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key"}`, "p2 true [{hunter2 }]", false, false, ""},
+		{"a crew member's conversation", "yardmaster-ada", "key", ctx, word, nil, `ada {"crew":"yardmaster","kind":"key","user":"ada"}`, "p3 true [{hunter2 }]", false, false, ""},
+		{"a check that refuses", sess, "key", ctx, word, stopped, `ada {"kind":"key","session":"` + sess + `"}`, "p1 false [{hunter2 }]", false, false, `ada {"kind":"key","refused":"question_changed","session":"` + sess + `"}`},
+		{"a conversation refused, from a device", "yardmaster-ada", "key", phone, word, stopped, `ada {"crew":"yardmaster","kind":"key","user":"ada","via":"phone"}`, "p3 true [{hunter2 }]", false, true, `ada {"crew":"yardmaster","kind":"key","refused":"question_changed","user":"ada","via":"phone"}`},
+		{"a runner that fails", sess, "key", ctx, word, errors.New("herdr is gone"), `ada {"kind":"key","session":"` + sess + `"}`, "p1 false [{hunter2 }]", true, false, `ada {"kind":"key","refused":"failed","session":"` + sess + `"}`},
+		{"a session with no pane", bare, "key", ctx, word, nil, `ada {"kind":"key","session":"` + bare + `"}`, "", true, false, ""},
+		{"no kind", sess, "", ctx, word, nil, `ada {"kind":"","session":"` + sess + `"}`, "", true, false, ""},
+		{"another kind, kept out of the event", sess, "hunter2", ctx, word, nil, `ada {"kind":"","session":"` + sess + `"}`, "", true, false, ""},
+		{"no session", "nobody", "key", ctx, word, nil, "", "", true, false, ""},
 	} {
-		before := len(paneSends(t, api))
+		before := len(typingEvents(t, api))
 		fake.err, fake.got = c.err, nil
 		call := api
 		if c.direct {
@@ -126,13 +133,30 @@ func TestTypeSession(t *testing.T) {
 		if handed := fmt.Sprint(fake.got); c.handed == "" && len(fake.got) != 0 || c.handed != "" && handed != "["+c.handed+"]" {
 			t.Errorf("%s: the runner was handed %s, want %q", c.name, handed, c.handed)
 		}
-		var event string
-		if sends := paneSends(t, api)[before:]; len(sends) > 0 {
-			event = fmt.Sprint(len(sends), " ", sends[0])
+		var want []string
+		if c.event != "" {
+			want = append(want, "pane_send "+c.event)
 		}
-		if want := map[bool]string{true: "", false: "1 " + c.event}[c.event == ""]; event != want {
-			t.Errorf("%s: the event is %q, want %q", c.name, event, want)
+		if c.refused != "" {
+			want = append(want, "pane_refused "+c.refused)
 		}
+		if got := typingEvents(t, api)[before:]; !slices.Equal(got, want) {
+			t.Errorf("%s: the events are %q, want %q", c.name, got, want)
+		}
+	}
+	// What pane_send is delivered to by a subscription is not carried into the
+	// pane_refused of the same call.
+	must(api.AddSubscription(ctx, "yardmaster", store.Subscription{Source: store.SourceYardr, Scope: store.ScopeAll,
+		Where: map[string]string{"kind": "pane_send"}}, "ada"))
+	fake.err = stopped
+	_, err = api.TypeSession(ctx, sess, store.Typing{Kind: "key", Unlocked: true, Keys: word})
+	must(err)
+	events := typingEvents(t, api)
+	if got := events[len(events)-2]; !strings.Contains(got, `"deliveries":{"yardmaster":`) {
+		t.Fatalf("pane_send is %q, want one delivered to the yardmaster", got)
+	}
+	if got, want := events[len(events)-1], `pane_refused ada {"kind":"key","refused":"question_changed","session":"`+sess+`"}`; got != want {
+		t.Errorf("pane_refused is %q, want %q", got, want)
 	}
 	// A store no server owns has nothing to type with.
 	st.SetTypist(nil)

@@ -44,9 +44,9 @@ type Typist interface {
 func (s *Store) SetTypist(t Typist) { s.typist = t }
 
 // TypeSession types the keys of t into the pane of the running session session
-// names. Every call leaves one pane_send event before anything is checked, and no
-// event, log or error has what was typed. One call at a time has a pane, so
-// nothing of another comes between a sentence and its Enter.
+// names. Each call leaves pane_send before any check, and pane_refused where the
+// typing was stopped; no event, log or error has what was typed. One call at a
+// time has a pane, so nothing of another comes between a sentence and its Enter.
 func (s *Store) TypeSession(ctx context.Context, session string, t Typing) (*SessionTyped, error) {
 	p, err := s.sessionPane(ctx, session)
 	if err != nil {
@@ -57,13 +57,17 @@ func (s *Store) TypeSession(ctx context.Context, session string, t Typing) (*Ses
 	if p.crew != "" {
 		about = sessionData(p.user, map[string]any{"crew": p.crew, "kind": kind})
 	}
-	if err := s.writeVia(ctx, func(w *wtx) error {
-		operator, err := operatorIn(w.Tx)
-		if err != nil {
-			return err
-		}
-		return w.event("", "pane_send", cmp.Or(w.via.user, operator), about)
-	}); err != nil {
+	// Each write gets a copy: delivering a bead-less event adds to its data.
+	record := func(ctx context.Context, event string) error {
+		return s.writeVia(ctx, func(w *wtx) error {
+			operator, err := operatorIn(w.Tx)
+			if err != nil {
+				return err
+			}
+			return w.event("", event, cmp.Or(w.via.user, operator), maps.Clone(about))
+		})
+	}
+	if err := record(ctx, "pane_send"); err != nil {
 		return nil, fmt.Errorf("nothing was typed, since the call could not be recorded: %w", err)
 	}
 	if kind == "" {
@@ -82,8 +86,14 @@ func (s *Store) TypeSession(ctx context.Context, session string, t Typing) (*Ses
 		})
 	}
 	refused, ok := errors.AsType[*SessionTyped](err)
-	if err != nil && !ok {
-		return nil, fmt.Errorf("%s: %w", p.what, err)
+	if err != nil {
+		// The word alone: herdr's words may hold what it was sent. The caller may be
+		// gone, and a failed write is dropped, since the refusal matters more.
+		about["refused"] = cmp.Or(refused, &SessionTyped{Refused: "failed"}).Refused
+		_ = record(context.WithoutCancel(ctx), "pane_refused")
+		if !ok {
+			return nil, fmt.Errorf("%s: %w", p.what, err)
+		}
 	}
 	return cmp.Or(refused, &SessionTyped{}), nil
 }

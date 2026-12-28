@@ -1796,9 +1796,11 @@ the agent runs as, until `yardr user device rm`; what the agent did by then
 stands. The device's token on its own is not enough, since a call that is not
 sealed is refused wherever it comes from. The system's unlock, asked each time
 typing is turned on, is the device's own guard: the yard has the device's word
-for it and cannot check it. Each call is an event, `pane_send`, that names the
-device and the session and not what was typed, so `yardr events` shows
-afterwards which agents the device wrote to.
+for it and cannot check it. Each call first writes an event, `pane_send`, that
+names the device and the session and not what was typed, so `yardr events` shows
+afterwards which agents the device wrote to. A call that was stopped at the pane
+writes `pane_refused` too, with the word of what stopped it
+([api.md](api.md#typing-into-a-sessions-pane)).
 
 **A stolen device of the operator can read every grant, and no credential
 with it.** Until `yardr user device rm`, whoever holds its token can read

@@ -414,13 +414,13 @@ A crew member acknowledged its inbox through at least one non-mail delivery, suc
 
 ```json
 {
-  "seq": 408,
+  "seq": 409,
   "kind": "inbox_read",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 406
+    "through": 407
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -442,13 +442,13 @@ The yard typed an inbox line into a crew member's pane and advanced its notified
 
 ```json
 {
-  "seq": 407,
+  "seq": 408,
   "kind": "inbox_shown",
   "actor": "signalman",
   "data": {
     "reader": "signalman",
     "session": "",
-    "through": 406
+    "through": 407
   },
   "at": "2026-10-08T09:30:00Z"
 }
@@ -1592,6 +1592,11 @@ typing: two windows can both type.
 records the actor, `data.session` or `data.crew` (with `data.user` for a person's
 own conversation), `data.kind` (empty when the call names neither `key` nor `sentence`), and `data.via` for
 a device. A call with a missing or unrecognized kind is refused after its event.
+A call that is stopped at the pane writes a second event, `pane_refused`, with the
+same data and `data.refused`: the word of the check that stopped it, or `failed`
+for any other cause, such as a caller that had gone while the call waited its
+turn. One refused before that, for its kind or for a session with no running
+pane, writes `pane_send` alone.
 The call puts what was typed, how many keys and how much text in no event, answer
 or log. What the pane then shows is on its screen like all else there: an event
 that keeps the last lines of a pane in `data.tail`, as `session_blocked` does,
@@ -13496,7 +13501,7 @@ POST /call/Limits
       }
     ],
     "unmapped": ["grok", "codex"],
-    "head": 404
+    "head": 405
   }
 }
 ```
@@ -13544,7 +13549,7 @@ POST /call/Limits
     ],
     "sources": [],
     "unmapped": [],
-    "head": 404
+    "head": 405
   }
 }
 ```
@@ -13587,7 +13592,7 @@ POST /call/Limits
       }
     ],
     "unmapped": [],
-    "head": 404
+    "head": 405
   }
 }
 ```

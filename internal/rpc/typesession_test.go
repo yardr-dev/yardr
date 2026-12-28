@@ -203,8 +203,8 @@ func TestTypedWordsAreKeptNowhere(t *testing.T) {
 		t.Fatal(err)
 	}
 	told, _ := json.Marshal(events)
-	if !strings.Contains(string(told), `"pane_send"`) || strings.Contains(string(told), word) {
-		t.Errorf("the events are %s, want pane_send and nothing typed", told)
+	if !strings.Contains(string(told), `"pane_send"`) || !strings.Contains(string(told), `"pane_refused"`) || strings.Contains(string(told), word) {
+		t.Errorf("the events are %s, want pane_send, pane_refused and nothing typed", told)
 	}
 	mu.Lock()
 	defer mu.Unlock()

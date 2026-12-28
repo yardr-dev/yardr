@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -697,6 +698,18 @@ func TestACallerGoneWhileItWaitsTypesNothing(t *testing.T) {
 	p.until("the first line", func() bool { return readBy(log()) == "first\x1b[13u" })
 	if len(p.wrote) != 2 {
 		t.Errorf("wrote %q, want the first call's two things alone", p.wrote)
+	}
+	// The second call left word of it, though nobody waits for its answer.
+	events, err := st.Events(context.Background(), "", 0)
+	mustT(t, err)
+	var refused []any
+	for _, e := range events {
+		if e.Kind == "pane_refused" {
+			refused = append(refused, e.Data["refused"])
+		}
+	}
+	if !slices.Equal(refused, []any{"failed"}) {
+		t.Errorf("pane_refused says %v, want the one call that was gone: [failed]", refused)
 	}
 }
 
