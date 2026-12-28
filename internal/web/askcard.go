@@ -81,9 +81,10 @@ type AskCard struct {
 	// 15:04", under the question: the card keeps its options and its buttons, so
 	// that it is answered before it does (askaside.go). "" on any other card.
 	Aside string
-	// Files are the ask's context files, a before and an after, above the
-	// options; an option's own file is on the option (OptionRows). Home is the
-	// yard's, where the first of a text is read from.
+	// Files are the ask's context files, a before and an after: films and
+	// pictures stand above the question, texts and links above the options
+	// (FilesOf), and an option's own file is on the option (OptionRows). Home
+	// is the yard's, where the first of a text is read from.
 	Files []askFile
 	home  string
 	// Secret and Run are the yard's blocks, each nil on any other ask;
@@ -162,6 +163,27 @@ func (c AskCard) OptionID(n int) string {
 	return elementID("option", c.Bead, strconv.FormatUint(c.Ask, 10), strconv.Itoa(n))
 }
 
+// filmID is the id of a film's element, made of the ask and the file's number,
+// by which a page that reads itself again at every event keeps a film that
+// plays (hx-preserve).
+func (c AskCard) filmID(file ...string) string {
+	return elementID("film", append([]string{c.Bead, strconv.FormatUint(c.Ask, 10)}, file...)...)
+}
+
+// FilesOf are the card's context files of the kinds, in the order the asker
+// gave them, each with the id a film is kept by.
+func (c AskCard) FilesOf(kinds ...string) []askFile {
+	var out []askFile
+	for i, f := range c.Files {
+		if !slices.Contains(kinds, f.Kind) {
+			continue
+		}
+		f.ID = c.filmID(strconv.Itoa(i + 1))
+		out = append(out, f)
+	}
+	return out
+}
+
 // optionRow is one option as the card draws its row: its number, its label and
 // what choosing it does, whether it is a recommended one, with the ask's why
 // where it is the first of them, and whether the card draws it chosen. Answer
@@ -186,11 +208,19 @@ type optionRow struct {
 func (c AskCard) OptionRows() []optionRow {
 	chosen := c.ChosenSet()
 	boxes := c.Several && c.Form && c.Picks
+	// A read of the page again keeps an answerable card's list of options
+	// whole, and a taken card's Change around it. A film inside either has no
+	// id of its own: where the browser has moveBefore, htmx loses a preserved
+	// element that stands inside another one.
+	kept := c.Taken != nil || c.Form && c.Picks
 	out := make([]optionRow, len(c.Options))
 	for i, o := range c.Options {
 		n := i + 1
 		out[i] = optionRow{N: n, Label: o.Label, Consequence: o.Consequence, Rec: c.recommends(n), Chosen: slices.Contains(chosen, n),
 			Default: slices.Contains(c.Default, n), Answer: answerLabel(n, o.Label), Several: boxes, Alone: boxes && o.Label == store.YouDecide, File: newOptionFile(c.home, o)}
+		if f := out[i].File; f != nil && !kept {
+			f.ID = c.filmID("option", strconv.Itoa(n))
+		}
 		// An ask has one why for its recommendation, whether that is one option
 		// or several, so the card says it once: under the first recommended
 		// option, which is Recommend. The others keep their frame and their mark.
@@ -233,20 +263,29 @@ func (c AskCard) Layout() string {
 // to the whole where there is more.
 const askTextMax = 64 << 10
 
+// filmTypes are the types of a film, as the bytes say: what a video element
+// plays.
+var filmTypes = []string{"video/mp4", "video/webm"}
+
 // askFile is one file of an ask as its card draws it, by what its bytes say: a
-// picture is shown, a plain text is shown in the card, and any other file, a
-// page included, is a link. Every one is opened whole at its blob's address.
+// film plays there, a picture is shown, a plain text is shown in the card, and
+// any other file, a page included, is a link. Every one is opened whole at its
+// blob's address.
 type askFile struct {
 	// URL is the blob's path, as the bead page links a note's file.
 	URL string
 	// Name is the file's name, the first 8 of its hash where it has none.
 	Name string
-	// Kind is "image", "text" or "link".
+	// Kind is "film", "image", "text" or "link".
 	Kind string
 	// Text is the first askTextMax bytes of a text, as letters, and Cut says
 	// the file has more.
 	Text string
 	Cut  bool
+	// ID is the id a film's element is kept by when the page reads itself
+	// again, "" where what stands around it is kept already. No other file's
+	// element carries it.
+	ID string
 }
 
 // newAskFile is f as the card draws it, its text read from the yard at home.
@@ -257,6 +296,8 @@ func newAskFile(home string, f store.BlobRef) askFile {
 		out.Name = f.Hash[:min(8, len(f.Hash))]
 	}
 	switch {
+	case slices.Contains(filmTypes, f.Type):
+		out.Kind = "film"
 	case f.Kind() == "image":
 		out.Kind = "image"
 	case f.IsText():

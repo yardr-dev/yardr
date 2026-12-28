@@ -2,11 +2,12 @@
        (docs/web.md, The ask card): the overview and the bead's page include
        it with the card each has, so the wording can never drift between them.
        The head says who asks and which ask it is, with how long it has waited;
-       the weight stands first, then the question, then, away from the bead's
-       page, the about line that names the bead; the context, the options as
-       numbered rows with each recommended one framed and the ask's why inside
-       the frame of the first of them, the yard's blocks, and the answer row. A
-       slot a card does not have is not drawn.
+       the weight stands first, then the card's films and pictures, then the
+       question, then, away from the bead's page, the about line that names the
+       bead; the context and the card's other files, the options as numbered
+       rows with each recommended one framed and the ask's why inside the frame
+       of the first of them, the yard's blocks, and the answer row. A slot a
+       card does not have is not drawn.
        The gate reads as ever: a weighty card offers no control the yard would
        refuse for want of its person's word, except a weighty card, which
        approves in every place the card stands once the window holds the gate
@@ -18,10 +19,11 @@
        one answer button posts it; an ask that takes several makes them boxes,
        any number ticked and every recommended one from the start; where the
        view does not act, or a pick would be refused, they are rows to read.
-       An ask may carry files (store.Ask): its context files stand above the
-       options, and an option's own stands inside its row's label, so the pick
-       is the label's as ever. Pictures are tiles when every option has one,
-       texts stand side by side, and any other file is a link.
+       An ask may carry files (store.Ask): its context films and pictures stand
+       above the question and its texts and links above the options, and an
+       option's own stands inside its row's label, so the pick is the label's as
+       ever. A film plays where it stands. Pictures are tiles when every option
+       has one, texts stand side by side, and any other file is a link.
        An ask may name a default and a time (store.AskDefault): an open card
        says both above its answer row (DefaultLine) and marks the option's row,
        and a card whose ask the yard took by default says so (TakenLine) and
@@ -39,6 +41,10 @@
   {{- range .Weight}}
   <p class="wv-ask__weight">WEIGHTY · {{.Class}}: {{.Line}}</p>
   {{- end}}
+  {{- /* A film or a picture is what the question is about, so they stand before
+         it, films first. */}}
+  {{- template "askfiles" (.FilesOf "film")}}
+  {{- template "askfiles" (.FilesOf "image")}}
   <h2 class="wv-ask__q">{{.Question}}</h2>
   {{- with .Aside}}
   <p class="wv-ask__later">{{.}}</p>
@@ -84,16 +90,9 @@
     {{- end}}
   </ul>
   {{- end}}
-  {{- /* The ask's own files, a before and an after, each opened whole at its
-         blob's address in a tab of its own, so what is chosen or typed in
-         the card stays. */}}
-  {{- with .Files}}
-  <ul class="wv-ask__files">
-    {{- range .}}
-    <li>{{template "askfile" .}}</li>
-    {{- end}}
-  </ul>
-  {{- end}}
+  {{- /* The ask's other files. Each file opens whole at its blob's address in
+         a tab of its own, so what is chosen or typed in the card stays. */}}
+  {{- template "askfiles" (.FilesOf "text" "link")}}
   {{- /* A card whose ask the yard took by default says when, and what, and
          offers Change while the bead is open: a fold, so it needs no script,
          inside the card's one form, with the options as they were and the
@@ -323,10 +322,23 @@
        it does. A recommended one carries its mark at the row's right; the first
        of them carries the ask's why under the option, inside the row's frame. */}}
 {{define "option"}}{{if .Several}}<span class="wv-opt__box" aria-hidden="true"></span>{{end}}<span class="wv-opt__n">{{.N}}</span><span class="wv-opt__b"><span class="wv-opt__t">{{.Label}}</span>{{with .Consequence}}<span class="wv-opt__c">{{.}}</span>{{end}}{{with .Why}}<span class="wv-opt__why"><span class="wv-opt__k">why</span> {{.}}</span>{{end}}</span>{{if .Rec}}<span class="wv-opt__tag">recommended</span>{{end}}{{if .Default}}<span class="wv-opt__tag wv-opt__tag--default">default</span>{{end}}{{with .File}}<span class="wv-opt__file">{{template "askfile" .}}</span>{{end}}{{end}}
-{{- /* A file of an ask, by what its bytes say (askFile): a picture, a plain
-       text shown whole up to 64 KiB with a link to the rest, or a link. Only
-       phrasing content, since an option's file stands inside its label. */}}
-{{define "askfile"}}{{if eq .Kind "image"}}<a class="wv-ask__pic" href="{{at .URL}}" target="_blank" rel="noopener" hx-boost="false"><img src="{{at .URL}}" alt="{{.Name}}"></a><span class="wv-ask__fname">{{.Name}}</span>{{else if eq .Kind "text"}}<span class="wv-ask__fname">{{.Name}}</span><span class="wv-ask__txt">{{.Text}}</span>{{if .Cut}}<a class="wv-note__file" href="{{at .URL}}" target="_blank" rel="noopener" hx-boost="false">Only the first 64 KiB is shown: open the whole file</a>{{end}}{{else}}<a class="wv-note__file" href="{{at .URL}}" target="_blank" rel="noopener" hx-boost="false">{{.Name}}</a>{{end}}{{end}}
+{{- /* A file of an ask, by what its bytes say (askFile): a film, in the
+       browser's own player, which fills the screen too, over its name as a
+       link; a picture; a plain text shown whole up to 64 KiB with a link to the
+       rest; or a link. Only phrasing content, since an option's file stands
+       inside its label, where a video with controls takes its own clicks and
+       so plays without picking the option. */}}
+{{define "askfile"}}{{if eq .Kind "image"}}<a class="wv-ask__pic" href="{{at .URL}}" target="_blank" rel="noopener" hx-boost="false"><img src="{{at .URL}}" alt="{{.Name}}"></a><span class="wv-ask__fname">{{.Name}}</span>{{else if eq .Kind "text"}}<span class="wv-ask__fname">{{.Name}}</span><span class="wv-ask__txt">{{.Text}}</span>{{if .Cut}}<a class="wv-note__file" href="{{at .URL}}" target="_blank" rel="noopener" hx-boost="false">Only the first 64 KiB is shown: open the whole file</a>{{end}}{{else}}{{if eq .Kind "film"}}<video class="wv-ask__film" controls playsinline preload="metadata" src="{{at .URL}}"{{with .ID}} id="{{.}}" hx-preserve="true"{{end}}></video>{{end}}<a class="wv-note__file" href="{{at .URL}}" target="_blank" rel="noopener" hx-boost="false">{{.Name}}</a>{{end}}{{end}}
+{{- /* A list of a card's context files, drawn only where it has some. */}}
+{{define "askfiles"}}
+  {{- with .}}
+  <ul class="wv-ask__files">
+    {{- range .}}
+    <li>{{template "askfile" .}}</li>
+    {{- end}}
+  </ul>
+  {{- end}}
+{{- end}}
 {{- /* A form's default button. The answer's form says why it stands first.
        It carries the action it is given, or is disabled where it is given
        none, which makes Enter submit nothing. */}}

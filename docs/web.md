@@ -1337,12 +1337,13 @@ have is not drawn.
 |---|---|
 | head | `<asker> asks you`, and `ask N · <age> ago`, the ask's number being the one `yardr bead answer` names |
 | weight | one line a class, `WEIGHTY · <class>: <line>`, in rust, before the question |
+| films and pictures | the ask's context films (`video/mp4` or `video/webm`, as their bytes say) and then its pictures, above the question, each in the order the asker gave them (`yardr bead ask --file`). A film plays there, in a player with the browser's own controls, which play it and fill the screen: it is as wide as the card, at most 70% of the window's height, with its name as a link to the file under it. A picture is shown, and opens whole at its blob's address in a tab of its own |
 | question | the question |
 | sign-in code or link | on a code card (`shows_code`), under the question: the code, or the address of a [page's link](users.md#a-link-for-someone-outside), the yard holds in memory for it, large and selectable, read as the viewer at each load and never in the page's JSON; once the yard holds none, `The yard no longer holds what this card showed.` in its place. The page is answered never to be stored (`Cache-Control: no-store`), as every page is |
 | about | away from the bead's page: the bead's id as a link, its title, `in <stage>` and its first `topic:` label where it has one. On its page the page is that line |
 | held messages | `Held messages · N`, each payload as text in a file block |
 | says, context | `<asker> says:` on a run card, then the context lines |
-| files | the ask's context files, a before and an after (`yardr bead ask --file`): a picture is shown, a plain text is shown whole up to its first 64 KiB, any other file is a link. Each opens whole at its blob's address in a tab of its own |
+| files | the ask's other context files: a plain text is shown whole up to its first 64 KiB, any other file is a link. Each opens whole at its blob's address in a tab of its own |
 | options | numbered rows, each with its consequence, and its file where it has one (`yardr bead ask --option-file`, below). The recommended one is framed, `recommended` at the row's right and its why under the option, inside the frame. The option the yard takes if nobody answers carries `default` at the row's right, beside it ([A default](#a-default)). Where the view acts and a pick would not be refused, the rows are a choice (below); otherwise they are rows to read, and the recommended one stands framed. An ask that takes several picks says `Pick one or more` above them and frames every recommended option, with its one why under the first of them. |
 | default | on an ask that names a default and a time, under the options and above the answer row: `No answer by Tue 9 Dec 15:04: takes 2 · After Friday`, and `takes 1, 3 · The race; The slow test` on an ask that takes several. The time is the day and the clock as the CLI says it, and only the clock for today |
 | blocks | a secret's, run's and mapping's lines of text and its command: the same sentences as on its bead's page |
@@ -1406,11 +1407,14 @@ posts what it always posted. What the yard knows of a file by its bytes decides 
 - **Texts** (`text/plain; charset=utf-8`): where any option carries one, the options are laid side by
   side (`wv-opts--texts`) at the desk's width and one under the other at a phone's, each text the
   first 64 KiB of the file as letters only, with a link to the whole where it was cut.
+- **Films** (`video/mp4`, `video/webm`): the film plays on its row, under its label, as a context
+  film does on the card. A press on it plays it and does not pick the option.
 - **Any other file**, a page among them, is a link on its row, never run in the card. So is a text
   the yard can no longer read.
-- Where options mix pictures, links and options without a file, and none carries text, they stay
-  rows and each file stands under its label. If any option carries readable text, the text layout
-  takes precedence and the other options keep their own picture or link inside their labels.
+- Where options mix pictures, films, links and options without a file, and none carries text, they
+  stay rows and each file stands under its label. If any option carries readable text, the text
+  layout takes precedence and the other options keep their own picture, film or link inside their
+  labels.
 
 A view that acts as no one draws the same, the options as rows to read. A card of several picks
 draws the files in the boxes' labels as well.
@@ -1462,6 +1466,12 @@ chose is still chosen after the read, not the recommended one again; the script 
 the answer button's words again. The form around them is not kept: it carries the bead's
 revision as of the read, and a form kept past the next event would post a stale one,
 refused again at every retry.
+
+A film is kept the same way (`film-<bead>-<ask>-<n>`, the file's number among the ask's
+context files, and `film-<bead>-<ask>-option-<n>` on an option), so one that plays goes on.
+An option's film inside a kept list, or inside a taken card's Change, has no id of its own:
+it is kept with what stands around it, and htmx can lose a kept element that stands inside
+another.
 
 Enter in a text field of the card picks no option and approves nothing. A browser answers
 Enter by pressing the form's first submit button, so each form of the card opens with a

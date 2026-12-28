@@ -116,10 +116,10 @@ in the yard as notes do (yardr bead note --file) and stay with the ask:
 bytes give the type, and an ask carries at most 64 files, each under the
 yard's blob_max_bytes. If an <img src> names an ask picture file, the file is
 written into the page as a data: address; unmatched picture names are reported on stderr.
-The web card shows pictures as a gallery, plain texts side by side and other
-files as links; prime, review and bead show give each one's path. The label
-must still say what the option is, since a client that does not know the field
-shows the label and the line alone. Files are refused on a secret, run or
+The web card plays films, shows pictures as a gallery, plain texts side by side
+and other files as links; prime, review and bead show give each one's path. The
+label must still say what the option is, since a client that does not know the
+field shows the label and the line alone. Files are refused on a secret, run or
 depot-push ask and with --to <person>@<peer>: they stay in the asking yard, and
 a reach copy or a stage's card sent to another yard goes without them.
 

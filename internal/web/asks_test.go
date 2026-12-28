@@ -1686,11 +1686,13 @@ func TestAskPage(t *testing.T) {
 
 // An ask's files are drawn by what their bytes say, each option's inside the
 // label of its row, so the pick is the label's as ever and works with one pick
-// and with boxes. Pictures are tiles when every option has one, and the
-// context files stand above the options; texts stand side by side, each the
-// first 64 KiB with a link to the whole; any other file, a page included, is a
-// link on its row, and a mixed set without text is rows. The overview's card and the bead's
-// page draw the same, and the view that acts as no one draws them as rows to read.
+// and with boxes. The context films and pictures stand above the question, and
+// texts after the context; a film plays there, at an address that answers
+// ranges. Pictures are tiles when every option has one; texts stand side by
+// side, each the first 64 KiB with a link to the whole; any other file, a page
+// included, is a link on its row, and a mixed set without text is rows. The
+// overview's card and the bead's page draw the same, and the view that acts as
+// no one draws them as rows to read.
 func testAskCardFiles(t *testing.T) {
 	t.Parallel()
 	f := blobFixture(t)
@@ -1716,16 +1718,25 @@ func testAskCardFiles(t *testing.T) {
 	picture := func(ref *store.BlobRef, name string) string {
 		return `<a class="wv-ask__pic" href="` + url(ref, name) + `" target="_blank" rel="noopener" hx-boost="false"><img src="` + url(ref, name) + `" alt="` + name + `"></a><span class="wv-ask__fname">` + name + `</span>`
 	}
+	// video is a film's player with the link under it; keep are the attributes
+	// a read of the page again keeps the player by, "" where it takes none.
+	video := func(ref *store.BlobRef, name, keep string) string {
+		return `<video class="wv-ask__film" controls playsinline preload="metadata" src="` + url(ref, name) + `"` + keep + `></video><a class="wv-note__file" href="` + url(ref, name) + `" target="_blank" rel="noopener" hx-boost="false">` + name + `</a>`
+	}
+	keptBy := func(bead string, seq uint64, n string) string {
+		return ` id="film-` + bead + `-` + strconv.FormatUint(seq, 10) + `-` + n + `" hx-preserve="true"`
+	}
 
-	// Three pictures to choose between, a before and an after as context, and a
+	// Three pictures to choose between, a before and an after as context, a
 	// text among the context files whose markup and control characters are
-	// drawn as letters.
+	// drawn as letters, and a film, listed last.
 	dark, light, grey := put(png("dark")), put(png("light")), put(png("grey"))
 	before, after := put(png("before")), put(png("after"))
 	findings := put("the findings\n<b>raw</b> & \x1b[31m red \u202e flipped")
+	film := put("\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom the frames")
 	b, seq := actYard(t, f, store.Ask{
 		Question: "Which of the three looks right?", Context: []string{"The shots before and after are attached."},
-		Files: []store.BlobRef{{Hash: before.Hash, Name: "before.png"}, {Hash: after.Hash, Name: "after.png"}, {Hash: findings.Hash, Name: "findings.txt"}},
+		Files: []store.BlobRef{{Hash: before.Hash, Name: "before.png"}, {Hash: after.Hash, Name: "after.png"}, {Hash: findings.Hash, Name: "findings.txt"}, {Hash: film.Hash, Name: "film.mp4"}},
 		Options: []store.AskOption{
 			{Label: "Dark", Consequence: "it keeps the page's colours", File: &store.BlobRef{Hash: dark.Hash, Name: "dark.png"}},
 			{Label: "Light", Consequence: "it matches the docs", File: &store.BlobRef{Hash: light.Hash, Name: "light.png"}},
@@ -1755,18 +1766,33 @@ func testAskCardFiles(t *testing.T) {
 	if got := strings.Count(card, `type="radio" name="option"`); got != 4 {
 		t.Errorf("the card has %d radios, want the 4 of its options", got)
 	}
-	// The context files stand above the options: the two pictures, then the
-	// text as letters, escaped, the escape and the direction mark gone.
+	// The context files stand above the options: the film and then the two
+	// pictures before the question, though the ask lists its film last, and the
+	// text after the context, as letters, escaped, the escape and the direction
+	// mark gone.
 	files := card[strings.Index(card, `<ul class="wv-ask__files">`):strings.Index(card, `<ol class="wv-opts`)]
-	if !strings.Contains(files, picture(before, "before.png")+`</li><li>`+picture(after, "after.png")) ||
+	if !strings.Contains(files, `<li>`+video(film, "film.mp4", keptBy(b.ID, seq, "4"))+`</li></ul>`) ||
+		!strings.Contains(files, picture(before, "before.png")+`</li><li>`+picture(after, "after.png")) ||
 		!strings.Contains(files, `<span class="wv-ask__fname">findings.txt</span><span class="wv-ask__txt">the findings`) ||
 		!strings.Contains(body, "the findings\n&lt;b&gt;raw&lt;/b&gt; &amp; [31m red  flipped</span>") {
 		t.Errorf("the context files are drawn as\n%s", files)
 	}
-	// The pictures are served, and the form answers as it did: the radio of
-	// option 2 posts it.
+	last := -1
+	for _, part := range []string{`<video `, picture(before, "before.png"), `<h2 class="wv-ask__q">`,
+		`<li>The shots before and after are attached.</li>`, `<span class="wv-ask__fname">findings.txt</span>`} {
+		i := strings.Index(card, part)
+		if i <= last {
+			t.Errorf("%q does not stand after what comes before it:\n%s", part, card)
+		}
+		last = i
+	}
+	// The pictures are served, the film in the ranges a player asks for, and the
+	// form answers as it did: the radio of option 2 posts it.
 	if r := f.get(url(dark, "dark.png")); r.status != http.StatusOK || r.header.Get("Content-Type") != "image/png" {
 		t.Errorf("the picture is served as %d %q", r.status, r.header.Get("Content-Type"))
+	}
+	if r := f.get(url(film, "film.mp4"), "Range", "bytes=4-11"); r.status != http.StatusPartialContent || r.header.Get("Content-Type") != "video/mp4" || r.body != "ftypmp42" {
+		t.Errorf("a range of the film is served as %d %q %q", r.status, r.header.Get("Content-Type"), r.body)
 	}
 	form := answerForm(t, body)
 	r := acting.postForm("/beads/"+b.ID, formPosted(t, form, nil, "2", buttonWhere(t, form, isAnswer)), "Origin", acting.ts.URL)
@@ -1875,6 +1901,22 @@ func testAskCardFiles(t *testing.T) {
 	gcard := squash(oneCard(t, acting.get("/beads/"+gb.ID).body))
 	if strings.Contains(gcard, "wv-ask__txt") || !strings.Contains(labelOf(gcard, 1), link(lost, "lost.txt")) || !strings.Contains(gcard, `type="radio" name="option"`) {
 		t.Errorf("a text the yard cannot read is not a link on a card that answers:\n%s", gcard)
+	}
+
+	// An option's film plays on its row, inside its label. Where a read of the
+	// page again keeps the list it is in, it takes no id of its own, which htmx
+	// would lose it by; rows to read are not kept, so there it takes one.
+	clip := put("\x1a\x45\xdf\xa3 the frames of a take")
+	tk, tkSeq := actYard2(t, f, "a take", store.Ask{
+		Question: "Keep the take?", Options: []store.AskOption{{Label: "Keep it", Consequence: "it goes out", File: &store.BlobRef{Hash: clip.Hash, Name: "take.webm"}}},
+	})
+	kept := squash(oneCard(t, acting.get("/beads/"+tk.ID).body))
+	if got := labelOf(kept, 1); !strings.HasSuffix(got, `<span class="wv-opt__file">`+video(clip, "take.webm", "")+`</span>`) {
+		t.Errorf("the film of a kept list is not in its label without an id: %s", got)
+	}
+	read := squash(oneCard(t, f.get("/").body))
+	if want := video(clip, "take.webm", keptBy(tk.ID, tkSeq, "option-1")); !strings.Contains(read, want) {
+		t.Errorf("the film of a row to read is not kept by its own id:\n%s", read)
 	}
 }
 
