@@ -190,7 +190,8 @@ func TestDaemonSkipsAnOlderBuildAndLogsIt(t *testing.T) {
 // names no kind, so its file is read as the default kind's, beside build caps
 // that are no login; a file of build caps alone is the machine's login, as no
 // file is; a file that is missing adds none, and nor does a group that starts
-// no agent.
+// no agent or one on an API key. The crew member's main session and its
+// conversation with ada each name a login of their own.
 func carriedYard(t *testing.T, s store.API) []any {
 	t.Helper()
 	dir := t.TempDir()
@@ -207,11 +208,20 @@ func carriedYard(t *testing.T, s store.API) []any {
 		{Name: "hal", Runner: "herdr", Config: map[string]any{"env_file": envFile("hal", caps+"CLAUDE_CONFIG_DIR=/logins/hal\n")}},
 		{Name: "caps", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": envFile("caps", caps)}},
 		{Name: "lost", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": filepath.Join(dir, "lost.env")}},
+		{Name: "keyed", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": envFile("keyed", "ANTHROPIC_API_KEY=k\n")}},
 		{Name: "land", Runner: "exec", Config: map[string]any{"cmd": "true", "env_file": envFile("land", "CLAUDE_CONFIG_DIR=/logins/zed\n")}},
 	} {
 		must(t, s.PutGroup(context.Background(), g, "me"))
 	}
-	want := []any{"ambient", dispatch.LimitsEnvScope([]string{"CLAUDE_CONFIG_DIR=/logins/ada"}), dispatch.LimitsEnvScope([]string{"CLAUDE_CONFIG_DIR=/logins/hal"})}
+	_, err := s.AddUser(context.Background(), "ada", "me")
+	must(t, err)
+	_, err = s.PutCrew(context.Background(), store.CrewMember{Name: "porter", Runner: "herdr", Config: map[string]any{"kind": "claude",
+		"env_file": envFile("porter", caps+"CLAUDE_CONFIG_DIR=/logins/porter\n"), "env_for_ada": envFile("porter-ada", "CLAUDE_CONFIG_DIR=/logins/zoe\n")}}, "me")
+	must(t, err)
+	want := []any{"ambient"}
+	for _, who := range []string{"ada", "hal", "porter", "zoe"} {
+		want = append(want, dispatch.LimitsEnvScope([]string{"CLAUDE_CONFIG_DIR=/logins/" + who}))
+	}
 	slices.SortFunc(want, func(a, b any) int { return strings.Compare(a.(string), b.(string)) })
 	return want
 }

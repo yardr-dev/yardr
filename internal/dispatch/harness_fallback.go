@@ -307,9 +307,9 @@ func (d *Dispatcher) crewFallbackJob(ctx context.Context, s *memberSession, runn
 // crewFallbackStartJob is crewFallbackJob for a start whose session
 // carries no fallback keys: it starts on its fallback where the cached
 // limits name its own model's window used up, and on its own model
-// otherwise. The read is harnessLimits as a stop makes it (the
-// machine's login, no group env), so a cold cache, a provider that
-// gave no answer and a limit no source knows of all answer no window
+// otherwise. The read is harnessLimits as a stop makes it, under the
+// session's own login, so a cold cache, a provider that gave no answer,
+// an API key and a limit no source knows of all answer no window
 // and the start is as it was: the stop path catches a later stop. A
 // shared window is UsedUpForStop's first word and names no model, so
 // it fails over nowhere, as at a stop; only a model window whose word
@@ -332,7 +332,7 @@ func (d *Dispatcher) crewFallbackStartJob(ctx context.Context, s *memberSession,
 	kind := harnessKind(s.member.Config)
 	provider, _ := s.member.Config["provider"].(string)
 	data := map[string]any{}
-	_, w := d.harnessLimits(ctx, kind, provider, nil, data)
+	_, w := d.harnessLimits(ctx, kind, provider, d.crewLogin(ctx, s, kind), data)
 	if w == nil || w.Model == "" || !windowModelMatches(w.Model, primary) {
 		return job
 	}

@@ -634,14 +634,20 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   report has. yardr compares two numbers and knows no provider's windows;
   the threshold is yours, and no line brings one. Whose windows are meant
   follows from the group's `kind` and its `provider` setting, as for a
-  harness that stopped on a limit. The daemon reads under the group's login,
-  which is the entries of its `env_file` that its kind's harness file names as
-  carrying one (`login_env`, and the `home_env` of its `model` and `session`
-  sources, [below](#what-yardr-knows-of-a-kind)). So a group on its own login
-  gates on its own windows, and a file that sets only build caps or flags is
-  read as the machine's login, as no file is. `yardr limits --group <group>`
-  passes the provider command the same entries and no others, so it reads the
-  login the daemon reads. A comparison may name
+  harness that stopped on a limit. The daemon reads under the login the
+  group's sessions start on, which is the entries of its `env_file` that its
+  kind's harness file names as carrying one (`login_env`, and the `home_env` of
+  its `model` and `session` sources, [below](#what-yardr-knows-of-a-kind)). So a
+  group on its own login gates on its own windows, and a file that sets only
+  build caps or flags is read as the machine's login, as no file is. opencode
+  and pi take a key from any variable, so the whole file is their login, also
+  one that holds only a build cap. `yardr limits --group <group>` passes the
+  provider command the same entries and no others, so it reads the login the
+  daemon reads. A Claude Code or Codex group whose sessions run on an API key,
+  from its `env_file` or from the yard's key file of the user whose login it
+  burns, is not asked about: a key has no windows, so none holds the group, and
+  a condition on a window of its provider holds. Nothing in the yard limits what
+  a key spends; set a limit with the provider. A comparison may name
   a source for the
   window instead: `machine.load<80` reads the window labelled `load` of
   what the source `machine` says of itself, whatever the group's provider
@@ -1624,7 +1630,7 @@ table — and the event carries the answer:
 | `limits` | the report: `source`, `provider`, `asked_at`, `plan` when given, and `windows`, each with its `label` and what the provider said of `used_percent`, `target_percent`, `resets_at`, `used` and `limit` (as `yardr limits --json` prints it) |
 | `window` | the label of the window the agent waits for: of those used up (`used_percent` at 100, or `used` at `limit`) the one that resets last. A window that counts for a single model (`model` in the answer, like Claude's `Weekly Fable`) is passed over for any other that is used up, since the yard does not know the agent's model and an agent that stopped on the 5h window should not be told it waits for a weekly window of another model's, days off; it is the window only when no other is used up. Absent when none is used up |
 | `resets_at` | when that window resets, RFC 3339 in UTC. Absent when the provider gave no time |
-| `limits_unknown` | in place of the three: why nothing is known, in a line. No source of the yard answers for the kind (or names the `provider` setting, where one is set), or its command gave no answer (its exit status or the timeout with the end of its stderr, or what of its output is no report). Where the error line itself names a reset as a duration (`Resets in 2h15m47s`), `window` and `resets_at` stand beside it, read from the line, without `limits` |
+| `limits_unknown` | in place of the three: why nothing is known, in a line. The session runs on an API key, which no source is asked about, or no source of the yard answers for the kind (or names the `provider` setting, where one is set), or its command gave no answer (its exit status or the timeout with the end of its stderr, or what of its output is no report). Where the error line itself names a reset as a duration (`Resets in 2h15m47s`), `window` and `resets_at` stand beside it, read from the line, without `limits` |
 
 The `hint` begins with it in words, the time as the daemon's clock reads it,
 and names the harness's kind even where the daemon asked for a `provider`

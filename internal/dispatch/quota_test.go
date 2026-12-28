@@ -194,6 +194,59 @@ func TestQuotaConditionGatesOnTheGroupsOwnWindows(t *testing.T) {
 	if got, want := p.asks(), []string{"openai a-login", "openai b-login", "openai a-login-2", "openai a-login-2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("asks = %v, want %v", got, want)
 	}
+	for _, c := range []struct {
+		what    string
+		env     string
+		keyFile bool
+		held    bool
+	}{
+		{"the operator's key file", "", true, false},
+		{"a key in the env_file", "ANTHROPIC_API_KEY=k\n", false, false},
+		{"the machine's login", "", false, true},
+		{"build caps alone", "GOMAXPROCS=2\n", false, true},
+	} {
+		for _, when := range []string{"", "Weekly<80"} {
+			c, when := c, when
+			t.Run(c.what+" "+when, func(t *testing.T) {
+				ctx := context.Background()
+				s := storetest.New(t)
+				d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"herdr": &fakeRunner{dead: map[string]bool{}}},
+					Backoff: time.Nanosecond, Home: t.TempDir()}
+				t.Cleanup(func() { dispatch.WaitLimitsIdle(d) })
+				dispatch.SetClock(d, noon)
+				if c.keyFile {
+					giveKey(t, d)
+				}
+				cfg := map[string]any{"kind": "claude"}
+				if c.env != "" {
+					cfg["env_file"] = envWith(t, c.env)
+				}
+				must(t, s.PutGroup(ctx, store.Group{Name: "a", Runner: "herdr", Limit: 5, Config: cfg}, "me"))
+				_, err := s.AddRoute(ctx, store.Route{Stage: "new", Group: "a", When: when}, "me")
+				must(t, err)
+				p := newStandIn(t, s)
+				p.answersForClaude(s)
+				p.say(weekly(100, 10))
+				_, err = s.AddUser(ctx, "jo", "me")
+				must(t, err)
+				must(t, s.SetSetting(ctx, store.OperatorSetting, "jo", "me"))
+				dispatch.WarmLimitsForTest(d, ctx)
+				if asks := p.asks(); (len(asks) == 1) != c.held {
+					t.Fatalf("the warm-up asked %v; want the machine's login asked about: %v", asks, c.held)
+				}
+				dispatch.PrimeLimits(d, ctx, "claude", "", nil)
+				dispatch.WaitLimitsIdle(d)
+
+				b := newBead(t, s, "x")
+				must(t, d.Reconcile(ctx))
+				group, data := claimedBy(t, s, b.ID)
+				waits := eventKinds(t, s, b.ID, "quota_wait")
+				if (group == "") != c.held || (len(waits) == 1) != c.held || data["limits_unknown"] != nil {
+					t.Fatalf("claimed by %q with %v, quota_wait %v; want held: %v", group, data, waits, c.held)
+				}
+			})
+		}
+	}
 }
 
 // Groups on one login read the same answer, so a route does not ask the

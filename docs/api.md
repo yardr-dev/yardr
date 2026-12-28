@@ -10648,7 +10648,7 @@ POST /call/ProviderStatus
 | `limits` | array | the latest answer told of each provider under each login, by source, provider and login; none for a provider the daemon has told of no answer |
 | `limits[].source` | string | the source of the yard that answered |
 | `limits[].provider` | string | the provider as the source's file names it, which the `provider` of a `kinds` row is |
-| `limits[].login` | string | whose login was read: `ambient` for the one the provider reads on the yard's machine, `env:` and a digest for a group's own, taken from the entries of its env file that carry its kind's login (`login_env` and `home_env` in the kind's harness file), which says nothing of what they hold. A group whose file sets none of them is read as `ambient` |
+| `limits[].login` | string | whose login was read: `ambient` for the one the provider reads on the yard's machine, `env:` and a digest for a group's or crew member's own, taken from the entries of its env file that carry its kind's login (`home_env` in the kind's harness file, and for opencode and pi the whole file), which says nothing of what they hold. One whose file sets none of them is read as `ambient`, and one on an API key of Claude Code or Codex is not read |
 | `limits[].at` | time | when the daemon told this answer: when it last changed in one of the ways below, which is long ago for a provider that stays quiet, and not when it was last read |
 | `limits[].plan` | string | the plan the provider names; empty where it names none, and for an answer that failed |
 | `limits[].windows` | array | the provider's usage windows as it reported them; empty for an answer that failed |
@@ -13391,7 +13391,7 @@ POST /call/Routes
 
 ### `Limits`
 
-Reads what `yardr limits --json` answers: what the subscriptions the yard burns still carry, as the sources that say limits answer (a source with a `limits` key: `yardr source --help`), beside the yard's head from before the read. With no argument it is every provider a group, a crew member or the yard's `default_kind` burns, each with the kinds burning it and who burns it, every source that answers for itself (the yard's own machine among them), and the kinds in use that no source resolves under `unmapped`; it is what the Limits page shows. With `kind` it is that kind alone, or the source of that name that answers for itself; with `group` it is the kind that group burns, through its provider setting, asked with the login entries of the group's `env_file` so the answer is for the login the group burns, and beside `kind` that kind under the group's login. A provider that fails, or that no source answers for, is an entry with `limits_unknown`, not an error; a group the yard has not is `not-found`. It changes nothing in the store, but a read may run a source's limits command, as the yard's own user, for at most 30 seconds: each provider, source, kind and group is asked at most once a minute, and every read in that minute, and every read made while the command runs, shares that one answer, whether it comes on the socket, on the listener or from the Limits page of `yardr web`, which reads through the socket. On the socket it is any caller's read, as the command is; on the listener it is there for a device of the operator and for no other caller, since the windows are of the operator's accounts. The operator's device token goes with the request, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
+Reads what `yardr limits --json` answers: what the subscriptions the yard burns still carry, as the sources that say limits answer (a source with a `limits` key: `yardr source --help`), beside the yard's head from before the read. With no argument it is every provider a group, a crew member or the yard's `default_kind` burns, each with the kinds burning it and who burns it, every source that answers for itself (the yard's own machine among them), and the kinds in use that no source resolves under `unmapped`; it is what the Limits page shows. With `kind` it is that kind alone, or the source of that name that answers for itself; with `group` it is the kind that group burns, through its provider setting, asked under the login the group's sessions start on, so the answer is for the login the group burns, and beside `kind` that kind under the group's login. A group whose sessions run on an API key of Claude Code or Codex is not asked about, since a key has no windows: its entry says so in `limits_unknown`, and another `kind` beside it is read under the yard's own login. A provider that fails, or that no source answers for, is an entry with `limits_unknown`, not an error; a group the yard has not is `not-found`. It changes nothing in the store, but a read may run a source's limits command, as the yard's own user, for at most 30 seconds: each provider, source, kind and group is asked at most once a minute, and every read in that minute, and every read made while the command runs, shares that one answer, whether it comes on the socket, on the listener or from the Limits page of `yardr web`, which reads through the socket. On the socket it is any caller's read, as the command is; on the listener it is there for a device of the operator and for no other caller, since the windows are of the operator's accounts. The operator's device token goes with the request, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
 
 | argument | type | |
 |---|---|---|
@@ -13515,35 +13515,7 @@ POST /call/Limits
       {
         "kind": "claude",
         "group": "builders",
-        "limits": {
-          "source": "aiquokka",
-          "provider": "Claude",
-          "asked_at": "2026-10-08T09:30:00Z",
-          "plan": "max",
-          "windows": [
-            {
-              "label": "5h",
-              "target_percent": 40,
-              "used_percent": 24,
-              "resets_at": "2026-10-08T09:30:00Z",
-              "used": 24,
-              "limit": 100
-            },
-            {
-              "label": "Weekly",
-              "used_percent": 100,
-              "resets_at": "2026-10-08T09:30:00Z"
-            },
-            {
-              "label": "Weekly Fable",
-              "model": "Fable",
-              "used_percent": 67,
-              "resets_at": "2026-10-08T09:30:00Z"
-            }
-          ]
-        },
-        "window": "Weekly",
-        "resets_at": "2026-10-08T09:30:00Z"
+        "limits_unknown": "the session runs on an API key, which no source is asked about"
       }
     ],
     "sources": [],

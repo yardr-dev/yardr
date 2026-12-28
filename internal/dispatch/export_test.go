@@ -37,7 +37,7 @@ func RememberSourceAnswer(d *Dispatcher, source string, at time.Time, r *limits.
 }
 
 // RememberGroupAnswer keeps r, said at at, as this daemon's memory of the
-// provider g's sessions burn (its kind, provider and env_file, as a
+// provider g's sessions burn (its kind, provider and login, as a
 // route's read resolves them), as if it had asked it then. A test stands
 // in with it for an answer no script run can carry: a report asked
 // minutes ago by the test's clock, where a script's answer is asked by
@@ -49,8 +49,8 @@ func RememberGroupAnswer(d *Dispatcher, ctx context.Context, g store.Group, def 
 		kind = agents.DefaultKind
 	}
 	provider, _ := g.Config["provider"].(string)
-	env, err := groupEnv(g, kind)
-	if err != nil {
+	login := d.groupLogin(g, kind, d.operatorName(ctx))
+	if login.err != nil || login.Key {
 		return
 	}
 	as, err := limits.Answerers(ctx, d.Store, d.Home)
@@ -64,7 +64,7 @@ func RememberGroupAnswer(d *Dispatcher, ctx context.Context, g store.Group, def 
 	d.limitsMu.Lock()
 	defer d.limitsMu.Unlock()
 	d.initLimitsLocked()
-	d.limitsAsked[a.Source+"\x00"+name+"\x00"+limitsEnvScope(env)] = limitsAnswer{at: at, report: r}
+	d.limitsAsked[a.Source+"\x00"+name+"\x00"+limitsEnvScope(login.Entries)] = limitsAnswer{at: at, report: r}
 }
 
 // WaitFuse is how long a test lets an effect it waits for take. It is a
@@ -113,12 +113,12 @@ func WaitLimitsIdle(d *Dispatcher) {
 // land, so the test's next pass reads a fresh answer. Nothing is primed
 // where nothing answers: the read is unresolvable and wants nothing.
 func PrimeLimits(d *Dispatcher, ctx context.Context, kind, provider string, env []string) {
-	d.cachedLimits(ctx, kind, provider, limitsMemory, env)
+	d.cachedLimits(ctx, kind, provider, limitsMemory, readLogin{Login: limits.Login{Entries: env}})
 	WaitLimitsIdle(d)
 }
 
 // PrimeRouteLimits reads group g's limits through the cache at a
-// route's age, as routeQuota would (its kind, provider and env_file),
+// route's age, as routeQuota would (its kind, provider and login),
 // and waits for the refresh to land.
 func PrimeRouteLimits(d *Dispatcher, ctx context.Context, g store.Group, def string) {
 	ReadRouteLimitsForTest(d, ctx, g, def)
@@ -133,11 +133,7 @@ func ReadRouteLimitsForTest(d *Dispatcher, ctx context.Context, g store.Group, d
 		kind = agents.DefaultKind
 	}
 	provider, _ := g.Config["provider"].(string)
-	env, err := groupEnv(g, kind)
-	if err != nil {
-		return
-	}
-	d.cachedLimits(ctx, kind, provider, routeLimitsMemory, env)
+	d.cachedLimits(ctx, kind, provider, routeLimitsMemory, d.groupLogin(g, kind, d.operatorName(ctx)))
 }
 
 // PrimeSourceLimits reads the source named source through the cache at

@@ -180,4 +180,45 @@ func TestReaderAsksASourceOnceForTheSnapshotAndItsName(t *testing.T) {
 	if got := runs(t, asked); !reflect.DeepEqual(got, []string{"moonshot", "credits", "credits night"}) {
 		t.Errorf("ran %q, want one more run, under night's login", got)
 	}
+	t.Run("API keys are not asked about", func(t *testing.T) {
+		st, asked := readerYard(t)
+		ctx := context.Background()
+		group := func(name, kind, env string) {
+			t.Helper()
+			file := filepath.Join(t.TempDir(), "group.env")
+			if err := os.WriteFile(file, []byte(env), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.PutGroup(ctx, store.Group{Name: name, Runner: "herdr", Config: map[string]any{"kind": kind, "env_file": file, "provider": "moonshot"}}, "me"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		group("keyed", "claude", "ANTHROPIC_API_KEY=k\nCLAUDE_CONFIG_DIR=keyed\n")
+		group("zai", "opencode", "ZAI_API_KEY=k\nCLAUDE_CONFIG_DIR=one\n")
+		group("zai-too", "opencode", "ZAI_API_KEY=k-2\nCLAUDE_CONFIG_DIR=two\n")
+		rd := NewReader()
+		read := func(kind, group string) ProviderLimits {
+			t.Helper()
+			out, err := rd.Read(ctx, st, st.HomeDir(), kind, group)
+			if err != nil || len(out.Limits) != 1 {
+				t.Fatalf("Read %q under %q: %+v, %v", kind, group, out, err)
+			}
+			return out.Limits[0]
+		}
+		want := ProviderLimits{Kind: "claude", Group: "keyed", Unknown: ErrKey.Error()}
+		for _, kind := range []string{"", "claude"} {
+			if got := read(kind, "keyed"); !reflect.DeepEqual(got, want) {
+				t.Errorf("Read %q under keyed is %+v, want %+v", kind, got, want)
+			}
+		}
+		if p, _ := held(rd); len(p) != 0 || len(runs(t, asked)) != 0 {
+			t.Errorf("a key was asked about: %q, held %q", runs(t, asked), p)
+		}
+		read("kimi", "keyed")
+		read("", "zai")
+		read("", "zai-too")
+		if got := runs(t, asked); !reflect.DeepEqual(got, []string{"moonshot", "moonshot one", "moonshot two"}) {
+			t.Errorf("ran %q, want the machine's login for another kind, then each opencode group's own", got)
+		}
+	})
 }

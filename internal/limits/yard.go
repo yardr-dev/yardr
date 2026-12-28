@@ -1,6 +1,7 @@
 package limits
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -187,12 +188,12 @@ func sourceKey(source, group string) string { return source + "\x00" + group }
 // use and every source that answers for itself; with a kind, that kind (or
 // the source of its name that answers for itself); with a group, the kind
 // the group burns through its provider setting; with a group beside a kind
-// or alone, asked with the login entries of the group's env_file, for the
-// login it burns. home is the
-// yard's home. A kind that nothing answers is said without a run and held
-// by no entry. A provider that fails is an entry that says why, not an
-// error; a group the yard has not, or one that starts no agents with no
-// kind named, is.
+// or alone, asked under the login the group's sessions start on (NamedGroup).
+// The kind of a group on an API key is not asked, and its entry says so
+// (Login.EntriesFor). home is the yard's home. A kind that nothing answers is
+// said without a run and held by no entry. A provider that fails is an entry
+// that says why, not an error; a group the yard has not, or one that starts no
+// agents with no kind named, is.
 func (rd *Reader) Read(ctx context.Context, st YardStore, home, kind, group string) (*Snapshot, error) {
 	head, err := st.Head(ctx)
 	if err != nil {
@@ -206,12 +207,21 @@ func (rd *Reader) Read(ctx context.Context, st YardStore, home, kind, group stri
 	if kind == "" && group == "" {
 		return out, rd.readAll(ctx, st, as, out)
 	}
-	var env []string
 	var g store.Group
+	var burns string
+	var login Login
 	if group != "" {
-		if env, g, err = groupEnv(ctx, st, group); err != nil {
+		if g, burns, login, err = NamedGroup(ctx, st, home, group); err != nil {
 			return nil, err
 		}
+		if kind == "" && burns == "" {
+			return nil, NoAgents(group)
+		}
+	}
+	env, err := login.EntriesFor(cmp.Or(kind, burns))
+	if err != nil {
+		out.Limits = append(out.Limits, said(ProviderLimits{Kind: cmp.Or(kind, burns), Group: group}, nil, err))
+		return out, nil
 	}
 	key := kind + "\x00" + group
 	if kind != "" {
@@ -243,20 +253,9 @@ func (rd *Reader) Read(ctx context.Context, st YardStore, home, kind, group stri
 		out.Limits = append(out.Limits, p)
 		return out, nil
 	}
-	settings, err := st.Settings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	kind = g.Kind(settings[store.DefaultKindSetting])
-	if kind == "" {
-		if g.Runner != "herdr" {
-			return nil, fmt.Errorf("group %s starts no agents, so no subscription burns for it: nothing has windows to read", group)
-		}
-		kind = agents.DefaultKind
-	}
 	provider, _ := g.Config["provider"].(string)
 	p, err := stand(ctx, rd, rd.providers, key, func(ctx context.Context) ProviderLimits {
-		return kindLimits(ctx, kind, func(ctx context.Context) (*Report, error) { return askKindFor(ctx, as, kind, provider, env) })
+		return kindLimits(ctx, burns, func(ctx context.Context) (*Report, error) { return askKindFor(ctx, as, burns, provider, env) })
 	}, func(p ProviderLimits) ProviderLimits { p.Group = group; return p })
 	if err != nil {
 		return nil, err
@@ -338,32 +337,35 @@ func Count(ctx context.Context, st YardStore, home string) (int, error) {
 	return n, nil
 }
 
-// groupEnv is the group's and the login entries of its env_file, nil with
-// none: what a read with the group named asks under, for the login it
-// burns, as `yardr limits --group` and the daemon read it
-// (agents.LoginEntries of the group's kind).
-func groupEnv(ctx context.Context, st YardStore, name string) ([]string, store.Group, error) {
-	g, err := st.GetGroup(ctx, name)
+// NamedGroup is the group name of the yard whose home is home, for a read of
+// the limits of the login its sessions burn: the group, the kind they run, ""
+// where it starts no agents, and that login (GroupLogin). A group there is none
+// of, or one with a file that cannot be read, is refused naming why: what the
+// group burns cannot be known then.
+func NamedGroup(ctx context.Context, st YardStore, home, name string) (g store.Group, kind string, login Login, err error) {
+	got, err := st.GetGroup(ctx, name)
 	if err != nil {
-		return nil, store.Group{}, err
-	}
-	file, _ := g.Config["env_file"].(string)
-	if file == "" {
-		return nil, *g, nil
-	}
-	f, err := store.ReadEnvFile(file)
-	if err != nil {
-		return nil, store.Group{}, fmt.Errorf("group %s: %w", name, err)
+		return store.Group{}, "", Login{}, err
 	}
 	settings, err := st.Settings(ctx)
 	if err != nil {
-		return nil, store.Group{}, err
+		return store.Group{}, "", Login{}, err
 	}
-	kind := g.Kind(settings[store.DefaultKindSetting])
-	if kind == "" {
-		kind = agents.DefaultKind
+	def := settings[store.DefaultKindSetting]
+	kind = cmp.Or(got.Kind(def), agents.DefaultKind)
+	if login, err = GroupLogin(home, kind, settings[store.OperatorSetting], *got); err != nil {
+		return store.Group{}, "", Login{}, err
 	}
-	return agents.LoginEntries(kind, f.Env), *g, nil
+	if !got.StartsAgents(def) {
+		kind = ""
+	}
+	return *got, kind, login, nil
+}
+
+// NoAgents is the refusal of a read of the limits of group's own kind, which
+// has none.
+func NoAgents(group string) error {
+	return fmt.Errorf("group %s starts no agents, so no subscription burns for it: nothing has windows to read", group)
 }
 
 // askKind asks for kind under env through the first source by name whose

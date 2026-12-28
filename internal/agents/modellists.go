@@ -325,9 +325,10 @@ type wantedList struct {
 	unread string
 }
 
-// want is the list of u under h. An env file has a part in it where the kind's
-// list depends on the environment, and else only where it moves the login; a
-// key file where the kind takes a key that the env file does not set. The
+// want is the list of u under h. An env file has a part in it where it has
+// entries that carry the login (LoginEntries), and a key file where the kind
+// takes a key that the env file does not set (KeyEntries), as the limits of a
+// login are read (limits.ReadLogin, which this package cannot import). The
 // entries stand in the order of a session's (herdr's withHarnessKey), the env
 // file's last, so that they win.
 func (l *ModelLists) want(h store.Harness, u modelUser, files envFiles) wantedList {
@@ -338,11 +339,7 @@ func (l *ModelLists) want(h store.Harness, u modelUser, files envFiles) wantedLi
 			w.EnvFile, w.unread = u.envFile, own.unread
 			return w
 		}
-		w.env = own.env
-		if !h.Models.Env {
-			w.env = LoginEntries(h.Kind, own.env)
-		}
-		if h.Models.Env || len(w.env) > 0 {
+		if w.env = LoginEntries(h.Kind, own.env); h.Models.Env || len(w.env) > 0 {
 			w.EnvFile, w.EnvAt = u.envFile, own.at
 		}
 	}
@@ -354,10 +351,7 @@ func (l *ModelLists) want(h store.Harness, u modelUser, files envFiles) wantedLi
 		return w
 	}
 	key := files.read(path, "the key file")
-	entries := slices.DeleteFunc(slices.Clone(key.env), func(entry string) bool {
-		name, _, _ := strings.Cut(entry, "=")
-		return !slices.Contains(h.LoginEnv, name) || setsName(own.env, name)
-	})
+	entries := KeyEntries(h, own.env, key.env)
 	if len(entries) > 0 || key.unread != "" {
 		w.KeyFile, w.KeyAt, w.unread = path, key.at, key.unread
 		w.env = append(entries, w.env...)

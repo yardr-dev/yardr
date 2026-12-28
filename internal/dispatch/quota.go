@@ -69,8 +69,10 @@ const routeLimitsMemory = 5 * time.Minute
 // in quota_wait above. A group with no condition is judged as it was: it
 // takes the bead, its claim saying the limits were not known.
 //
-// def is the yard's default_kind, for a group naming none, and hold its hold (held), asked after stageFull.
-func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Route, groups map[string]store.Group, active map[string]int, def, hold string) (c store.RouteChoice, ok bool) {
+// settings are the yard's: its default_kind, for a group naming none, its operator, whose login a group
+// burns that declares no other, and its hold (held), asked after stageFull.
+func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Route, groups map[string]store.Group, active map[string]int, settings map[string]string) (c store.RouteChoice, ok bool) {
+	def, hold := settings[store.DefaultKindSetting], settings[store.HoldSetting]
 	if d.stageFull(ctx, b, r) || d.held(ctx, b, r, groups, hold) {
 		return c, false
 	}
@@ -122,7 +124,7 @@ func (d *Dispatcher) chooseGroup(ctx context.Context, b store.Bead, r *store.Rou
 		if source != "" {
 			q, none = d.sourceQuota(ctx, source)
 		} else {
-			q, none = d.routeQuota(ctx, groups[group], def)
+			q, none = d.routeQuota(ctx, groups[group], def, settings[store.OperatorSetting])
 			reads[group] = q
 		}
 		cold = cold || none
@@ -372,22 +374,24 @@ func (d *Dispatcher) reportGroupWait(ctx context.Context, b store.Bead, r *store
 // routeQuota is what the yard's limits source says of the provider the
 // agents of g burn, as a route's condition reads it: the group's kind and
 // provider setting resolve it, as they do for a harness that stopped, and
-// the command runs under the group's env, so the condition gates on that
-// login's windows. The kind is the one Claim gives the group's sessions
+// the command runs under the login its sessions start on (operator's, where
+// the group declares no other), so the condition gates on that login's
+// windows. The kind is the one Claim gives the group's sessions
 // (store.Group.Kind, def being the yard's default_kind), so the windows
 // read are those the session burns. A group that starts no agents burns no
 // provider and has no windows: an exec group gated on a source reads the
 // source's alone, and what Choose asks of the provider besides, for a
 // condition that names only sources, finds nothing, as for a provider that
 // reports no window. Nothing is run for it, and the default kind's provider
-// is not read in its place.
+// is not read in its place. A group on an API key is the same: a key has no
+// windows, and the machine's are not its own.
 //
 // cold says the read found no fresh answer and wants its key refreshed
 // (limitNone), which chooseGroup holds a bead for instead of choosing by it.
-// A failure the cache remembers, a provider nothing answers for and an
-// env_file that cannot be read are not cold. Nothing is coming that would
+// A failure the cache remembers, a provider nothing answers for and a
+// login whose file cannot be read are not cold. Nothing is coming that would
 // change them, so they stand as answers.
-func (d *Dispatcher) routeQuota(ctx context.Context, g store.Group, def string) (q store.Quota, cold bool) {
+func (d *Dispatcher) routeQuota(ctx context.Context, g store.Group, def, operator string) (q store.Quota, cold bool) {
 	if !g.StartsAgents(def) {
 		return store.Quota{}, false
 	}
@@ -396,11 +400,11 @@ func (d *Dispatcher) routeQuota(ctx context.Context, g store.Group, def string) 
 		kind = agents.DefaultKind
 	}
 	provider, _ := g.Config["provider"].(string)
-	env, err := groupEnv(g, kind)
-	if err != nil {
-		return store.Quota{Unknown: err.Error()}, false
+	login := d.groupLogin(g, kind, operator)
+	if login.Key {
+		return store.Quota{}, false
 	}
-	rd := d.cachedLimits(ctx, kind, provider, routeLimitsMemory, env)
+	rd := d.cachedLimits(ctx, kind, provider, routeLimitsMemory, login)
 	if rd.report == nil {
 		return d.unknownQuota(rd), rd.state == limitNone
 	}

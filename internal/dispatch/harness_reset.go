@@ -124,13 +124,13 @@ const (
 )
 
 // windowOpen reads the cache once more for whether an agent of kind
-// with the provider setting can work, read under env, the same overlay
+// with the provider setting can work, read under login, the same one
 // as the limit error it is reopening. It is reached only at the wake of
 // an agent that is about to be prompted, beside harnessLimits the only
 // reader at a stop or wake. On a fresh report the verdict is the
 // report's, word for word as the synchronous ask decided; a fresh
 // remembered failure, and a read nothing can answer for (no source,
-// an unread store, an unreadable env_file at the caller), prompt at
+// an unread store, an unreadable env_file, an API key), prompt at
 // once as they always have, since there is no answer to wait for.
 //
 // A window that counts for a single model holds nothing here. UsedUpForStop
@@ -138,8 +138,8 @@ const (
 // agent's model is not known: holding the agent for a window that may be
 // another model's, days off, would undo the choice made at the stop. An agent
 // of that model stops on it again when it is prompted, and is told of it then.
-func (d *Dispatcher) windowOpen(ctx context.Context, kind, provider string, env []string) windowVerdict {
-	rd := d.cachedLimits(ctx, kind, provider, limitsMemory, env)
+func (d *Dispatcher) windowOpen(ctx context.Context, kind, provider string, login readLogin) windowVerdict {
+	rd := d.cachedLimits(ctx, kind, provider, limitsMemory, login)
 	switch rd.state {
 	case limitNone:
 		return windowNotKnown
@@ -160,21 +160,6 @@ func (d *Dispatcher) windowOpen(ctx context.Context, kind, provider string, env 
 		return windowIsOpen
 	}
 	return windowIsShut
-}
-
-// sessionWindowOpen is windowOpen for a session of g: the subscription
-// read under the group's env, the login the stop was told of. A group
-// whose env_file cannot be read holds the prompt back no more than a
-// provider that gives no answer: it prompts at once, with no want left.
-func (d *Dispatcher) sessionWindowOpen(ctx context.Context, g store.Group, kind, provider string) windowVerdict {
-	env, err := groupEnv(g, kind)
-	if err != nil {
-		if ctx.Err() != nil {
-			return windowNotKnown
-		}
-		return windowIsOpen
-	}
-	return d.windowOpen(ctx, kind, provider, env)
 }
 
 // harnessReset is the wake of the idle session s, whose usage limit's window
@@ -210,7 +195,7 @@ func (d *Dispatcher) harnessReset(ctx context.Context, r Runner, s *store.Sessio
 		d.markHarnessError(ctx, s, reason, nil)
 		return
 	}
-	switch d.sessionWindowOpen(ctx, g, kind, provider) {
+	switch d.windowOpen(ctx, kind, provider, d.groupLogin(g, kind, d.operatorName(ctx))) {
 	case windowNotKnown:
 		// No fresh answer while its refresh runs: the wake is left
 		// standing, nothing is prompted, no retry is spent, and the
@@ -381,7 +366,7 @@ func (d *Dispatcher) crewReset(ctx context.Context, runner Runner, s *memberSess
 		}
 		return false, nil
 	}
-	switch d.windowOpen(ctx, kind, provider, nil) {
+	switch d.windowOpen(ctx, kind, provider, d.crewLogin(ctx, s, kind)) {
 	case windowNotKnown:
 		// As a session's wake: left standing, nothing typed, no retry
 		// spent, until the refresh lands and a later pass decides.

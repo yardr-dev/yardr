@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"io"
-	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/store"
@@ -183,11 +182,15 @@ bounded in how often it answers, so this is a command for when you want to
 know, not one to run in a loop.
 
 With --group the command runs with the entries of that group's env_file
-that carry its kind's login (CLAUDE_CONFIG_DIR for Claude Code, the API key
-variables), as the daemon reads it, and the answer is for the login the group
-burns: two groups on different logins report different windows. What else
-the file sets, a build cap or a flag, is not passed, and a kind whose harness
-file names no login variable is read as the machine's login. Without --group
+that carry its kind's login (CLAUDE_CONFIG_DIR for Claude Code), as the daemon
+reads it, and the answer is for the login the group burns: two groups on
+different logins report different windows. What else the file sets, a build
+cap or a flag, is not passed, and a kind whose harness file names no login
+variable is read as the machine's login. opencode and pi take a key from any
+variable, so for them the whole file is the login. A group whose sessions run
+on an API key of Claude Code or Codex, from its env_file or from the yard's key
+file, is not asked about, since a key has no windows: the line says so, and the
+exit status is 0. Without --group
 the answer is for the login the provider reads on this machine, which is the
 operator's; a group whose env gives its harness another account is not
 described by it, nor is a crew member on another login.
@@ -218,9 +221,25 @@ window and resets_at, or the reason under limits_unknown.`,
 			}
 			var env []string
 			var g store.Group
+			var burns string // the kind the group runs
 			if group != "" {
-				if env, g, err = groupReadEnv(ctx, st, group); err != nil {
+				var login limits.Login
+				if g, burns, login, err = limits.NamedGroup(ctx, st, cfg.Home, group); err != nil {
 					return err
+				}
+				if len(args) == 0 && burns == "" {
+					return limits.NoAgents(group)
+				}
+				kind := or(strings.Join(args, ""), burns)
+				if env, err = login.EntriesFor(kind); err != nil {
+					// Nothing was asked, so nothing failed: the answer is
+					// that there are no windows to read.
+					keyed := kindLimits{Kind: kind, Group: group, Unknown: err.Error()}
+					return a.out(c.OutOrStdout(), map[string]any{"limits": []kindLimits{keyed}, "sources": []sourceLimits{}, "unmapped": []string{}}, func(w io.Writer) {
+						for _, l := range keyed.lines(time.Now()) {
+							fmt.Fprintln(w, l)
+						}
+					})
 				}
 			}
 			if len(args) == 1 {
@@ -269,17 +288,10 @@ window and resets_at, or the reason under limits_unknown.`,
 				return nil
 			}
 			if group != "" {
-				kind := g.Kind(defaultKind(ctx, st))
-				if kind == "" {
-					if g.Runner != "herdr" {
-						return fmt.Errorf("group %s starts no agents, so no subscription burns for it: nothing has windows to read", group)
-					}
-					kind = agents.DefaultKind
-				}
 				provider, _ := g.Config["provider"].(string)
 				asked := []kindLimits{askLimits(ctx, func(ctx context.Context, kind string) (*limits.Report, error) {
 					return askKindFor(ctx, st, cfg.Home, kind, provider, env)
-				}, kind)}
+				}, burns)}
 				asked[0].Group = group
 				if err := a.out(c.OutOrStdout(), map[string]any{"limits": asked, "sources": []sourceLimits{}, "unmapped": []string{}}, func(w io.Writer) {
 					now := time.Now()

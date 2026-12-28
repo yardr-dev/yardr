@@ -429,65 +429,102 @@ func TestLimitRefreshTellsTheStoreWhatChanged(t *testing.T) {
 	}
 }
 
-// A group's env_file is another login to read only by the entries that carry
-// the login its kind's harness signs in with, which entries those are being
-// agents' to say (TestLoginEntries). What else it sets, build caps and
-// flags, is no login: such a file reads under the machine's key, "ambient",
-// as a group with no file does, and a login in another file beside other
-// entries is the same key (groupEnv).
-func TestGroupEnvKeepsOnlyTheEntriesThatCarryTheLogin(t *testing.T) {
+// The login a group's limits are read under is the one its sessions start on:
+// the entries of its env_file that carry a login, which those are being agents'
+// to say (TestLoginEntries), and the key the yard keeps for the user whose login
+// it burns, which its own file stands over. What else a file sets, build caps
+// and flags, is no login: such a file reads under the machine's key, "ambient",
+// as a group with no file does. One login is one key of the cache, whichever
+// file it came from.
+func TestGroupLoginKeepsOnlyTheEntriesThatCarryIt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
+	d := &Dispatcher{Home: t.TempDir()}
+	write := func(path, text string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	keyFile := func(kind, user, text string) string {
+		t.Helper()
+		path, err := store.HarnessKeyFile(d.Home, kind, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return write(path, text)
+	}
 	group := func(name, text string) store.Group {
 		t.Helper()
 		g := store.Group{Name: name, Runner: "herdr", Config: map[string]any{}}
 		if text != "" {
-			file := filepath.Join(dir, name+".env")
-			if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			g.Config["env_file"] = file
+			g.Config["env_file"] = write(filepath.Join(dir, name+".env"), text)
 		}
 		return g
 	}
 	const caps = "GOMAXPROCS=2\nGOFLAGS=-trimpath\nCARGO_BUILD_JOBS=2\n"
-	// The file's entries go through the kind's filter, and a read of nothing is
-	// nil, the machine's login, whichever way it came.
-	got, err := groupEnv(group("beside", caps+"CLAUDE_CONFIG_DIR=/logins/ada\n"), "claude")
-	if want := []string{"CLAUDE_CONFIG_DIR=/logins/ada"}; err != nil || !slices.Equal(got, want) {
-		t.Errorf("groupEnv of a login beside build caps = %q, %v; want %q", got, err, want)
+	keyFile("claude", "jo", "ANTHROPIC_API_KEY=k-jo=\nGOMAXPROCS=4\n")
+	loginFor := func(who, text string) store.Group {
+		g := group("for-"+who, text)
+		g.Config["login_for"] = who
+		return g
 	}
-	for what, g := range map[string]store.Group{"build caps alone": group("alone", caps), "no env_file": group("nofile", "")} {
-		if got, err := groupEnv(g, "claude"); err != nil || got != nil {
-			t.Errorf("groupEnv of %s = %#v, %v; want nil", what, got, err)
+	manual := group("manual", "")
+	manual.Runner = "manual"
+	for _, c := range []struct {
+		what, operator, kind string
+		g                    store.Group
+		entries              []string
+		key                  bool
+	}{
+		// ada, whose login these burn, has no key file.
+		{"a login beside build caps", "ada", "claude", group("beside", caps+"CLAUDE_CONFIG_DIR=/logins/ada\n"), []string{"CLAUDE_CONFIG_DIR=/logins/ada"}, false},
+		{"the same login in another file", "ada", "claude", group("again", "CLAUDE_CONFIG_DIR=/logins/ada\nGOMAXPROCS=8\n"), []string{"CLAUDE_CONFIG_DIR=/logins/ada"}, false},
+		{"build caps alone", "ada", "claude", group("alone", caps), nil, false},
+		{"no env_file", "ada", "claude", group("nofile", ""), nil, false},
+		{"a yard with no operator", "", "claude", group("nobody", ""), nil, false},
+		{"opencode's key", "jo", "opencode", group("zai", "ZAI_API_KEY=k-1\n"), []string{"ZAI_API_KEY=k-1"}, false},
+		{"another key of opencode's", "jo", "opencode", group("zai-too", "ZAI_API_KEY=k-2\n"), []string{"ZAI_API_KEY=k-2"}, false},
+		// jo has one of Claude Code, whose other entries reach no session.
+		{"the operator's key file", "jo", "claude", group("keyed", caps), []string{"ANTHROPIC_API_KEY=k-jo="}, true},
+		{"the same key in an env_file", "ada", "claude", group("own", "ANTHROPIC_API_KEY=k-jo=\n"), []string{"ANTHROPIC_API_KEY=k-jo="}, true},
+		{"the key file of the user it burns the login of", "ada", "claude", loginFor("jo", ""), []string{"ANTHROPIC_API_KEY=k-jo="}, true},
+		{"another user's login", "jo", "claude", loginFor("ada", ""), nil, false},
+		{"the key taken out by the env_file", "jo", "claude", group("without", "ANTHROPIC_API_KEY=\n"), []string{"ANTHROPIC_API_KEY="}, false},
+		{"a kind the key is not of", "jo", "codex", group("codex", ""), nil, false},
+		{"a runner that gives no session the key file", "jo", "claude", manual, nil, false},
+	} {
+		l := d.groupLogin(c.g, c.kind, c.operator)
+		if l.err != nil || !slices.Equal(l.Entries, c.entries) || l.Key != c.key {
+			t.Errorf("%s: entries %q, key %v, %v; want %q and %v", c.what, l.Entries, l.Key, l.err, c.entries, c.key)
+		}
+		if scope := limitsEnvScope(l.Entries); (scope == "ambient") != (len(c.entries) == 0) {
+			t.Errorf("%s reads as %q", c.what, scope)
 		}
 	}
-
-	// One login is one key, whichever file names it and whatever the file sets
-	// besides; another login, or a file of caps alone, is not that key.
-	scope := func(name, kind, text string) string {
-		t.Helper()
-		env, err := groupEnv(group(name, text), kind)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return limitsEnvScope(env)
-	}
-	ada := scope("ada", "claude", caps+"CLAUDE_CONFIG_DIR=/logins/ada\n")
-	if again := scope("ada-again", "claude", "CLAUDE_CONFIG_DIR=/logins/ada\nGOMAXPROCS=8\n"); again != ada {
-		t.Errorf("one login in two files reads as %q and %q, want one key", ada, again)
-	}
-	if hal := scope("hal", "claude", caps+"CLAUDE_CONFIG_DIR=/logins/hal\n"); hal == ada || hal == "ambient" {
-		t.Errorf("hal's login reads as %q beside ada's %q, want a key of its own", hal, ada)
-	}
-	if only := scope("caps", "claude", caps); only != "ambient" || only != scope("none", "claude", "") {
-		t.Errorf("build caps alone read as %q, want the machine's key, ambient, as no file does", only)
+	keyLogin := d.groupLogin(group("key-file-digest", ""), "claude", "jo")
+	envLogin := d.groupLogin(group("env-file-digest", "ANTHROPIC_API_KEY=k-jo=\n"), "claude", "jo")
+	if keyLogin.err != nil || envLogin.err != nil || limitsEnvScope(keyLogin.Entries) != limitsEnvScope(envLogin.Entries) {
+		t.Errorf("the same key reads as %q and %q from the key file and env_file", limitsEnvScope(keyLogin.Entries), limitsEnvScope(envLogin.Entries))
 	}
 
-	// An env_file the read cannot take is no login: the error names the group
-	// and the read knows nothing.
+	// A file the read cannot take is no login: the error names the group and the
+	// file, and the read knows nothing.
 	missing := store.Group{Name: "g", Runner: "herdr", Config: map[string]any{"env_file": filepath.Join(dir, "missing.env")}}
-	if env, err := groupEnv(missing, "claude"); err == nil || !strings.Contains(err.Error(), "group g") || env != nil {
-		t.Errorf("a missing env_file read as %q, %v; want no entries and an error naming the group", env, err)
+	open := keyFile("claude", "hal", "ANTHROPIC_API_KEY=k-hal\n")
+	if err := os.Chmod(open, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for file, l := range map[string]readLogin{
+		filepath.Join(dir, "missing.env"): d.groupLogin(missing, "claude", "ada"),
+		open:                              d.groupLogin(store.Group{Name: "g", Runner: "herdr"}, "claude", "hal"),
+	} {
+		if l.err == nil || !strings.Contains(l.err.Error(), "group g: ") || !strings.Contains(l.err.Error(), file) || l.Entries != nil || l.Key {
+			t.Errorf("%s read as %q, key %v, %v; want no entries and an error naming the group and the file", file, l.Entries, l.Key, l.err)
+		}
 	}
 }

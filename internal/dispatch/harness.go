@@ -417,7 +417,7 @@ func (d *Dispatcher) harnessError(ctx context.Context, r Runner, s *store.Sessio
 	tries := handleInt(s.Handle[harnessRetries])
 	var wake map[string]any
 	if reason == ReasonRateLimited {
-		said, w := d.sessionLimits(ctx, g, kind, provider, data)
+		said, w := d.harnessLimits(ctx, kind, provider, d.groupLogin(g, kind, d.operatorName(ctx)), data)
 		var wakes string
 		wake, wakes = d.resetWakeFor(r, s.Handle, w, line, data)
 		if wake != nil || w == nil || w.ResetsAt == nil {
@@ -632,9 +632,7 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 				"in line, its pane's last lines in tail. It is left as it is: get the agent going in its pane, or " +
 				"start a fresh session with `" + s.restartCmd() + "`"}
 		if reason == ReasonRateLimited {
-			// A crew member's error reads the machine's login: no group
-			// judges it, so no group's env is joined.
-			said, w := d.harnessLimits(ctx, kind, provider, nil, data)
+			said, w := d.harnessLimits(ctx, kind, provider, d.crewLogin(ctx, s, kind), data)
 			var wakes string
 			if fwake, fsaid, handled := d.crewFallbackWake(ctx, s, w, data); handled {
 				wake, wakes = fwake, fsaid

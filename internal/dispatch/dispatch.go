@@ -1078,7 +1078,7 @@ func (d *Dispatcher) route(ctx context.Context, groups map[string]store.Group, a
 		// Which of the route's groups: the first whose quota condition
 		// holds. A route whose groups start no agents and name no condition
 		// asks nobody (chooseGroup).
-		choice, ok := d.chooseGroup(ctx, b, r, groups, active, settings[store.DefaultKindSetting], settings[store.HoldSetting])
+		choice, ok := d.chooseGroup(ctx, b, r, groups, active, settings)
 		if !ok {
 			continue
 		}

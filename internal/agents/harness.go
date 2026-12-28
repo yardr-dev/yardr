@@ -95,18 +95,18 @@ func LoginWays(h store.Harness) []string {
 	return out
 }
 
-// LoginEntries is the entries of env, a group's env_file, that carry the login
-// an agent of kind signs in with, for a read of that login (the daemon's
-// limits reads and yardr limits --group, which read the same): those of an API
-// key (login_env) and the one that moves the directory the kind keeps its login
-// in (the home_env of its model and session sources). What else a file sets, a
+// LoginEntries is the entries of env, a session's env file, that carry the login
+// an agent of kind signs in with, for a read of that login: those of an API key
+// (login_env) and the one that moves the directory the kind keeps its login in
+// (the home_env of its model and session sources). What else a file sets, a
 // build cap or a flag, changes no login, so it opens none of its own: none left
 // is nil, the machine's login. A kind whose file names no such variable keeps
-// none, and one with no harness file keeps every entry, since the yard cannot
-// tell which carries its login.
+// none. A kind that takes the key of any provider from any variable
+// (models.env) keeps every entry, and so does one with no harness file, since
+// the yard cannot tell which carries the login.
 func LoginEntries(kind string, env []string) []string {
 	h, ok := Lookup(kind)
-	if !ok {
+	if !ok || h.Models != nil && h.Models.Env {
 		return env
 	}
 	vars := slices.Clone(h.LoginEnv)
@@ -123,6 +123,19 @@ func LoginEntries(kind string, env []string) []string {
 		}
 	}
 	return login
+}
+
+// KeyEntries is the entries of key, the yard's key file of h, that reach a
+// session whose own env file has the entries own: those of h's login_env that
+// own does not set, an empty one of own's being set too.
+func KeyEntries(h store.Harness, own, key []string) []string {
+	var out []string
+	for _, entry := range key {
+		if name, _, _ := strings.Cut(entry, "="); slices.Contains(h.LoginEnv, name) && !setsName(own, name) {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 // SignInAsk is the yard's ask of to how h signs in, asked from Providers

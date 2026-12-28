@@ -595,8 +595,9 @@ source reads nothing until it is:
    ([groups.md](groups.md#a-route-with-further-groups-and-quota-conditions)).
    The label is matched exactly, so read it from the report.
 
-The source names no login of its own. The daemon, and `yardr limits --group
-<group>`, read under a group's own login only through the entries in its
+The source names no login of its own. The daemon reads each group and each crew
+member under the login its sessions start on, and `yardr limits --group <group>`
+reads a group the same way. A login of its own is the entries in its
 env_file (`yardr group set <group> env_file=<file>`) that its kind's harness
 file names as carrying one, its `login_env` and `home_env`
 ([groups.md](groups.md#what-yardr-knows-of-a-kind)), such as
@@ -604,7 +605,12 @@ file names as carrying one, its `login_env` and `home_env`
 gets those on top of the environment it is run in, and nothing else from the
 file. A build cap or a flag makes no login of its own. A kind whose harness
 file names no such variable, muse among them, is read as the machine's login,
-whatever its groups' files set. To have the daemon read a muse login that lives
+whatever its groups' files set. opencode and pi take a key from any variable, so
+the command gets every entry of their file, and a file that holds only a build
+cap is read apart from the machine's login too. A session of Claude Code or
+Codex on an API key, from its env_file or from the yard's key file, is not asked
+about: a key has no windows. Nothing in the yard limits what a key spends, so
+set a limit with the provider. To have the daemon read a muse login that lives
 in a file of its own, set `MUSE_AUTH_PATH` in the daemon's environment.
 
 With no kinds the file is shorter, and the command takes no `{provider}`:
@@ -703,11 +709,21 @@ they have no answer, and `source check` fails for them.
   as carrying a login
   ([groups.md](groups.md#what-yardr-knows-of-a-kind)), and the answer is for
   the login the group burns. The daemon's quota and harness-error reads are for
-  the judged group's login too, taken the same way. A group whose file sets
-  only build caps is read as the machine's login, by the command and by the
-  daemon. Otherwise the answer is for the login the provider reads on this
-  machine, the operator's: a group whose env gives its harness another account
-  is not described by it, nor is a crew member on another login.
+  the login of the group or crew member they judge, taken the same way: a crew
+  member's main session by its `env_file`, and its conversation with a user by
+  that user's `env_for_<user>` file. A file that sets only build caps is read as
+  the machine's login, by the command and by the daemon, but for opencode and pi,
+  whose whole file is the login. A crew member with an `env_command` is read as
+  the machine's login, since only running the command says what it prints.
+- **A key is not asked about.** A session of Claude Code or Codex on an API key,
+  from its own env file or from the yard's key file of the user whose login it
+  burns, has no windows. The daemon reads none for it and none holds it, a
+  `session_harness_error` of it says so in `limits_unknown`, and `yardr limits
+  --group <group>` prints that and exits 0. Nothing in the yard limits what a
+  key spends: set a limit with the provider.
+- **What the plain command describes.** `yardr limits` with no group answers for
+  the login the provider reads on this machine, the operator's, and not for a
+  group or crew member on another.
 - **When it is asked.** A provider is slow next to everything else here,
   may itself be bounded in how often it answers, and a limits command may
   renew a stored login as it reads one, which is why 30 seconds are never
@@ -718,8 +734,8 @@ they have no answer, and `source check` fails for them.
   --try`; none of them remembers an answer. The fourth is the daemon, **when a
   harness has stopped on a usage limit**: while it raises a
   `session_harness_error` of reason `rate_limited`, for a session or a crew
-  member, it asks for that harness's kind — under the session's group's env
-  for a session — and keeps what the provider said for 60 seconds in its
+  member, it asks for that harness's kind, under the login of the session that
+  stopped, and keeps what the provider said for 60 seconds in its
   memory, by provider and login, so agents that stop together on one login
   are one run
   ([groups.md](groups.md#a-usage-limit-says-its-window-and-when-it-resets)).
@@ -754,8 +770,8 @@ they have no answer, and `source check` fails for them.
   reading before any bead is routed to it**: at its first pass, and at the
   first pass after a source is added or replaced so that it answers for other
   kinds, it asks once for the provider of every group of agents (under the
-  group's env, whether a route names the group or not) and of every crew
-  member, and asks each source a route's condition names for itself. A group,
+  group's login, whether a route names the group or not) and of every crew
+  member under its own, and asks each source a route's condition names for itself. A group,
   route or crew member written since is asked when it is first read.
   Nothing else asks: not any other dispatcher pass that finds nothing stopped
   on a limit and no ready bead at such a route, not the start of a session on a
@@ -777,7 +793,7 @@ they have no answer, and `source check` fails for them.
   the event is made of what a run already asked. It names the `source`, the
   `provider` as the file's kinds
   table gives it, the `login` (`ambient` for the machine's, `env:` and a
-  digest of the login entries of the group's env file for a group's), the
+  digest of its login entries for a group's or crew member's own), the
   `plan` and the
   `windows` as the command printed them, and `unknown`, the words of a
   failure, which has no windows. A person who is no operator is told

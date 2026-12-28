@@ -503,6 +503,26 @@ func TestCrewMemberStartingWhileItsModelsWindowIsUsedUpStartsOnItsFallback(t *te
 		}
 	})
 
+	t.Run("a model window of the machine's login starts a member on a key on primary", func(t *testing.T) {
+		t.Parallel()
+		s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "claude", "model": primary, "fallback_model": fallback,
+			"env_file": envWith(t, "ANTHROPIC_API_KEY=k\n")}})
+		ctx := context.Background()
+		p := newStandIn(t, s)
+		p.answersForClaude(s)
+		dispatch.MarkLimitsWarmed(d)
+		_, err := s.AddUser(ctx, "jo", "me")
+		must(t, err)
+		must(t, s.SetSetting(ctx, store.OperatorSetting, "jo", "me"))
+		now := noon()
+		dispatch.SetClock(d, func() time.Time { return now })
+		p.say(kimiFable(0, now.Add(5*time.Hour), now.Add(2*time.Hour)))
+		primeLimits(t, d, "claude", "", nil)
+		must(t, d.Reconcile(ctx))
+		must(t, d.Reconcile(ctx))
+		assertOnPrimary(t, s, f)
+	})
+
 	t.Run("open window starts on primary", func(t *testing.T) {
 		t.Parallel()
 		s, f, _, _ := start(t, func(_, _ time.Time) string { return kimiOpen }, true, false)

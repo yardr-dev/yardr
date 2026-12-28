@@ -827,8 +827,8 @@ func TestLoginEnv(t *testing.T) {
 // of its model and session sources. What else it sets, build caps and flags,
 // is no login, and a file of nothing else is the machine's, which is nil, as
 // no file is. A kind whose file names no such variable has no entry that
-// carries a login, and a kind with no file at all keeps every entry, since
-// nothing says which does.
+// carries a login. A kind that takes a key from any variable (models.env), and
+// one with no file at all, keep every entry, since nothing says which does.
 func TestLoginEntries(t *testing.T) {
 	caps := []string{"GOMAXPROCS=2", "GOFLAGS=-trimpath", "CARGO_BUILD_JOBS=2"}
 	for _, c := range []struct {
@@ -842,7 +842,9 @@ func TestLoginEntries(t *testing.T) {
 		{"claude's API key", "claude", []string{"ANTHROPIC_API_KEY=sk-x", "GOMAXPROCS=2"}, []string{"ANTHROPIC_API_KEY=sk-x"}},
 		{"both of claude's", "claude", []string{"CLAUDE_CONFIG_DIR=/logins/ada", "ANTHROPIC_API_KEY=sk-x"}, []string{"CLAUDE_CONFIG_DIR=/logins/ada", "ANTHROPIC_API_KEY=sk-x"}},
 		{"codex's home", "codex", []string{"GOMAXPROCS=2", "CODEX_HOME=/logins/ada"}, []string{"CODEX_HOME=/logins/ada"}},
-		{"pi's home", "pi", []string{"PI_CODING_AGENT_DIR=/logins/ada"}, []string{"PI_CODING_AGENT_DIR=/logins/ada"}},
+		{"pi's home beside a provider's key", "pi", []string{"PI_CODING_AGENT_DIR=/logins/ada", "ZAI_API_KEY=k"}, []string{"PI_CODING_AGENT_DIR=/logins/ada", "ZAI_API_KEY=k"}},
+		{"opencode's key, whichever variable it is", "opencode", []string{"GOMAXPROCS=2", "ZAI_API_KEY=k"}, []string{"GOMAXPROCS=2", "ZAI_API_KEY=k"}},
+		{"no entries of opencode's", "opencode", nil, nil},
 		{"another kind's login", "codex", []string{"CLAUDE_CONFIG_DIR=/logins/ada", "ANTHROPIC_API_KEY=sk-x"}, nil},
 		{"a harness that names no login variable", "kimi", []string{"CODEX_HOME=/logins/ada", "KIMI_HOME=/logins/ada"}, nil},
 		{"a kind with no harness file", "nosuchkind", []string{"GOMAXPROCS=2", "FORGE_HOME=/logins/ada"}, []string{"GOMAXPROCS=2", "FORGE_HOME=/logins/ada"}},

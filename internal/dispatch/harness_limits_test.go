@@ -131,7 +131,7 @@ func rememberGroupLimits(t *testing.T, s store.API, d *dispatch.Dispatcher, name
 // source "quokka" for kimi and codex, whose script answers with the report
 // sayAs set for $CODEX_HOME, the variable that moves where codex keeps its
 // login (its harness file's home_env), and so the one a group of kind codex
-// must set to be read as a login of its own (groupEnv). asks tells whom each
+// must set to be read as a login of its own (limits.GroupLogin). asks tells whom each
 // run was for and under which login, one "provider login" line per run.
 type loginStandIn struct {
 	t   *testing.T
@@ -266,6 +266,22 @@ func TestSessionAtItsUsageLimitReadsTheGroupsLogin(t *testing.T) {
 	if got, want := p.asks(), []string{"openai g-login"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("asks = %v, want %v", got, want)
 	}
+	t.Run("a session on an API key is told of no window", func(t *testing.T) {
+		s, r, d, b := harnessSetup(t, "claude", map[string]any{"env_file": envWith(t, "ANTHROPIC_API_KEY=k\n")})
+		now := noon()
+		dispatch.SetClock(d, func() time.Time { return now })
+		p := newStandIn(t, s)
+		p.answersForClaude(s)
+		p.say(kimiUsed(now.Add(42 * time.Minute)))
+		primeLimits(t, d, "claude", "", nil)
+
+		r.show("idle", claudeLimit)
+		must(t, d.Reconcile(context.Background()))
+		toldOfAKey(t, eventKinds(t, s, b.ID, "session_harness_error"))
+		if asks := p.asks(); len(asks) != 1 {
+			t.Fatalf("the provider was run %d times, want the machine's read alone", len(asks))
+		}
+	})
 }
 
 // A session of a group with the provider setting is asked as the provider,
@@ -375,6 +391,54 @@ func TestCrewMemberAtItsUsageLimitSaysTheWindowAndItsReset(t *testing.T) {
 	if asks := p.asks(); len(asks) != 1 {
 		t.Fatalf("the provider was run %d times, want 1", len(asks))
 	}
+	t.Run("API key logins are not held by the machine's windows", func(t *testing.T) {
+		ctx := context.Background()
+		stopped := func(t *testing.T, keyed bool) (store.API, *crewRunner, *dispatch.Dispatcher, *standIn, *time.Time) {
+			t.Helper()
+			s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "claude"}})
+			d.Home = t.TempDir()
+			now := noon()
+			dispatch.SetClock(d, func() time.Time { return now })
+			p := newStandIn(t, s)
+			p.answersForClaude(s)
+			p.say(kimiUsed(now.Add(42 * time.Minute)))
+			_, err := s.AddUser(ctx, "jo", "me")
+			must(t, err)
+			must(t, s.SetSetting(ctx, store.OperatorSetting, "jo", "me"))
+			if keyed {
+				giveKey(t, d)
+			}
+			must(t, d.Reconcile(ctx))
+			must(t, d.Reconcile(ctx))
+			f.show(kimiIdle)
+			must(t, s.Mail(ctx, "yardmaster", "review yardr-1my8", "chris"))
+			must(t, d.Reconcile(ctx)) // nudged
+			primeLimits(t, d, "claude", "", nil)
+			f.show(claudeLimit)
+			must(t, d.Reconcile(ctx))
+			return s, f, d, p, &now
+		}
+
+		t.Run("a key given while it waits", func(t *testing.T) {
+			s, f, d, p, now := stopped(t, false)
+			evs := eventKinds(t, s, crewMember(t, s).Journal, "session_harness_error")
+			if len(evs) != 1 || evs[0].Data["window"] != "5h" || evs[0].Data["wakes_at"] == nil {
+				t.Fatalf("session_harness_error = %v, want one that waits for the machine's 5h window", evs)
+			}
+			giveKey(t, d)
+			*now = now.Add(43*time.Minute + time.Second)
+			p.say(kimiUsed(now.Add(time.Hour)))
+			primeLimits(t, d, "claude", "", nil)
+			must(t, d.Reconcile(ctx))
+			if len(f.nudges) != 2 || !strings.Contains(f.nudges[1], "has reset. Go on where you stopped") {
+				t.Fatalf("nudges = %q, want the prompt at the wake, whatever the machine's window says", f.nudges)
+			}
+		})
+		t.Run("a stop on the key", func(t *testing.T) {
+			s, _, _, _, _ := stopped(t, true)
+			toldOfAKey(t, eventKinds(t, s, crewMember(t, s).Journal, "session_harness_error"))
+		})
+	})
 }
 
 // A crew member with the provider setting is asked as the provider.
@@ -783,5 +847,51 @@ func TestHarnessErrorThatIsNoUsageLimitAsksNoLimits(t *testing.T) {
 		if asks := p.asks(); asks != nil {
 			t.Errorf("the provider was run for %v, on reason %v", asks, evs[0].Data["reason"])
 		}
+	}
+}
+
+// answersForClaude has the stand-in answer for claude alone, under any login: what it
+// says is what the machine's login would be judged by.
+func (p *standIn) answersForClaude(s store.API) {
+	p.t.Helper()
+	_, err := s.PutSource(context.Background(), "quokka.yaml", "name: quokka\nlimits:\n  command: ["+filepath.Join(p.dir, "provider")+
+		", \"{provider}\", --json]\n  kinds: { claude: anthropic }\n", "me")
+	must(p.t, err)
+}
+
+// giveKey writes the yard's key file of Claude Code for jo, as a led sign-in by
+// key does.
+func giveKey(t *testing.T, d *dispatch.Dispatcher) {
+	t.Helper()
+	path, err := store.HarnessKeyFile(d.Home, "claude", "jo")
+	must(t, err)
+	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	must(t, os.WriteFile(path, []byte("ANTHROPIC_API_KEY=k\n"), 0o600))
+}
+
+// envWith is an env_file that holds text.
+func envWith(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "own.env")
+	must(t, os.WriteFile(path, []byte(text), 0o600))
+	return path
+}
+
+// claudeLimit is a stop of Claude Code whose line says no reset, so that what an
+// event says of one is the source's.
+const claudeLimit = "  ⎿  You've hit your limit"
+
+// toldOfAKey fails unless data tells of a stop on an API key: no window, no
+// reset and no wake, with why nothing is known.
+func toldOfAKey(t *testing.T, evs []store.Event) {
+	t.Helper()
+	if len(evs) != 1 {
+		t.Fatalf("session_harness_error events = %v, want one", evs)
+	}
+	data := evs[0].Data
+	unknown, _ := data["limits_unknown"].(string)
+	if data["reason"] != dispatch.ReasonRateLimited || !strings.Contains(unknown, "runs on an API key, which no source is asked about") ||
+		data["limits"] != nil || data["window"] != nil || data["resets_at"] != nil || data["wakes_at"] != nil {
+		t.Fatalf("data = %v, want no window of another login and the words of a key", data)
 	}
 }

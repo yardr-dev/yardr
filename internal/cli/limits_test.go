@@ -192,7 +192,7 @@ func TestLimitsOfAKind(t *testing.T) {
 // the login the group burns: two groups on different logins report
 // different windows, and neither is the ambient answer. The login is the
 // entries of the group's env_file that its kind's harness says carry one, as
-// the daemon reads it (agents.LoginEntries): a file of build caps alone gives
+// the daemon reads it (limits.GroupLogin): a file of build caps alone gives
 // the command none of its entries, and the machine's login is read, as a
 // group with no file reads it. Without the flag the machine's login is read
 // as before.
@@ -332,6 +332,46 @@ echo '{"provider":"'"$1"'","plan":"'$plan'","windows":[{"label":"Weekly","used_p
 	out, err = run(t, a.limitsCmd(), "--group", "plain")
 	if err != nil || !strings.Contains(out, "codex  quokka says (provider moonshot, plan Ambient), for group plain:\n") {
 		t.Fatalf("limits --group plain, default_kind codex: %q %v", out, err)
+	}
+	// A group on an API key is not asked about, whether the key is its own or the
+	// operator's: the answer says so, and is no failure. Another kind is asked
+	// under the machine's login, as the key is none of it.
+	putGroup("keyed", "claude", "", "ANTHROPIC_API_KEY=k\n")
+	putGroup("filed", "claude", "", "")
+	cfg, err := a.config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyFile, err := store.HarnessKeyFile(cfg.Home, "claude", "ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(keyFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, []byte("ANTHROPIC_API_KEY=k\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddUser(ctx, "ada", "me"); err != nil {
+		t.Fatal(err)
+	}
+	g, err := st.GetGroup(ctx, "filed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.Config["login_for"] = "ada"
+	if err := st.PutGroup(ctx, *g, "me"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"--group", "keyed"}, {"claude", "--group", "keyed"}, {"--group", "filed"}} {
+		out, err = run(t, a.limitsCmd(), args...)
+		if err != nil || out != "claude  not known: the session runs on an API key, which no source is asked about\n" {
+			t.Fatalf("limits %v: %q %v, want the words of a key and exit 0", args, out, err)
+		}
+	}
+	out, err = run(t, a.limitsCmd(), "kimi", "--group", "keyed")
+	if err != nil || !strings.Contains(out, "plan Ambient), for group keyed:\n") {
+		t.Fatalf("limits kimi --group keyed: %q %v", out, err)
 	}
 	// A group there is none of, one whose file cannot be read, and one
 	// that starts no agents are refused naming why, and ask nothing.

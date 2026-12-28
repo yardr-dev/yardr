@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -419,10 +420,10 @@ func (d *Dispatcher) rewarmLimits(ctx context.Context) {
 
 // warmLimits wants, concurrently through the refresher, the keys the
 // yard is known to need: the providers of every group that starts agents,
-// under their groups' environments, whether or not a route names it (a
-// person reads its windows before routing to it), the crew kinds'
-// providers, and one key per distinct source a route's condition names for
-// itself. A key that cannot be resolved (no source answers, an env_file
+// under their groups' logins, whether or not a route names it (a
+// person reads its windows before routing to it), those of the crew under
+// theirs, and one key per distinct source a route's condition names for
+// itself. A key that cannot be resolved (no source answers, a login's file
 // that cannot be read) is skipped: there is nothing to refresh, and the
 // first read says so at once, as any read does. A group, route or crew
 // member written after the warm-up is not warmed; its key takes the cold
@@ -438,26 +439,18 @@ func (d *Dispatcher) warmLimits(ctx context.Context) {
 		d.Log.Warn("limits warm-up: settings", "err", err)
 		return
 	}
-	def := settings[store.DefaultKindSetting]
+	crew, err := d.Store.Crew(ctx)
+	if err != nil {
+		d.Log.Warn("limits warm-up: crew", "err", err)
+		return
+	}
 	routes, err := d.Store.Routes(ctx)
 	if err != nil {
 		d.Log.Warn("limits warm-up: routes", "err", err)
 		return
 	}
-	for _, g := range groups {
-		if !g.StartsAgents(def) {
-			continue
-		}
-		kind := g.Kind(def)
-		if kind == "" {
-			kind = agents.DefaultKind
-		}
-		provider, _ := g.Config["provider"].(string)
-		env, err := groupEnv(g, kind)
-		if err != nil {
-			continue // no key, as a read of the group finds
-		}
-		d.warmLimitWant(ctx, kind, provider, env, routeLimitsMemory)
+	for _, r := range d.limitNeeds(groups, crew, settings) {
+		d.warmLimitWant(ctx, r)
 	}
 	sources := map[string]bool{}
 	for _, r := range routes {
@@ -476,31 +469,66 @@ func (d *Dispatcher) warmLimits(ctx context.Context) {
 			d.warmSourceWant(ctx, source, routeLimitsMemory)
 		}
 	}
-	crew, err := d.Store.Crew(ctx)
-	if err != nil {
-		d.Log.Warn("limits warm-up: crew", "err", err)
-		return
+}
+
+// limitNeed is a read of limits the yard is known to need: what a cached read
+// of it is made with.
+type limitNeed struct {
+	kind, provider string
+	entries        []string // of its login
+	age            time.Duration
+}
+
+// limitNeeds are the reads of limits that the groups which start agents and the
+// crew's sessions, conversations too, need: each under the login it starts on.
+// One whose login is an API key, or cannot be read, needs none, as its own reads
+// find.
+func (d *Dispatcher) limitNeeds(groups []store.Group, crew []store.CrewMember, settings map[string]string) []limitNeed {
+	def, operator := settings[store.DefaultKindSetting], settings[store.OperatorSetting]
+	var out []limitNeed
+	add := func(l limits.Login, err error, kind string, cfg map[string]any, age time.Duration) {
+		if err != nil || l.Key {
+			return
+		}
+		provider, _ := cfg["provider"].(string)
+		out = append(out, limitNeed{kind, provider, l.Entries, age})
+	}
+	for _, g := range groups {
+		if !g.StartsAgents(def) {
+			continue
+		}
+		kind := cmp.Or(g.Kind(def), agents.DefaultKind)
+		l, err := limits.GroupLogin(d.Home, kind, operator, g)
+		add(l, err, kind, g.Config, routeLimitsMemory)
 	}
 	for _, m := range crew {
-		provider, _ := m.Config["provider"].(string)
-		d.warmLimitWant(ctx, harnessKind(m.Config), provider, nil, limitsMemory)
+		kind := harnessKind(m.Config)
+		for _, user := range append([]string{""}, m.ConversationUsers()...) {
+			l, err := limits.MemberLogin(d.Home, kind, operator, m, user)
+			add(l, err, kind, m.Config, limitsMemory)
+		}
 	}
+	return out
 }
 
 // carriedLogins is the logins the daemon reads limits under, which its start
 // event tells (noteStart) so that ProviderStatus can leave out one it no
 // longer reads: the key of such a login gets no more events. They are the
-// digests of the login entries of the env_file of each group that starts
-// agents, as a read of its limits takes them (routeQuota), and ambient, which
-// the crew and a group whose file sets no login read under. A group whose
-// env_file cannot be read adds none, as its reads find no key. Only digests
-// are told, never entries. Where the groups cannot be read the start says
-// none, and ProviderStatus then leaves every login in, rather than drop one
-// the daemon carries.
+// digests of the login entries of each group that starts agents and of each
+// session of the crew, as a read of its limits takes them (limitNeeds), and
+// ambient, the machine's. An API key adds none, since it is not read, nor does a
+// login whose file cannot be read. Only digests are told, never entries. Where
+// the groups or the crew cannot be read the start says none, and ProviderStatus
+// then leaves every login in, rather than drop one the daemon carries.
 func (d *Dispatcher) carriedLogins(ctx context.Context) []string {
 	groups, err := d.Store.Groups(ctx)
 	if err != nil {
 		d.Log.Warn("start logins: groups", "err", err)
+		return nil
+	}
+	crew, err := d.Store.Crew(ctx)
+	if err != nil {
+		d.Log.Warn("start logins: crew", "err", err)
 		return nil
 	}
 	settings, err := d.Store.Settings(ctx)
@@ -508,19 +536,9 @@ func (d *Dispatcher) carriedLogins(ctx context.Context) []string {
 		d.Log.Warn("start logins: settings", "err", err)
 		return nil
 	}
-	def := settings[store.DefaultKindSetting]
 	logins := []string{limitsEnvScope(nil)}
-	for _, g := range groups {
-		if !g.StartsAgents(def) {
-			continue
-		}
-		kind := g.Kind(def)
-		if kind == "" {
-			kind = agents.DefaultKind
-		}
-		if env, err := groupEnv(g, kind); err == nil {
-			logins = append(logins, limitsEnvScope(env))
-		}
+	for _, r := range d.limitNeeds(groups, crew, settings) {
+		logins = append(logins, limitsEnvScope(r.entries))
 	}
 	slices.Sort(logins)
 	return slices.Compact(logins)
@@ -528,19 +546,19 @@ func (d *Dispatcher) carriedLogins(ctx context.Context) []string {
 
 // warmLimitWant registers a warm-up want for a provider's key, where
 // the provider resolves; nothing where none does.
-func (d *Dispatcher) warmLimitWant(ctx context.Context, kind, provider string, env []string, age time.Duration) {
+func (d *Dispatcher) warmLimitWant(ctx context.Context, r limitNeed) {
 	as, err := d.passAnswerers(ctx)
 	if err != nil {
 		return
 	}
-	a, name, ok := limits.Resolve(as, kind, provider)
+	a, name, ok := limits.Resolve(as, r.kind, r.provider)
 	if !ok {
 		return
 	}
-	a.Env = slices.Clone(env)
+	a.Env = slices.Clone(r.entries)
 	d.registerLimitWant(limitWant{
-		key: a.Source + "\x00" + name + "\x00" + limitsEnvScope(env),
-		age: age, answerer: a, kind: kind, provider: provider, name: name,
+		key: a.Source + "\x00" + name + "\x00" + limitsEnvScope(r.entries),
+		age: r.age, answerer: a, kind: r.kind, provider: r.provider, name: name,
 	}, true)
 }
 

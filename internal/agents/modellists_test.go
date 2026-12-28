@@ -172,6 +172,11 @@ func (y *listYard) want(what string, got, want []string) {
 // rows and their time, and says why.
 func TestModelListsAreReadByTheirState(t *testing.T) {
 	y := newListYard(t)
+	empty := y.file("empty.env")
+	h, _ := Lookup("opencode")
+	if w := y.ModelLists.want(h, modelUser{envFile: empty}, envFiles{}); w.EnvFile != empty || w.EnvAt != changedAt(empty) {
+		t.Fatalf("an empty env file for models.env is %+v, want its path and time kept", w.listState)
+	}
 	env := y.file("signalman.env", "ZHIPU_API_KEY=one")
 	y.member("signalman", map[string]any{"kind": "opencode", "env_file": env})
 	ask := ModelAsk{Kind: "opencode", Crew: "signalman"}

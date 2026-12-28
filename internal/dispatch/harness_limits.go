@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/store"
 )
@@ -84,30 +83,32 @@ func fresh(m limitsAnswer, now time.Time, age time.Duration) bool {
 	return now.Sub(m.at) < age
 }
 
-// groupEnv is the entries of g's env_file that carry the login its agents of
-// kind sign in with (agents.LoginEntries), for a limits read of that login: nil
-// where there are none, the machine's login being its login too. What else the
-// file sets (a build cap, a flag) changes no login, so it opens no login of its
-// own to read and does not reach the limits command. The runner still gives the
-// panes every entry. An error names why the file cannot be read; the read then
-// knows nothing, as for a provider that fails.
-func groupEnv(g store.Group, kind string) ([]string, error) {
-	file, _ := g.Config["env_file"].(string)
-	if file == "" {
-		return nil, nil
-	}
-	f, err := store.ReadEnvFile(file)
-	if err != nil {
-		return nil, fmt.Errorf("group %s: %w", g.Name, err)
-	}
-	return agents.LoginEntries(kind, f.Env), nil
+// readLogin is the login a read of limits is made for, or why it is not known:
+// a file of it that cannot be read, whose error names the group or crew member.
+type readLogin struct {
+	limits.Login
+	err error
+}
+
+// groupLogin is the login the sessions of g, which run kind, start on
+// (limits.GroupLogin), on the yard's operator.
+func (d *Dispatcher) groupLogin(g store.Group, kind, operator string) readLogin {
+	l, err := limits.GroupLogin(d.Home, kind, operator, g)
+	return readLogin{l, err}
+}
+
+// crewLogin is the login the crew session s, which runs kind, starts on
+// (limits.MemberLogin).
+func (d *Dispatcher) crewLogin(ctx context.Context, s *memberSession, kind string) readLogin {
+	l, err := limits.MemberLogin(d.Home, kind, d.operatorName(ctx), s.member, s.user)
+	return readLogin{l, err}
 }
 
 // limitsEnvScope identifies the environment overlay whose login is read: the
-// login entries of a group's env_file (groupEnv). Keep only its digest in the
-// cache key: env_file entries can be secrets. Groups with the same overlay
-// share one answer; changing a file's login entries gives a new scope even
-// while the old answer is still fresh.
+// entries that carry it (limits.Login). Keep only its digest in the cache key:
+// they can be secrets. Sessions with the same overlay share one answer;
+// changing a file's login entries gives a new scope even while the old answer
+// is still fresh.
 func limitsEnvScope(env []string) string {
 	if len(env) == 0 {
 		return "ambient"
@@ -135,8 +136,9 @@ const (
 	limitNone
 	// limitUnresolvable is no answer and nothing to refresh: no source
 	// names what was asked for, the store's sources could not be read,
-	// or (at the caller) an env_file could not be read. There is no
-	// key and no command, so no want is registered and no run starts.
+	// a file of the login could not be read, or the login is an API key,
+	// which is not asked about (limits.ErrKey). There is no key in the
+	// cache and no command, so no want is registered and no run starts.
 	limitUnresolvable
 )
 
@@ -191,7 +193,7 @@ func (d *Dispatcher) passAnswerers(ctx context.Context) ([]limits.Answerer, erro
 }
 
 // cachedLimits is what the yard's source says of the subscription an
-// agent of kind with the provider setting burns, read under env, from
+// agent of kind with the provider setting burns, read under login, from
 // the memory the background refresher keeps: never a run of the command
 // and never a wait for one. Its whole cost is resolving the answerer,
 // once per pass (passAnswerers over the store's sources, then Resolve or,
@@ -199,11 +201,17 @@ func (d *Dispatcher) passAnswerers(ctx context.Context) ([]limits.Answerer, erro
 // names it, even where no table lists the kind) and the cache lookup under
 // limitsMu. A key whose answer is missing or stale is noted as wanted
 // at the caller's age before limitNone is returned.
-func (d *Dispatcher) cachedLimits(ctx context.Context, kind, provider string, age time.Duration, env []string) limitRead {
+func (d *Dispatcher) cachedLimits(ctx context.Context, kind, provider string, age time.Duration, login readLogin) limitRead {
 	if d.host != nil {
 		// A crew worker's clone reads the pass's cache (see workerClone in
 		// memory.go): the cache and its lock are the pass's, not the clone's.
-		return d.host.cachedLimits(ctx, kind, provider, age, env)
+		return d.host.cachedLimits(ctx, kind, provider, age, login)
+	}
+	if login.err != nil {
+		return limitRead{err: login.err, state: limitUnresolvable}
+	}
+	if login.Key {
+		return limitRead{err: limits.ErrKey, state: limitUnresolvable}
 	}
 	as, err := d.passAnswerers(ctx)
 	if err != nil {
@@ -216,8 +224,8 @@ func (d *Dispatcher) cachedLimits(ctx context.Context, kind, provider string, ag
 		}
 		return limitRead{err: &limits.NoSource{Kind: kind}, state: limitUnresolvable}
 	}
-	key, now := a.Source+"\x00"+name+"\x00"+limitsEnvScope(env), d.now()
-	a.Env = slices.Clone(env)
+	key, now := a.Source+"\x00"+name+"\x00"+limitsEnvScope(login.Entries), d.now()
+	a.Env = slices.Clone(login.Entries)
 	want := limitWant{key: key, age: age, answerer: a, kind: kind, provider: provider, name: name}
 	d.limitsMu.Lock()
 	d.initLimitsLocked()
@@ -264,23 +272,23 @@ func (d *Dispatcher) cachedSource(ctx context.Context, source string, age time.D
 
 // harnessLimits adds to data, a session_harness_error of reason
 // rate_limited for an agent of kind with the provider setting, what the
-// yard's source says of the subscription's limits, read under env: the
+// yard's source says of the subscription's limits, read under login: the
 // report (`limits`) and, when a window is used up, the one the agent waits
 // for (`window`) with when it resets (`resets_at`, when the provider
 // said). The agent's model is not known, so the window is UsedUpForStop's:
-// one that counts for a single model only when no other is used up. scope
-// names whose login is read, as cachedLimits reads. It returns that in words, to
-// begin the event's hint, and the window, nil for none.
+// one that counts for a single model only when no other is used up. It returns
+// that in words, to begin the event's hint, and the window, nil for none.
 //
-// With no source for the subscription, a provider that gave no answer,
+// With no source for the subscription, a login that is an API key or cannot be
+// read, a provider that gave no answer,
 // or no fresh answer yet (the daemon's first stop on a key, whose refresh
 // is already running), the event is as it was, with why nothing is known
 // in `limits_unknown`, and "" is returned: no window, no reset and no
 // wake, and the answer that lands after amends nothing. The read still
 // wants the key, so a later stop on the warmed key is told with its
 // window, as the fresh case below is.
-func (d *Dispatcher) harnessLimits(ctx context.Context, kind, provider string, env []string, data map[string]any) (said string, w *limits.Window) {
-	rd := d.cachedLimits(ctx, kind, provider, limitsMemory, env)
+func (d *Dispatcher) harnessLimits(ctx context.Context, kind, provider string, login readLogin, data map[string]any) (said string, w *limits.Window) {
+	rd := d.cachedLimits(ctx, kind, provider, limitsMemory, login)
 	r := rd.report
 	if r == nil {
 		if ctx.Err() != nil {
@@ -309,17 +317,4 @@ func (d *Dispatcher) harnessLimits(ctx context.Context, kind, provider string, e
 	// The provider's word, kept: it has not seen the window open yet.
 	return fmt.Sprintf("%s's %s window is used up and was to reset at %s (%s ago); ", kind, w.Label,
 		limits.Clock(*w.ResetsAt, now), limits.Span(now.Sub(*w.ResetsAt))), w
-}
-
-// sessionLimits is harnessLimits for a session of g: the subscription read
-// under the group's env, so the event says what that login carries. A
-// group whose env_file cannot be read knows nothing, as for a provider
-// that gave no answer.
-func (d *Dispatcher) sessionLimits(ctx context.Context, g store.Group, kind, provider string, data map[string]any) (string, *limits.Window) {
-	env, err := groupEnv(g, kind)
-	if err != nil {
-		data["limits_unknown"] = err.Error()
-		return "", nil
-	}
-	return d.harnessLimits(ctx, kind, provider, env, data)
 }
