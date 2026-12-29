@@ -21,7 +21,7 @@ The questions the core asks of a session's program, and the keys that answer the
 | How does the yard make it forget a session it started? | `forget` | the daemon, through the herdr runner (`Forgetter`) |
 | Which version is installed, and is the program the harness? | `flags.version`, `flags.version_contains` | `agents.HarnessVersion` (`internal/agents/harness.go:HarnessVersion`), `yardr doctor` |
 
-The other keys (`label`, `known_as`, `needs_password_store`, `provider`, `aliases`, `install`, `fetch`, `offers`, `login_recipe`, `login_env`, `hints`) say what a person is shown, offered or led through: `known_as` makes a kind one of the first agents, which `yardr doctor` lists by that name on a home with no yard, `needs_password_store` marks a harness whose sign-in is kept in the system's password store, and the `note` of a `login_recipe` method is what a person does before signing in that way. A `dialogs` entry may set `esc` to the verb phrase for how the herdr runner cancels it with Esc; an entry without `esc` is left for a person. `InputDialog` (`internal/runner/herdr/herdr_screen.go:Herdr.InputDialog`) reads `agents.DialogEsc` for cancellation, gives the dialog's word and first line, and the daemon holds back what it would type there and says why (`dialogAt`, `internal/dispatch/prompt.go:Dispatcher.dialogAt`). Only yardr's own harness files may set `esc`.
+The other keys (`label`, `known_as`, `needs_password_store`, `maker`, `aliases`, `install`, `fetch`, `offers`, `login_recipe`, `login_env`, `hints`) say what a person is shown, offered or led through: `known_as` makes a kind one of the first agents, which `yardr doctor` lists by that name on a home with no yard, `needs_password_store` marks a harness whose sign-in is kept in the system's password store, and the `note` of a `login_recipe` method is what a person does before signing in that way. A `dialogs` entry may set `esc` to the verb phrase for how the herdr runner cancels it with Esc; an entry without `esc` is left for a person. `InputDialog` (`internal/runner/herdr/herdr_screen.go:Herdr.InputDialog`) reads `agents.DialogEsc` for cancellation, gives the dialog's word and first line, and the daemon holds back what it would type there and says why (`dialogAt`, `internal/dispatch/prompt.go:Dispatcher.dialogAt`). Only yardr's own harness files may set `esc`.
 
 ## Owner
 
@@ -29,7 +29,7 @@ The core owns the format and the questions, and so `store.Harness` and `Harness.
 
 ## Version
 
-A file's `version` is the format's one number, `store.FileVersion` (`internal/store/harness.go:FileVersion`), 1 today. `Harness.Check` refuses a file at another number, or at none, with the number this build reads, as `version 2: this yardr reads version 1`. An optional key added to the format keeps the number. A key removed or given another meaning raises it, and every file the build carries moves in the same commit.
+A file's `version` is the format's one number, `store.FileVersion` (`internal/store/harness.go:FileVersion`), 2 today. `Harness.Check` refuses a file at another number, or at none, with the number this build reads, as `version 1: this yardr reads version 2`. An optional key added to the format keeps the number. A key removed or given another meaning raises it, and every file the build carries moves in the same commit.
 
 ## Change rule
 

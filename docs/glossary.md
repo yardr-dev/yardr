@@ -34,6 +34,10 @@ plain words kept on purpose, because they name general machinery.
 | estimate | a bead label that says how hard or how large the bead is, one that begins `difficulty:` or `size:`; a route for one ranks after a route for a label asked for by name |
 | group <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pictograms/track-plan-group-light.svg"><img alt="group" src="assets/pictograms/track-plan-group-dark.svg" height="24"></picture> | who works a stage: a pool of agents, a script, people, or another yard |
 | runner | how a group's work starts: `herdr` (an agent), `exec` (a command), `manual` (people), `peer` (another yard) |
+| **provider** | who is paid for the model an agent runs |
+| **account** | one sign-in of one harness at a provider, by subscription or by key; worked out and stored nowhere |
+| **harness** | the program yardr starts as an agent |
+| **model** | an entry in a harness's list for one account |
 | session | one agent working one bead in one stage |
 | outcome | how a session says its stage ended (`done`, `changes`, `question`, `failed`); the flow picks the next stage |
 | hook <picture><source media="(prefers-color-scheme: dark)" srcset="assets/pictograms/track-plan-hook-light.svg"><img alt="hook" src="assets/pictograms/track-plan-hook-dark.svg" height="24"></picture> | a webhook endpoint that turns an outside system's deliveries into events |

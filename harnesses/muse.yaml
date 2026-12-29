@@ -1,7 +1,7 @@
 # Muse Code. Every flag is from `muse --help`.
-version: 1
+version: 2
 label: Muse Code
-provider: Meta
+maker: Meta
 
 # Muse asks whether a workspace is trusted the first time it is started in
 # it ("Do you trust this workspace?", read live, Muse Code 1.4.9), and

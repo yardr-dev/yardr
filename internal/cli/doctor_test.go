@@ -981,7 +981,7 @@ func TestDoctorVersionCheck(t *testing.T) {
 		// and what it printed.
 		"FAULT  claude ", `the harness of group d: on PATH, but it is not Claude Code: its version flag printed "tool 1.2.3", which does not say "Claude Code". `,
 		// Beside each: the file yardr reads the kind from, or that it has none.
-		"answers its version flag (tool 1.2.3); harness file v1", "broken install; harness file v1; always flags: --no-daemon --config=check_for_update_on_startup=false",
+		"answers its version flag (tool 1.2.3); harness file v2", "broken install; harness file v2; always flags: --no-daemon --config=check_for_update_on_startup=false",
 		"no version flag for cursor; no harness file (yardr harness list)")
 	states := func() map[string]string {
 		t.Helper()
@@ -994,7 +994,7 @@ func TestDoctorVersionCheck(t *testing.T) {
 			// Off macOS a hang is only a hang.
 			stub(t, &goos, "linux")
 			if l := n.line(); n.Version != nil && n.Version.State == versionHangs &&
-				(l.tag != tagFault || strings.Contains(l.text, "Gatekeeper") || !strings.Contains(l.text, "within "+versionTimeout.String()+"; harness file v1")) {
+				(l.tag != tagFault || strings.Contains(l.text, "Gatekeeper") || !strings.Contains(l.text, "within "+versionTimeout.String()+"; harness file v2")) {
 				t.Errorf("off macOS: %+v", l)
 			}
 			stub(t, &goos, "darwin")

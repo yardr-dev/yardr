@@ -173,7 +173,7 @@ func TestFormsAskTheYardForModels(t *testing.T) {
 		{Kind: "codex", Lists: []agents.ListedModels{
 			{New: true, Rows: []agents.ModelRow{{ID: "gpt-new", Label: "GPT New", Efforts: []string{"low"}, Effort: "low"}}},
 			{Groups: []string{"form-builders"}, Rows: []agents.ModelRow{
-				{ID: "gpt-6-luna", Label: "GPT-6 Luna", Subscription: "plus", Efforts: []string{"low", "high"}, Effort: "low"}}},
+				{ID: "gpt-6-luna", Label: "GPT-6 Luna", Provider: "plus", Efforts: []string{"low", "high"}, Effort: "low"}}},
 			{Groups: []string{"form-effort"}, Rows: []agents.ModelRow{
 				{ID: "gpt-6-luna", Label: "GPT-6 Luna", Efforts: []string{"low", "high"}, Effort: "low"}}},
 		}},

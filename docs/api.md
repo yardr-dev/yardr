@@ -9356,7 +9356,7 @@ POST /call/TypeSession
 
 ### `Providers`
 
-Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.
+Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and maker, whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.
 
 A list is what the installed harness said it can run, for one login: groups and crew members whose sessions sign in from the same files share one, and `lists` names them. The yard keeps the last good list of each and answers from it. A call runs a harness's own list command, once and for at most 20 seconds, only for a list it asks for: it waits for one that was never read, or that was read before the harness or a file of the login changed; it has one read less than 10 minutes ago as it is; and it has an older one at once, which is then read again for the next call. A read that fails or finds nothing leaves the rows that were there, with the time they were read, and `unknown` says why; with none there the list is in this answer alone, with its reason. The command is given the variables of that login's env file or key file, as a session is.
 
@@ -9385,7 +9385,7 @@ POST /call/Providers
       {
         "kind": "claude",
         "label": "Claude Code",
-        "provider": "Anthropic",
+        "maker": "Anthropic",
         "installed": true,
         "fetch": true,
         "ways": ["Claude subscription", "Anthropic Console (API usage billing)", "API key"],
@@ -9447,14 +9447,14 @@ POST /call/Providers
                 "label": "",
                 "efforts": [],
                 "effort": "",
-                "subscription": ""
+                "provider": ""
               },
               {
                 "id": "sonnet",
                 "label": "",
                 "efforts": [],
                 "effort": "",
-                "subscription": ""
+                "provider": ""
               }
             ]
           }
@@ -9487,7 +9487,7 @@ POST /call/Providers
       {
         "kind": "codex",
         "label": "Codex",
-        "provider": "OpenAI",
+        "maker": "OpenAI",
         "installed": false,
         "fetch": true,
         "ways": ["ChatGPT", "API key"],
@@ -9522,7 +9522,7 @@ POST /call/Providers
       {
         "kind": "agy",
         "label": "Antigravity",
-        "provider": "Google",
+        "maker": "Google",
         "installed": false,
         "fetch": true,
         "ways": ["Antigravity"],
@@ -9547,7 +9547,7 @@ POST /call/Providers
       {
         "kind": "copilot",
         "label": "Copilot",
-        "provider": "GitHub",
+        "maker": "GitHub",
         "installed": false,
         "fetch": true,
         "ways": ["GitHub"],
@@ -9566,7 +9566,7 @@ POST /call/Providers
       {
         "kind": "grok",
         "label": "Grok",
-        "provider": "xAI",
+        "maker": "xAI",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9591,7 +9591,7 @@ POST /call/Providers
       {
         "kind": "kimi",
         "label": "Kimi",
-        "provider": "Moonshot",
+        "maker": "Moonshot",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9621,7 +9621,7 @@ POST /call/Providers
       {
         "kind": "opencode",
         "label": "opencode",
-        "provider": "",
+        "maker": "",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9646,7 +9646,7 @@ POST /call/Providers
       {
         "kind": "pi",
         "label": "pi",
-        "provider": "",
+        "maker": "",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9665,7 +9665,7 @@ POST /call/Providers
       {
         "kind": "kiro",
         "label": "Kiro",
-        "provider": "AWS",
+        "maker": "AWS",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9695,7 +9695,7 @@ POST /call/Providers
       {
         "kind": "muse",
         "label": "Muse Code",
-        "provider": "Meta",
+        "maker": "Meta",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9747,7 +9747,7 @@ POST /call/Providers
       {
         "kind": "claude",
         "label": "Claude Code",
-        "provider": "Anthropic",
+        "maker": "Anthropic",
         "installed": true,
         "fetch": true,
         "ways": ["Claude subscription", "Anthropic Console (API usage billing)", "API key"],
@@ -9809,14 +9809,14 @@ POST /call/Providers
                 "label": "",
                 "efforts": [],
                 "effort": "",
-                "subscription": ""
+                "provider": ""
               },
               {
                 "id": "sonnet",
                 "label": "",
                 "efforts": [],
                 "effort": "",
-                "subscription": ""
+                "provider": ""
               }
             ]
           }
@@ -9849,7 +9849,7 @@ POST /call/Providers
       {
         "kind": "codex",
         "label": "Codex",
-        "provider": "OpenAI",
+        "maker": "OpenAI",
         "installed": false,
         "fetch": true,
         "ways": ["ChatGPT", "API key"],
@@ -9884,7 +9884,7 @@ POST /call/Providers
       {
         "kind": "agy",
         "label": "Antigravity",
-        "provider": "Google",
+        "maker": "Google",
         "installed": false,
         "fetch": true,
         "ways": ["Antigravity"],
@@ -9909,7 +9909,7 @@ POST /call/Providers
       {
         "kind": "copilot",
         "label": "Copilot",
-        "provider": "GitHub",
+        "maker": "GitHub",
         "installed": false,
         "fetch": true,
         "ways": ["GitHub"],
@@ -9928,7 +9928,7 @@ POST /call/Providers
       {
         "kind": "grok",
         "label": "Grok",
-        "provider": "xAI",
+        "maker": "xAI",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9953,7 +9953,7 @@ POST /call/Providers
       {
         "kind": "kimi",
         "label": "Kimi",
-        "provider": "Moonshot",
+        "maker": "Moonshot",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -9983,7 +9983,7 @@ POST /call/Providers
       {
         "kind": "opencode",
         "label": "opencode",
-        "provider": "",
+        "maker": "",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10008,7 +10008,7 @@ POST /call/Providers
       {
         "kind": "pi",
         "label": "pi",
-        "provider": "",
+        "maker": "",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10027,7 +10027,7 @@ POST /call/Providers
       {
         "kind": "kiro",
         "label": "Kiro",
-        "provider": "AWS",
+        "maker": "AWS",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10057,7 +10057,7 @@ POST /call/Providers
       {
         "kind": "muse",
         "label": "Muse Code",
-        "provider": "Meta",
+        "maker": "Meta",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10109,7 +10109,7 @@ POST /call/Providers
       {
         "kind": "claude",
         "label": "Claude Code",
-        "provider": "Anthropic",
+        "maker": "Anthropic",
         "installed": true,
         "fetch": true,
         "ways": ["Claude subscription", "Anthropic Console (API usage billing)", "API key"],
@@ -10171,14 +10171,14 @@ POST /call/Providers
                 "label": "",
                 "efforts": [],
                 "effort": "",
-                "subscription": ""
+                "provider": ""
               },
               {
                 "id": "sonnet",
                 "label": "",
                 "efforts": [],
                 "effort": "",
-                "subscription": ""
+                "provider": ""
               }
             ]
           }
@@ -10211,7 +10211,7 @@ POST /call/Providers
       {
         "kind": "codex",
         "label": "Codex",
-        "provider": "OpenAI",
+        "maker": "OpenAI",
         "installed": false,
         "fetch": true,
         "ways": ["ChatGPT", "API key"],
@@ -10246,7 +10246,7 @@ POST /call/Providers
       {
         "kind": "agy",
         "label": "Antigravity",
-        "provider": "Google",
+        "maker": "Google",
         "installed": false,
         "fetch": true,
         "ways": ["Antigravity"],
@@ -10271,7 +10271,7 @@ POST /call/Providers
       {
         "kind": "copilot",
         "label": "Copilot",
-        "provider": "GitHub",
+        "maker": "GitHub",
         "installed": false,
         "fetch": true,
         "ways": ["GitHub"],
@@ -10290,7 +10290,7 @@ POST /call/Providers
       {
         "kind": "grok",
         "label": "Grok",
-        "provider": "xAI",
+        "maker": "xAI",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10315,7 +10315,7 @@ POST /call/Providers
       {
         "kind": "kimi",
         "label": "Kimi",
-        "provider": "Moonshot",
+        "maker": "Moonshot",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10345,7 +10345,7 @@ POST /call/Providers
       {
         "kind": "opencode",
         "label": "opencode",
-        "provider": "",
+        "maker": "",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10370,7 +10370,7 @@ POST /call/Providers
       {
         "kind": "pi",
         "label": "pi",
-        "provider": "",
+        "maker": "",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10389,7 +10389,7 @@ POST /call/Providers
       {
         "kind": "kiro",
         "label": "Kiro",
-        "provider": "AWS",
+        "maker": "AWS",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10419,7 +10419,7 @@ POST /call/Providers
       {
         "kind": "muse",
         "label": "Muse Code",
-        "provider": "Meta",
+        "maker": "Meta",
         "installed": false,
         "fetch": false,
         "ways": [],
@@ -10466,7 +10466,7 @@ POST /call/Providers
 | `kinds` | array | the harness kinds in display order |
 | `kinds[].kind` | string | the harness kind |
 | `kinds[].label` | string | the harness's display label |
-| `kinds[].provider` | string | who provides the harness: its maker, not the provider a group or crew member of it burns |
+| `kinds[].maker` | string | who makes the harness, not the provider a group or crew member of it burns; empty where its harness file names none |
 | `kinds[].installed` | bool | whether the kind's executable is on the daemon's PATH |
 | `kinds[].fetch` | bool | whether yardr pins a file of this kind for the yard's system and architecture |
 | `kinds[].ways` | array | the sign-in ways offered first, in order: each login_recipe method's label, then API key when login_env names variables |
@@ -10499,7 +10499,7 @@ POST /call/Providers
 | `kinds[].lists[].rows[].label` | string | the name a person reads, empty where the harness gives none: show the `id` |
 | `kinds[].lists[].rows[].efforts` | array of string | the reasoning effort levels this model takes; empty where the harness names none and the kind's `efforts` hold |
 | `kinds[].lists[].rows[].effort` | string | the level the model runs at when none is set, empty where the harness does not say |
-| `kinds[].lists[].rows[].subscription` | string | whose allowance the model burns, for a harness that reaches several; else empty |
+| `kinds[].lists[].rows[].provider` | string | the provider whose allowance the model burns, for a harness that reaches several; else empty |
 | `kinds[].efforts` | array of string | the reasoning effort levels the kind takes, lowest first; empty for a kind that takes none |
 | `kinds[].presets` | array | the permission presets of the kind, in the order a menu shows them; empty for a kind with none |
 | `kinds[].presets[].label` | string | the preset's name, as `preset` of [`PutCrewSettings`](#putcrewsettings) takes it |
@@ -12786,7 +12786,7 @@ POST /call/PutCrewSettings
 | `was.fallback_model` | string | the model a session goes on with when the usage of its own runs out; `""` where none is set |
 | `was.args` | array of string | the flags the harness starts with, word for word |
 | `was.preset` | string | the label of the kind's permission preset whose flags are exactly `args`; `""` where none is |
-| `was.provider` | string | the subscription the sessions burn, by the word a source's limits table has for it; `""` where nothing says |
+| `was.provider` | string | the provider the sessions burn, by the word a source's limits table has for it; `""` where nothing says |
 | `was.logins` | array | the login of each of its sessions: the line session's first, then one for each user who has a conversation session of their own |
 | `was.logins[].user` | string | the user the conversation session is for; `""` for the line session |
 | `was.logins[].way` | string | how the login reaches the session: `env_file` (the session's own env file), `env_command` (the member's command, run at each start and not to answer this), `key` (the yard's key file of the kind) or `program` (the harness's own login on the machine); `""` where a file that would say cannot be read |
@@ -12798,7 +12798,7 @@ POST /call/PutCrewSettings
 | `is.fallback_model` | string | the model a session goes on with when the usage of its own runs out; `""` where none is set |
 | `is.args` | array of string | the flags the harness starts with, word for word |
 | `is.preset` | string | the label of the kind's permission preset whose flags are exactly `args`; `""` where none is |
-| `is.provider` | string | the subscription the sessions burn, by the word a source's limits table has for it; `""` where nothing says |
+| `is.provider` | string | the provider the sessions burn, by the word a source's limits table has for it; `""` where nothing says |
 | `is.logins` | array | the login of each of its sessions: the line session's first, then one for each user who has a conversation session of their own |
 | `is.logins[].user` | string | the user the conversation session is for; `""` for the line session |
 | `is.logins[].way` | string | how the login reaches the session: `env_file` (the session's own env file), `env_command` (the member's command, run at each start and not to answer this), `key` (the yard's key file of the kind) or `program` (the harness's own login on the machine); `""` where a file that would say cannot be read |

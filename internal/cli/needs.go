@@ -130,11 +130,11 @@ type need struct {
 	// Harness is the herdr kind the program is the harness of; "" for git
 	// and herdr.
 	Harness string `json:"harness,omitempty"`
-	// Label is the harness's name as people write it, and Provider who
+	// Label is the harness's name as people write it, and Maker who
 	// makes it, as the kind's file says them; absent for git and herdr,
-	// and Provider absent for a kind whose file names none.
-	Label    string `json:"label,omitempty"`
-	Provider string `json:"provider,omitempty"`
+	// and Maker absent for a kind whose file names none.
+	Label string `json:"label,omitempty"`
+	Maker string `json:"maker,omitempty"`
 	// KnownAs is the name people know the harness by; absent for a kind that
 	// is no first agent.
 	KnownAs string `json:"known_as,omitempty"`
@@ -278,7 +278,7 @@ func missingHarness(kind, what string) need {
 		n.HarnessAlways = h.Flags.Always
 		n.HarnessLogin = h.LoginRecipe != nil
 		n.Label = h.Label
-		n.Provider = h.Provider
+		n.Maker = h.Maker
 		n.KnownAs = h.KnownAs
 		n.Offers = h.Offers
 		n.Fetch = downloadFor(h.Fetch)

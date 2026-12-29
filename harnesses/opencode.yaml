@@ -1,7 +1,7 @@
 # opencode. Every flag is from `opencode --help`.
-version: 1
+version: 2
 label: opencode
-# No provider: its README names no maker, only the OpenCode team.
+# No maker: its README names none, only the OpenCode team.
 install: https://opencode.ai
 
 flags:
@@ -114,11 +114,11 @@ onboarding:
 # the background service, which keeps the environment it was started with, so
 # the list would not be what a session of the yard finds. The list is what the
 # keys of its environment open (`env`), and the part of an id before the first
-# "/" is the subscription it burns.
+# "/" is the provider it burns.
 models:
   run: [opencode, models, --standalone]
   env: true
-  pick: '(?m)^[ \t]*(?P<id>(?P<subscription>[^/\s]+)/\S+)[ \t]*$'
+  pick: '(?m)^[ \t]*(?P<id>(?P<provider>[^/\s]+)/\S+)[ \t]*$'
 
 # A session has no file to read: every opencode session of a user is kept in
 # one database (under $XDG_DATA_HOME, else under .local/share in $HOME). So what

@@ -260,8 +260,8 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 		}
 	}
 	wantBurns := map[string]string{"group builders": "claude", "group keepers": "claude-team", "crew yardmaster": "claude", "crew coder": ""}
-	if !maps.Equal(burns, wantBurns) || claude.Provider != "Anthropic" {
-		t.Errorf("providers burned = %v, claude made by %q, want %v and Anthropic", burns, claude.Provider, wantBurns)
+	if !maps.Equal(burns, wantBurns) || claude.Maker != "Anthropic" {
+		t.Errorf("providers burned = %v, claude made by %q, want %v and Anthropic", burns, claude.Maker, wantBurns)
 	}
 	// The makers table names the one word a source maps, and not the setting
 	// that no source does.
@@ -288,7 +288,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	for i := range board.Kinds {
 		full := board.Kinds[i]
 		shortRow := short.Kinds[i]
-		if full.Kind != shortRow.Kind || full.Label != shortRow.Label || full.Provider != shortRow.Provider ||
+		if full.Kind != shortRow.Kind || full.Label != shortRow.Label || full.Maker != shortRow.Maker ||
 			full.Installed != shortRow.Installed || full.Fetch != shortRow.Fetch || !slices.Equal(full.Ways, shortRow.Ways) ||
 			full.SignedIn != shortRow.SignedIn || full.InUse != shortRow.InUse ||
 			!reflect.DeepEqual(full.Groups, shortRow.Groups) || !reflect.DeepEqual(full.Crew, shortRow.Crew) {

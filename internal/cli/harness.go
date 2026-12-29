@@ -345,8 +345,8 @@ func printHarness(w io.Writer, h store.Harness, has bool, listed *agents.ListedM
 	}
 	args := func(a []string) string { return or(strings.Join(a, " "), "none known") }
 	head := fmt.Sprintf("%s  %s", h.Kind, h.Label)
-	if h.Provider != "" {
-		head += ", by " + h.Provider
+	if h.Maker != "" {
+		head += ", by " + h.Maker
 	}
 	fmt.Fprintf(w, "%s  (harnesses/%s.yaml, version %d)\n", head, h.Kind, h.Version)
 	if len(h.Aliases) > 0 {

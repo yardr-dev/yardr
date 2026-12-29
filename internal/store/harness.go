@@ -14,7 +14,7 @@ import (
 
 // FileVersion is the shape of a harness file this yardr reads: the file's
 // `version`. A file of another shape is refused, not half read.
-const FileVersion = 1
+const FileVersion = 2
 
 // Harness is what yardr knows of a harness kind that herdr has no field
 // for, as the kind's file says it (harnesses/<kind>.yaml, embedded). Whether
@@ -33,9 +33,9 @@ type Harness struct {
 	// NeedsPasswordStore is a harness that keeps its sign-in in the system's
 	// password store and saves none where there is none (yardr doctor).
 	NeedsPasswordStore bool `yaml:"needs_password_store" json:"needs_password_store,omitempty"`
-	// Provider is who makes the harness, as people write it
+	// Maker is who makes the harness, as people write it
 	// ("Anthropic"). "" when the file names none.
-	Provider string `yaml:"provider" json:"provider,omitempty"`
+	Maker string `yaml:"maker" json:"maker,omitempty"`
 	// Aliases are other names the kind is asked for by (Lookup).
 	Aliases []string `yaml:"aliases" json:"aliases,omitempty"`
 	// Install says where to get the harness: yardr prints it and never

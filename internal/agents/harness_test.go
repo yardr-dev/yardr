@@ -106,10 +106,10 @@ func TestHarnessFiles(t *testing.T) {
 			t.Errorf("%s: effort %q, want %q", h.Kind, got, wantEffort[h.Kind])
 		}
 	}
-	wantProvider := map[string]string{"agy": "Google", "claude": "Anthropic", "codex": "OpenAI", "copilot": "GitHub", "grok": "xAI", "kimi": "Moonshot", "kiro": "AWS", "muse": "Meta"}
+	wantMaker := map[string]string{"agy": "Google", "claude": "Anthropic", "codex": "OpenAI", "copilot": "GitHub", "grok": "xAI", "kimi": "Moonshot", "kiro": "AWS", "muse": "Meta"}
 	for _, h := range Harnesses {
-		if h.Provider != wantProvider[h.Kind] {
-			t.Errorf("%s: provider %q, want %q", h.Kind, h.Provider, wantProvider[h.Kind])
+		if h.Maker != wantMaker[h.Kind] {
+			t.Errorf("%s: maker %q, want %q", h.Kind, h.Maker, wantMaker[h.Kind])
 		}
 	}
 	// Who each kind's program says it is, where its output was run and can be
@@ -132,7 +132,7 @@ func TestHarnessFiles(t *testing.T) {
 func TestKindWithNoFile(t *testing.T) {
 	for _, kind := range []string{"gemini", "cursor", "nope", ""} {
 		h, ok := Lookup(kind)
-		if ok || h.Marks.Input != "" || h.Marks.Message != "" || len(h.Marks.PlaceholderSGR) != 0 || h.Errors != nil || h.Dialogs != nil || h.Login != nil || h.LoginRecipe != nil || h.LoginEnv != nil || h.Background != nil || h.Model != nil || h.Trust != nil || h.ApiKey != nil || h.Onboarding != nil || h.Label != "" || h.Provider != "" ||
+		if ok || h.Marks.Input != "" || h.Marks.Message != "" || len(h.Marks.PlaceholderSGR) != 0 || h.Errors != nil || h.Dialogs != nil || h.Login != nil || h.LoginRecipe != nil || h.LoginEnv != nil || h.Background != nil || h.Model != nil || h.Trust != nil || h.ApiKey != nil || h.Onboarding != nil || h.Label != "" || h.Maker != "" ||
 			h.Flags.Unattended != nil || h.Flags.Always != nil || h.Flags.Permissions != nil {
 			t.Errorf("%q: %v, %+v; want nothing known", kind, ok, h)
 		}
@@ -201,10 +201,10 @@ func loadFiles(t *testing.T, files map[string]string) ([]store.Harness, error) {
 // names, by name; and a kind is found by its aliases too.
 func TestLoadOrderAndAliases(t *testing.T) {
 	hs, err := loadFiles(t, map[string]string{
-		"qwen.yaml":   "version: 1\nlabel: Qwen\n",
-		"pi.yaml":     "version: 1\nlabel: pi\n",
-		"amp.yaml":    "version: 1\nlabel: Amp\naliases: [ampcode]\n",
-		"claude.yaml": "version: 1\nlabel: Claude Code\n",
+		"qwen.yaml":   "version: 2\nlabel: Qwen\n",
+		"pi.yaml":     "version: 2\nlabel: pi\n",
+		"amp.yaml":    "version: 2\nlabel: Amp\naliases: [ampcode]\n",
+		"claude.yaml": "version: 2\nlabel: Claude Code\n",
 		"notes.txt":   "not a harness",
 	})
 	if err != nil {
@@ -674,8 +674,8 @@ func TestOffers(t *testing.T) {
 	}
 	// A file with the list passes the check, and one without it does too.
 	hs, err := loadFiles(t, map[string]string{
-		"claude.yaml": "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B}]\n",
-		"pi.yaml":     "version: 1\nlabel: pi\n",
+		"claude.yaml": "version: 2\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B}]\n",
+		"pi.yaml":     "version: 2\nlabel: pi\n",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -951,182 +951,182 @@ func TestLoadRefuses(t *testing.T) {
 	// A usage entry reads the session file the model source names.
 	model := "model: {home: .x, glob: '{session}.jsonl', field: m}\n"
 	for name, c := range map[string]struct{ file, body, want string }{
-		"another shape":                       {"claude.yaml", "version: 2\nlabel: x\n", "version 2: this yardr reads version 1"},
+		"another shape":                       {"claude.yaml", "version: 1\nlabel: x\n", "version 1: this yardr reads version 2"},
 		"no version":                          {"claude.yaml", "label: x\n", "version 0"},
-		"a field not known":                   {"claude.yaml", "version: 1\nlabel: x\nscreens: []\n", "field screens not found"},
-		"no herdr kind":                       {"nope.yaml", "version: 1\nlabel: x\n", "nope is no kind herdr starts"},
-		"no label":                            {"claude.yaml", "version: 1\n", "no label"},
-		"a reason unknown":                    {"claude.yaml", "version: 1\nlabel: x\nerrors: [{reason: broken, pattern: '^x'}]\n", `reason "broken"`},
-		"a pattern unread":                    {"claude.yaml", "version: 1\nlabel: x\nerrors: [{reason: other, pattern: '^(x'}]\n", "missing closing )"},
-		"an empty pattern":                    {"claude.yaml", "version: 1\nlabel: x\nerrors: [{reason: other}]\n", `pattern ""`},
-		"a dialog with no word":               {"claude.yaml", "version: 1\nlabel: x\ndialogs: [{pattern: '^x'}]\n", "no word to call the dialog by"},
-		"a dialog's pattern":                  {"claude.yaml", "version: 1\nlabel: x\ndialogs: [{dialog: menu, pattern: '^(x'}]\n", "dialogs: pattern"},
-		"a dialog with no pattern":            {"claude.yaml", "version: 1\nlabel: x\ndialogs: [{dialog: menu}]\n", `dialogs: pattern ""`},
-		"a login's pattern":                   {"claude.yaml", "version: 1\nlabel: x\nlogin: [{pattern: '^(x'}]\n", "login: pattern"},
-		"a login with no pattern":             {"claude.yaml", "version: 1\nlabel: x\nlogin: [{}]\n", `login: pattern ""`},
-		"a recipe with no command":            {"claude.yaml", "version: 1\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, open_url: '(https://x)'}\n", "login_recipe: no argv"},
-		"a recipe not verified":               {"claude.yaml", "version: 1\nlabel: x\nlogin_recipe: {argv: [login], open_url: '(https://x)'}\n", "login_recipe: verified.from"},
-		"a recipe with no address":            {"claude.yaml", "version: 1\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: 'visit'}\n", "open_url: pattern \"visit\" needs one group"},
-		"a recipe's code":                     {"claude.yaml", "version: 1\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: '(x)', code: '^(x'}\n", "code: pattern"},
-		"a recipe's input":                    {"claude.yaml", "version: 1\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: '(x)', input: '^(x'}\n", "input: pattern"},
-		"a method with no flag":               {"claude.yaml", "version: 1\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: '(x)', methods: [{label: a}]}\n", "methods: one without label or args"},
-		"a background's pattern":              {"claude.yaml", "version: 1\nlabel: x\nbackground: [{pattern: '^(x'}]\n", "background: pattern"},
-		"background, no pattern":              {"claude.yaml", "version: 1\nlabel: x\nbackground: [{}]\n", `background: pattern ""`},
-		"a hint not known":                    {"claude.yaml", "version: 1\nlabel: x\nhints: {idle: x}\n", "field idle not found"},
-		"marks, no input":                     {"claude.yaml", "version: 1\nlabel: x\nmarks: {message: '>'}\n", "without input"},
-		"marks, placeholder without input":    {"claude.yaml", "version: 1\nlabel: x\nmarks: {placeholder: 'ask'}\n", "without input"},
-		"marks, hint colour without input":    {"claude.yaml", "version: 1\nlabel: x\nmarks: {placeholder_sgr: ['38;2;1;2;3']}\n", "without input"},
-		"marks, hint colour no colour":        {"claude.yaml", "version: 1\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['grey']}\n", `placeholder_sgr "grey"`},
-		"marks, hint colour too short":        {"claude.yaml", "version: 1\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;2;1;2']}\n", "want 38;2;r;g;b or 38;5;n"},
-		"marks, hint colour out of range":     {"claude.yaml", "version: 1\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;5;999']}\n", "want 38;2;r;g;b or 38;5;n"},
-		"marks, second hint colour no colour": {"claude.yaml", "version: 1\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;2;1;2;3', 'grey']}\n", `placeholder_sgr "grey"`},
-		"trust, no answers":                   {"claude.yaml", "version: 1\nlabel: x\ntrust: {dialog: 'Are you sure?'}\n", "names its text, its accepting answers and its cursor"},
-		"trust, answers empty":                {"claude.yaml", "version: 1\nlabel: x\ntrust: {dialog: 'Are you sure?', answers: [], cursor: '>'}\n", "names its text, its accepting answers and its cursor"},
-		"trust, no dialog":                    {"claude.yaml", "version: 1\nlabel: x\ntrust: {answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
-		"trust, no cursor":                    {"claude.yaml", "version: 1\nlabel: x\ntrust: {dialog: 'Are you sure?', answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
-		"trust env, no KEY=VALUE":             {"claude.yaml", "version: 1\nlabel: x\ntrust: {dialog: 'Trust?', answers: ['Yes'], cursor: '>', env: ['JUSTAKEY']}\n", "trust.env: entry 1: want KEY=VALUE"},
-		"trust env, bad key":                  {"claude.yaml", "version: 1\nlabel: x\ntrust: {dialog: 'Trust?', answers: ['Yes'], cursor: '>', env: ['1BAD=x']}\n", "trust.env: entry 1: want KEY=VALUE"},
-		"models, two ways":                    {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x], list: [a], pick: x}\n", "exactly one of run, file and list"},
-		"models, no way":                      {"claude.yaml", "version: 1\nlabel: x\nmodels: {pick: x}\n", "exactly one of run, file and list"},
-		"models, list with pick":              {"claude.yaml", "version: 1\nlabel: x\nmodels: {list: [a], pick: x}\n", "no from, to, pick, json or env"},
-		"models, list with json":              {"claude.yaml", "version: 1\nlabel: x\nmodels: {list: [a], json: {rows: r, id: i}}\n", "no from, to, pick, json or env"},
-		"models, list with env":               {"claude.yaml", "version: 1\nlabel: x\nmodels: {list: [a], env: true}\n", "no from, to, pick, json or env"},
-		"models, run with no pick or json":    {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x]}\n", "pick or json is needed"},
-		"models, file with no pick or json":   {"claude.yaml", "version: 1\nlabel: x\nmodels: {file: ~/x, partial: true}\n", "pick or json is needed"},
-		"models, pick and json":               {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x], pick: x, json: {rows: r, id: i}}\n", "pick and json are two ways to read the text"},
-		"models, json with no rows":           {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x], json: {id: i}}\n", "models.json: rows and id are needed"},
-		"models, json with no id":             {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x], json: {rows: r}}\n", "models.json: rows and id are needed"},
-		"models, json with an empty key":      {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x], json: {rows: r, id: i, efforts: a..b}}\n", `models.json: empty key in path "a..b"`},
-		"models, where with an empty key":     {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x], json: {rows: r, id: i, where: {.a: b}}}\n", `models.json: empty key in path ".a"`},
-		"models, json word not known":         {"claude.yaml", "version: 1\nlabel: x\nmodels: {run: [x], json: {rows: r, id: i, name: n}}\n", "field name not found"},
-		"models, pick unread":                 {"claude.yaml", "version: 1\nlabel: x\nmodels: {file: ~/x, pick: '(x'}\n", "models: pick"},
-		"models, file absolute":               {"claude.yaml", "version: 1\nlabel: x\nmodels: {file: /etc/x, pick: '(x)'}\n", "not a clean path under the home"},
-		"models, file climbs out":             {"claude.yaml", "version: 1\nlabel: x\nmodels: {file: '~/../x', pick: '(x)'}\n", "not a clean path under the home"},
-		"models, file relative":               {"claude.yaml", "version: 1\nlabel: x\nmodels: {file: x, pick: '(x)'}\n", "not a clean path under the home"},
-		"models, glob climbs out":             {"claude.yaml", "version: 1\nlabel: x\nmodels: {file: '~/a/../../*.json', pick: '(x)'}\n", "not a clean path under the home"},
-		"seed, outside the home":              {"claude.yaml", "version: 1\nlabel: x\nseed: {file: ../x.json, onboarded: [a]}\n", "not a path under the home"},
-		"seed, no key":                        {"claude.yaml", "version: 1\nlabel: x\nseed: {file: x.json}\n", "names no key"},
-		"seed, empty key":                     {"claude.yaml", "version: 1\nlabel: x\nseed: {file: x.json, trusted: [a, '']}\n", "an empty key"},
-		"memory_off, nothing":                 {"claude.yaml", "version: 1\nlabel: x\nmemory_off: {}\n", "neither env nor args"},
-		"memory_off, unless alone":            {"claude.yaml", "version: 1\nlabel: x\nmemory_off: {env: [A=1], unless: [--x]}\n", "unless without args"},
-		"memory_off, env no KEY=VALUE":        {"claude.yaml", "version: 1\nlabel: x\nmemory_off: {env: [A]}\n", "memory_off.env: entry 1"},
-		"memory_dir, no project":              {"claude.yaml", "version: 1\nlabel: x\nmemory_dir: .x/memory\n", "memory_dir"},
-		"brief_args, no dir":                  {"claude.yaml", "version: 1\nlabel: x\nbrief_args: [--add-dir]\n", "brief_args: no {dir}"},
-		"any session's":                       {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 'a/*.jsonl', field: model}\n", "has no {session}"},
-		"model, no field":                     {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: '{session}.jsonl'}\n", "home and field are needed"},
-		"session, no home":                    {"claude.yaml", "version: 1\nlabel: x\nsession: {glob: '{session}.jsonl'}\n", "home is needed"},
-		"session, no id":                      {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '*.jsonl'}\n", "glob has no {session}"},
-		"session, glob escapes":               {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '../{session}.jsonl'}\n", "glob must stay"},
-		"session, index no field":             {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, at: t}}\n", "file, field and at are needed"},
-		"session, index no time":              {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: .}}\n", "file, field and at are needed"},
-		"session, index escape":               {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: ../index.json, field: ., at: t}}\n", "file must stay"},
-		"session, empty field key":            {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: a..b, at: t}}\n", "empty key"},
-		"session, index at_unit":              {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t, at_unit: h}}\n", `index: at_unit "h" is none of s, ms, us`},
-		"session, index no prompt":            {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t}}\n", "index: prompt needs type, field, open and close"},
-		"session, prompt no close":            {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t, prompt: {type: USER_INPUT, field: content, open: '<USER_REQUEST>'}}}\n", "index: prompt needs type, field, open and close"},
-		"session, unknown field":              {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t, latest: true}}\n", "field latest not found"},
-		"session, no index or model":          {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl'}\n", "no session id to read it by"},
-		"a nameless preset":                   {"claude.yaml", "version: 1\nlabel: x\nflags: {permissions: [{args: [--yes]}]}\n", "without label or args"},
-		"model flag is not a flag":            {"claude.yaml", "version: 1\nlabel: x\nflags: {model: model}\n", "is not a flag"},
-		"model_env, no var":                   {"claude.yaml", "version: 1\nlabel: x\nflags: {model_env: {value: '{model}'}}\n", "flags.model_env.var: the variable that carries the model is needed"},
-		"model_env, a var that is no name":    {"claude.yaml", "version: 1\nlabel: x\nflags: {model_env: {var: '1BAD', value: '{model}'}}\n", `flags.model_env.var: "1BAD" is no name of a variable`},
-		"model_env, no model in the value":    {"claude.yaml", "version: 1\nlabel: x\nflags: {model_env: {var: X_MODEL, value: 'x'}}\n", "flags.model_env.value: {model} is in the value, once"},
-		"model_env, the model twice":          {"claude.yaml", "version: 1\nlabel: x\nflags: {model_env: {var: X_MODEL, value: '{model} {model}'}}\n", "flags.model_env.value: {model} is in the value, once"},
-		"model_env with a model flag":         {"claude.yaml", "version: 1\nlabel: x\nflags: {model: --model, model_env: {var: X_MODEL, value: '{model}'}}\n", "flags.model_env: a kind takes its model by its flag or by its environment, not both"},
-		"model_env, a field not known":        {"claude.yaml", "version: 1\nlabel: x\nflags: {model_env: {var: X_MODEL, value: '{model}', env: X}}\n", "field env not found"},
-		"effort, no flag first":               {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: ['{level}', --effort], levels: [low]}}\n", "flags.effort.args: the first word is the flag"},
-		"effort, no words":                    {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {levels: [low]}}\n", "flags.effort.args: the first word is the flag"},
-		"effort, no level in the words":       {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, max], levels: [low]}}\n", "flags.effort.args: {level} is in one word, once"},
-		"effort, the level twice":             {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, '{level}', '{level}'], levels: [low]}}\n", "flags.effort.args: {level} is in one word, once"},
-		"effort, no levels":                   {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, '{level}']}}\n", "flags.effort.levels: the levels the harness takes are needed"},
-		"effort, a level with a space":        {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: ['very high']}}\n", `flags.effort.levels: "very high" is no level`},
-		"effort, an alias that is no flag":    {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: [low], aliases: [effort]}}\n", `flags.effort.aliases: "effort" is no flag`},
-		"effort, a field not known":           {"claude.yaml", "version: 1\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: [low], default: low}}\n", "field default not found"},
-		"version text, no version flag":       {"claude.yaml", "version: 1\nlabel: x\nflags: {version_contains: Claude Code}\n", "flags.version_contains: without flags.version"},
-		"two recommended":                     {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B, recommended: yardmaster}]\n", "offers: two recommended for yardmaster, want one"},
-		"none recommended":                    {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A}, {model: b, label: B}]\n", "offers: none recommended for yardmaster, want one"},
-		"none recommended for the yardmaster": {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A}, {model: b, label: B, recommended: builders}]\n", "offers: none recommended for yardmaster, want one"},
-		"an offer without a model":            {"claude.yaml", "version: 1\nlabel: x\noffers: [{label: A, recommended: yardmaster}, {model: b, label: B}]\n", "offers: one without a model id"},
-		"an offer without a label":            {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, recommended: yardmaster}, {model: b, label: B}]\n", "offers: one without a label"},
-		"too few offers":                      {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}]\n", "offers: 1 entries, want 2 to 4"},
-		"too many offers":                     {"claude.yaml", "version: 1\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B}, {model: c, label: C}, {model: d, label: D}, {model: e, label: E}]\n", "offers: 5 entries, want 2 to 4"},
-		"login_env, no variable":              {"claude.yaml", "version: 1\nlabel: x\nlogin_env: ['1BAD']\n", `login_env: "1BAD" is no name of a variable`},
-		"login_env, named twice":              {"claude.yaml", "version: 1\nlabel: x\nlogin_env: [A_KEY, A_KEY]\n", `login_env: "A_KEY" is named twice`},
-		"trust, an empty question":            {"claude.yaml", "version: 1\nlabel: x\ntrust: {dialog: ['Sure?', ''], answers: ['Yes'], cursor: '>'}\n", "trust: a dialog yardr answers names its text, its accepting answers and its cursor"},
-		"api_key, an empty question":          {"claude.yaml", "version: 1\nlabel: x\napi_key: {dialog: ['Use it?', ''], answers: ['Yes'], cursor: '>'}\n", "names its text, its accepting answers and its cursor"},
-		"onboarding, an empty question":       {"claude.yaml", "version: 1\nlabel: x\nonboarding: [{dialog: ['Pick one', ''], answers: ['Yes']}]\n", "onboarding: entry 1: a screen yardr answers names its text and its accepting answers"},
-		"api_key, no answers":                 {"claude.yaml", "version: 1\nlabel: x\napi_key: {dialog: 'Use it?'}\n", "names its text, its accepting answers and its cursor"},
-		"api_key, no dialog":                  {"claude.yaml", "version: 1\nlabel: x\napi_key: {answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
-		"api_key, no cursor":                  {"claude.yaml", "version: 1\nlabel: x\napi_key: {dialog: 'Use it?', answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
-		"api_key, env":                        {"claude.yaml", "version: 1\nlabel: x\napi_key: {dialog: 'Use it?', answers: ['Yes'], cursor: '>', env: ['A=1']}\n", "api_key takes no env"},
-		"onboarding, no answers":              {"claude.yaml", "version: 1\nlabel: x\nonboarding: [{dialog: 'Pick one'}]\n", "onboarding: entry 1: a screen yardr answers names its text and its accepting answers"},
-		"onboarding, no dialog":               {"claude.yaml", "version: 1\nlabel: x\nonboarding: [{answers: ['Yes']}]\n", "onboarding: entry 1: a screen yardr answers names its text and its accepting answers"},
-		"onboarding, env":                     {"claude.yaml", "version: 1\nlabel: x\nonboarding: [{dialog: 'Pick one', answers: ['Yes'], env: ['A=1']}]\n", "onboarding: entry 1 takes no env"},
-		"usage, no model":                     {"claude.yaml", "version: 1\nlabel: x\nusage: [{usage: u, input: i}]\n", "usage: without a model source"},
-		"usage, no path":                      {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{input: i}]\n", "usage: entry 1: usage is needed"},
-		"usage, no fields":                    {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u}]\n", "usage: entry 1: none of input, output, cache_read and cache_write names a field"},
-		"usage, a field not known":            {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i, total: t}]\n", "field total not found"},
-		"usage, an unknown read":              {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i, read: all}]\n", `usage: entry 1: read "all" is neither last nor sum`},
-		"usage, a key and no sum":             {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i, key: id}]\n", "usage: entry 1: key counts one line for each of its values under read: sum"},
-		"usage, a key and read last":          {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i, key: id, read: last}]\n", "usage: entry 1: key counts one line for each of its values under read: sum"},
-		"usage, an unknown at_unit":           {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i, at: t, at_unit: ns}]\n", `usage: entry 1: at_unit "ns" is none of s, ms, us`},
-		"usage, cache in input of none":       {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i, cache_in_input: true}]\n", "usage: entry 1: cache_in_input names no cache_read"},
-		"usage, cache in input without input": {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, cache_read: c, cache_in_input: true}]\n", "usage: entry 1: cache_in_input names no input"},
-		"usage, the second entry is wrong":    {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: i}, {usage: u}]\n", "usage: entry 2:"},
-		"usage, a sum without its spaces":     {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, output: output+reasoning}]\n", `usage: entry 1: output "output+reasoning": name a field`},
-		"usage, a sum with no last part":      {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, input: 'a + '}]\n", `usage: entry 1: input "a + "`},
-		"usage, a path with no key":           {"claude.yaml", "version: 1\nlabel: x\n" + model + "usage: [{usage: u, cache_read: cache..read}]\n", `usage: entry 1: cache_read "cache..read"`},
-		"action, no session file":             {"claude.yaml", "version: 1\nlabel: x\naction: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: without a model source"},
-		"action, no type":                     {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: types"},
-		"action, an empty type":               {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [''], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: types"},
-		"action, no path of a call":           {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: calls, name, input and at are needed"},
-		"action, no time":                     {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, tools: {Read: {say: Reading}}}\n", "action: calls, name, input and at are needed"},
-		"action, no tool":                     {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t}\n", "action: tools: no tool is named"},
-		"action, a tool with no words":        {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {file: path}}}\n", "action: tools: Read: no words"},
-		"action, a tool that says and skips":  {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading, skip: true}}}\n", "action: tools: Read: skip passes the call over"},
-		"action, a tool with a pattern":       {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading, pattern: x}}}\n", "action: tools: Read: pattern is a key of an entry of match"},
-		"action, an unread pattern":           {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{pattern: '^(x', say: y}]}}}\n", "action: tools: exec: match 1: pattern \"^(x\" does not compile"},
-		"action, an empty pattern":            {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{say: y}]}}}\n", "action: tools: exec: match 1: pattern \"\" does not compile"},
-		"action, a match with no words":       {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{pattern: y}]}}}\n", "action: tools: exec: match 1: no words"},
-		"action, a match that names a file":   {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{pattern: y, say: z, file: path}]}}}\n", "action: tools: exec: match 1: a pattern names a file by its group"},
-		"action, a field not known":           {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, when: x, tools: {Read: {say: Reading}}}\n", "field when not found"},
-		"action, an unknown at_unit":          {"claude.yaml", "version: 1\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, at_unit: ns, tools: {Read: {say: Reading}}}\n", `action: at_unit "ns" is none of s, ms, us`},
-		"action, reads with no latest":        {"claude.yaml", "version: 1\nlabel: x\nreads: {home_env: X}\naction: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: without a model source or reads.latest"},
-		"reads, home_env beside a model":      {"claude.yaml", "version: 1\nlabel: x\n" + model + "reads: {home_env: X}\n", "reads: home_env stands beside a model source"},
-		"reads, no arguments":                 {"claude.yaml", "version: 1\nlabel: x\nreads: {latest: {rows: data}}\n", "reads.latest: args: none holds {session}"},
-		"reads, no id":                        {"claude.yaml", "version: 1\nlabel: x\nreads: {latest: {args: [api, GET, /session], rows: data}}\n", "reads.latest: args: none holds {session}"},
-		"reads, no rows":                      {"claude.yaml", "version: 1\nlabel: x\nreads: {latest: {args: [get, '/s/{session}']}}\n", "reads.latest: rows is needed"},
-		"reads, a field not known":            {"claude.yaml", "version: 1\nlabel: x\nreads: {latest: {args: ['{session}'], rows: data, program: rm}}\n", "field program not found"},
-		"reads.whole, no id":                  {"claude.yaml", "version: 1\nlabel: x\nreads: {whole: {args: [session, export], rows: messages}}\n", "reads.whole: args: none holds {session}"},
-		"reads.whole, no rows":                {"claude.yaml", "version: 1\nlabel: x\nreads: {whole: {args: [export, '{session}']}}\n", "reads.whole: rows is needed"},
-		"workspace, no field":                 {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {type: t, at: at}}\n", "workspace: field is needed"},
-		"workspace, no at":                    {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {type: t, field: f}}\n", "workspace: at is needed"},
-		"workspace, an unknown at_unit":       {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {field: f, at: t, at_unit: ns}}\n", `workspace: at_unit "ns" is none of s, ms, us`},
-		"workspace, a field not known":        {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {field: f, at: t, when: x}}\n", "field when not found"},
-		"workspace, {session} inside a word":  {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: '{session}.jsonl', field: m, workspace: {field: f, at: t}}\n", "workspace: glob"},
-		"workspace, {session} twice":          {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/{session}/f.jsonl', field: m, workspace: {field: f, at: t}}\n", "workspace: glob"},
-		"workspace, no field and no segment":  {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {at: t}}\n", "or a {workspace} segment in the glob"},
-		"workspace, field and segment":        {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m, workspace: {field: f, at: t}}\n", "both name the worktree"},
-		"workspace, type with segment":        {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m, workspace: {type: y, at: t}}\n", "workspace: type names the line"},
-		"workspace, segment inside a word":    {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/w-{workspace}/{session}/f.jsonl', field: m, workspace: {at: t}}\n", "inside a longer segment, so a matched file names no worktree"},
-		"workspace, segment twice":            {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: '{workspace}/{workspace}/{session}/f.jsonl', field: m, workspace: {at: t}}\n", "more than once"},
-		"workspace, segment and no at":        {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m, workspace: {at_unit: us}}\n", "workspace: at is needed"},
-		"model, segment and no workspace":     {"claude.yaml", "version: 1\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m}\n", "no workspace: block matches by it"},
-		"session, segment in its glob":        {"claude.yaml", "version: 1\nlabel: x\nsession: {home: .x, glob: 's/{workspace}/{session}.jsonl'}\n", "glob holds {workspace}"},
-		"forget, no days":                     {"claude.yaml", "version: 1\nlabel: x\nforget: {args: [delete, '{session}']}\n", "forget.after_days: 0 is not"},
-		"forget, no arguments":                {"claude.yaml", "version: 1\nlabel: x\nforget: {after_days: 7}\n", "forget.args: the arguments"},
-		"forget, no id":                       {"claude.yaml", "version: 1\nlabel: x\nforget: {after_days: 7, args: [delete, --force]}\n", "forget.args: 0 words are {session}"},
-		"forget, the id twice":                {"claude.yaml", "version: 1\nlabel: x\nforget: {after_days: 7, args: [delete, '{session}', '{session}']}\n", "forget.args: 2 words are {session}"},
-		"forget, the id inside a word":        {"claude.yaml", "version: 1\nlabel: x\nforget: {after_days: 7, args: [delete, '--id={session}']}\n", `forget.args: "--id={session}" holds braces`},
-		"forget, no program to name":          {"claude.yaml", "version: 1\nlabel: x\nforget: {after_days: 7, args: [delete, '{session}'], program: rm}\n", "field program not found"},
+		"a field not known":                   {"claude.yaml", "version: 2\nlabel: x\nscreens: []\n", "field screens not found"},
+		"no herdr kind":                       {"nope.yaml", "version: 2\nlabel: x\n", "nope is no kind herdr starts"},
+		"no label":                            {"claude.yaml", "version: 2\n", "no label"},
+		"a reason unknown":                    {"claude.yaml", "version: 2\nlabel: x\nerrors: [{reason: broken, pattern: '^x'}]\n", `reason "broken"`},
+		"a pattern unread":                    {"claude.yaml", "version: 2\nlabel: x\nerrors: [{reason: other, pattern: '^(x'}]\n", "missing closing )"},
+		"an empty pattern":                    {"claude.yaml", "version: 2\nlabel: x\nerrors: [{reason: other}]\n", `pattern ""`},
+		"a dialog with no word":               {"claude.yaml", "version: 2\nlabel: x\ndialogs: [{pattern: '^x'}]\n", "no word to call the dialog by"},
+		"a dialog's pattern":                  {"claude.yaml", "version: 2\nlabel: x\ndialogs: [{dialog: menu, pattern: '^(x'}]\n", "dialogs: pattern"},
+		"a dialog with no pattern":            {"claude.yaml", "version: 2\nlabel: x\ndialogs: [{dialog: menu}]\n", `dialogs: pattern ""`},
+		"a login's pattern":                   {"claude.yaml", "version: 2\nlabel: x\nlogin: [{pattern: '^(x'}]\n", "login: pattern"},
+		"a login with no pattern":             {"claude.yaml", "version: 2\nlabel: x\nlogin: [{}]\n", `login: pattern ""`},
+		"a recipe with no command":            {"claude.yaml", "version: 2\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, open_url: '(https://x)'}\n", "login_recipe: no argv"},
+		"a recipe not verified":               {"claude.yaml", "version: 2\nlabel: x\nlogin_recipe: {argv: [login], open_url: '(https://x)'}\n", "login_recipe: verified.from"},
+		"a recipe with no address":            {"claude.yaml", "version: 2\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: 'visit'}\n", "open_url: pattern \"visit\" needs one group"},
+		"a recipe's code":                     {"claude.yaml", "version: 2\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: '(x)', code: '^(x'}\n", "code: pattern"},
+		"a recipe's input":                    {"claude.yaml", "version: 2\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: '(x)', input: '^(x'}\n", "input: pattern"},
+		"a method with no flag":               {"claude.yaml", "version: 2\nlabel: x\nlogin_recipe: {verified: {from: x 1, on: 2026-10-13}, argv: [login], open_url: '(x)', methods: [{label: a}]}\n", "methods: one without label or args"},
+		"a background's pattern":              {"claude.yaml", "version: 2\nlabel: x\nbackground: [{pattern: '^(x'}]\n", "background: pattern"},
+		"background, no pattern":              {"claude.yaml", "version: 2\nlabel: x\nbackground: [{}]\n", `background: pattern ""`},
+		"a hint not known":                    {"claude.yaml", "version: 2\nlabel: x\nhints: {idle: x}\n", "field idle not found"},
+		"marks, no input":                     {"claude.yaml", "version: 2\nlabel: x\nmarks: {message: '>'}\n", "without input"},
+		"marks, placeholder without input":    {"claude.yaml", "version: 2\nlabel: x\nmarks: {placeholder: 'ask'}\n", "without input"},
+		"marks, hint colour without input":    {"claude.yaml", "version: 2\nlabel: x\nmarks: {placeholder_sgr: ['38;2;1;2;3']}\n", "without input"},
+		"marks, hint colour no colour":        {"claude.yaml", "version: 2\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['grey']}\n", `placeholder_sgr "grey"`},
+		"marks, hint colour too short":        {"claude.yaml", "version: 2\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;2;1;2']}\n", "want 38;2;r;g;b or 38;5;n"},
+		"marks, hint colour out of range":     {"claude.yaml", "version: 2\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;5;999']}\n", "want 38;2;r;g;b or 38;5;n"},
+		"marks, second hint colour no colour": {"claude.yaml", "version: 2\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;2;1;2;3', 'grey']}\n", `placeholder_sgr "grey"`},
+		"trust, no answers":                   {"claude.yaml", "version: 2\nlabel: x\ntrust: {dialog: 'Are you sure?'}\n", "names its text, its accepting answers and its cursor"},
+		"trust, answers empty":                {"claude.yaml", "version: 2\nlabel: x\ntrust: {dialog: 'Are you sure?', answers: [], cursor: '>'}\n", "names its text, its accepting answers and its cursor"},
+		"trust, no dialog":                    {"claude.yaml", "version: 2\nlabel: x\ntrust: {answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
+		"trust, no cursor":                    {"claude.yaml", "version: 2\nlabel: x\ntrust: {dialog: 'Are you sure?', answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
+		"trust env, no KEY=VALUE":             {"claude.yaml", "version: 2\nlabel: x\ntrust: {dialog: 'Trust?', answers: ['Yes'], cursor: '>', env: ['JUSTAKEY']}\n", "trust.env: entry 1: want KEY=VALUE"},
+		"trust env, bad key":                  {"claude.yaml", "version: 2\nlabel: x\ntrust: {dialog: 'Trust?', answers: ['Yes'], cursor: '>', env: ['1BAD=x']}\n", "trust.env: entry 1: want KEY=VALUE"},
+		"models, two ways":                    {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x], list: [a], pick: x}\n", "exactly one of run, file and list"},
+		"models, no way":                      {"claude.yaml", "version: 2\nlabel: x\nmodels: {pick: x}\n", "exactly one of run, file and list"},
+		"models, list with pick":              {"claude.yaml", "version: 2\nlabel: x\nmodels: {list: [a], pick: x}\n", "no from, to, pick, json or env"},
+		"models, list with json":              {"claude.yaml", "version: 2\nlabel: x\nmodels: {list: [a], json: {rows: r, id: i}}\n", "no from, to, pick, json or env"},
+		"models, list with env":               {"claude.yaml", "version: 2\nlabel: x\nmodels: {list: [a], env: true}\n", "no from, to, pick, json or env"},
+		"models, run with no pick or json":    {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x]}\n", "pick or json is needed"},
+		"models, file with no pick or json":   {"claude.yaml", "version: 2\nlabel: x\nmodels: {file: ~/x, partial: true}\n", "pick or json is needed"},
+		"models, pick and json":               {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x], pick: x, json: {rows: r, id: i}}\n", "pick and json are two ways to read the text"},
+		"models, json with no rows":           {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x], json: {id: i}}\n", "models.json: rows and id are needed"},
+		"models, json with no id":             {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x], json: {rows: r}}\n", "models.json: rows and id are needed"},
+		"models, json with an empty key":      {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x], json: {rows: r, id: i, efforts: a..b}}\n", `models.json: empty key in path "a..b"`},
+		"models, where with an empty key":     {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x], json: {rows: r, id: i, where: {.a: b}}}\n", `models.json: empty key in path ".a"`},
+		"models, json word not known":         {"claude.yaml", "version: 2\nlabel: x\nmodels: {run: [x], json: {rows: r, id: i, name: n}}\n", "field name not found"},
+		"models, pick unread":                 {"claude.yaml", "version: 2\nlabel: x\nmodels: {file: ~/x, pick: '(x'}\n", "models: pick"},
+		"models, file absolute":               {"claude.yaml", "version: 2\nlabel: x\nmodels: {file: /etc/x, pick: '(x)'}\n", "not a clean path under the home"},
+		"models, file climbs out":             {"claude.yaml", "version: 2\nlabel: x\nmodels: {file: '~/../x', pick: '(x)'}\n", "not a clean path under the home"},
+		"models, file relative":               {"claude.yaml", "version: 2\nlabel: x\nmodels: {file: x, pick: '(x)'}\n", "not a clean path under the home"},
+		"models, glob climbs out":             {"claude.yaml", "version: 2\nlabel: x\nmodels: {file: '~/a/../../*.json', pick: '(x)'}\n", "not a clean path under the home"},
+		"seed, outside the home":              {"claude.yaml", "version: 2\nlabel: x\nseed: {file: ../x.json, onboarded: [a]}\n", "not a path under the home"},
+		"seed, no key":                        {"claude.yaml", "version: 2\nlabel: x\nseed: {file: x.json}\n", "names no key"},
+		"seed, empty key":                     {"claude.yaml", "version: 2\nlabel: x\nseed: {file: x.json, trusted: [a, '']}\n", "an empty key"},
+		"memory_off, nothing":                 {"claude.yaml", "version: 2\nlabel: x\nmemory_off: {}\n", "neither env nor args"},
+		"memory_off, unless alone":            {"claude.yaml", "version: 2\nlabel: x\nmemory_off: {env: [A=1], unless: [--x]}\n", "unless without args"},
+		"memory_off, env no KEY=VALUE":        {"claude.yaml", "version: 2\nlabel: x\nmemory_off: {env: [A]}\n", "memory_off.env: entry 1"},
+		"memory_dir, no project":              {"claude.yaml", "version: 2\nlabel: x\nmemory_dir: .x/memory\n", "memory_dir"},
+		"brief_args, no dir":                  {"claude.yaml", "version: 2\nlabel: x\nbrief_args: [--add-dir]\n", "brief_args: no {dir}"},
+		"any session's":                       {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 'a/*.jsonl', field: model}\n", "has no {session}"},
+		"model, no field":                     {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: '{session}.jsonl'}\n", "home and field are needed"},
+		"session, no home":                    {"claude.yaml", "version: 2\nlabel: x\nsession: {glob: '{session}.jsonl'}\n", "home is needed"},
+		"session, no id":                      {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '*.jsonl'}\n", "glob has no {session}"},
+		"session, glob escapes":               {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '../{session}.jsonl'}\n", "glob must stay"},
+		"session, index no field":             {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, at: t}}\n", "file, field and at are needed"},
+		"session, index no time":              {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: .}}\n", "file, field and at are needed"},
+		"session, index escape":               {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: ../index.json, field: ., at: t}}\n", "file must stay"},
+		"session, empty field key":            {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: a..b, at: t}}\n", "empty key"},
+		"session, index at_unit":              {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t, at_unit: h}}\n", `index: at_unit "h" is none of s, ms, us`},
+		"session, index no prompt":            {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t}}\n", "index: prompt needs type, field, open and close"},
+		"session, prompt no close":            {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t, prompt: {type: USER_INPUT, field: content, open: '<USER_REQUEST>'}}}\n", "index: prompt needs type, field, open and close"},
+		"session, unknown field":              {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl', index: {file: index.json, field: ., at: t, latest: true}}\n", "field latest not found"},
+		"session, no index or model":          {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: '{session}.jsonl'}\n", "no session id to read it by"},
+		"a nameless preset":                   {"claude.yaml", "version: 2\nlabel: x\nflags: {permissions: [{args: [--yes]}]}\n", "without label or args"},
+		"model flag is not a flag":            {"claude.yaml", "version: 2\nlabel: x\nflags: {model: model}\n", "is not a flag"},
+		"model_env, no var":                   {"claude.yaml", "version: 2\nlabel: x\nflags: {model_env: {value: '{model}'}}\n", "flags.model_env.var: the variable that carries the model is needed"},
+		"model_env, a var that is no name":    {"claude.yaml", "version: 2\nlabel: x\nflags: {model_env: {var: '1BAD', value: '{model}'}}\n", `flags.model_env.var: "1BAD" is no name of a variable`},
+		"model_env, no model in the value":    {"claude.yaml", "version: 2\nlabel: x\nflags: {model_env: {var: X_MODEL, value: 'x'}}\n", "flags.model_env.value: {model} is in the value, once"},
+		"model_env, the model twice":          {"claude.yaml", "version: 2\nlabel: x\nflags: {model_env: {var: X_MODEL, value: '{model} {model}'}}\n", "flags.model_env.value: {model} is in the value, once"},
+		"model_env with a model flag":         {"claude.yaml", "version: 2\nlabel: x\nflags: {model: --model, model_env: {var: X_MODEL, value: '{model}'}}\n", "flags.model_env: a kind takes its model by its flag or by its environment, not both"},
+		"model_env, a field not known":        {"claude.yaml", "version: 2\nlabel: x\nflags: {model_env: {var: X_MODEL, value: '{model}', env: X}}\n", "field env not found"},
+		"effort, no flag first":               {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {args: ['{level}', --effort], levels: [low]}}\n", "flags.effort.args: the first word is the flag"},
+		"effort, no words":                    {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {levels: [low]}}\n", "flags.effort.args: the first word is the flag"},
+		"effort, no level in the words":       {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {args: [--effort, max], levels: [low]}}\n", "flags.effort.args: {level} is in one word, once"},
+		"effort, the level twice":             {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {args: [--effort, '{level}', '{level}'], levels: [low]}}\n", "flags.effort.args: {level} is in one word, once"},
+		"effort, no levels":                   {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {args: [--effort, '{level}']}}\n", "flags.effort.levels: the levels the harness takes are needed"},
+		"effort, a level with a space":        {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: ['very high']}}\n", `flags.effort.levels: "very high" is no level`},
+		"effort, an alias that is no flag":    {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: [low], aliases: [effort]}}\n", `flags.effort.aliases: "effort" is no flag`},
+		"effort, a field not known":           {"claude.yaml", "version: 2\nlabel: x\nflags: {effort: {args: [--effort, '{level}'], levels: [low], default: low}}\n", "field default not found"},
+		"version text, no version flag":       {"claude.yaml", "version: 2\nlabel: x\nflags: {version_contains: Claude Code}\n", "flags.version_contains: without flags.version"},
+		"two recommended":                     {"claude.yaml", "version: 2\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B, recommended: yardmaster}]\n", "offers: two recommended for yardmaster, want one"},
+		"none recommended":                    {"claude.yaml", "version: 2\nlabel: x\noffers: [{model: a, label: A}, {model: b, label: B}]\n", "offers: none recommended for yardmaster, want one"},
+		"none recommended for the yardmaster": {"claude.yaml", "version: 2\nlabel: x\noffers: [{model: a, label: A}, {model: b, label: B, recommended: builders}]\n", "offers: none recommended for yardmaster, want one"},
+		"an offer without a model":            {"claude.yaml", "version: 2\nlabel: x\noffers: [{label: A, recommended: yardmaster}, {model: b, label: B}]\n", "offers: one without a model id"},
+		"an offer without a label":            {"claude.yaml", "version: 2\nlabel: x\noffers: [{model: a, recommended: yardmaster}, {model: b, label: B}]\n", "offers: one without a label"},
+		"too few offers":                      {"claude.yaml", "version: 2\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}]\n", "offers: 1 entries, want 2 to 4"},
+		"too many offers":                     {"claude.yaml", "version: 2\nlabel: x\noffers: [{model: a, label: A, recommended: yardmaster}, {model: b, label: B}, {model: c, label: C}, {model: d, label: D}, {model: e, label: E}]\n", "offers: 5 entries, want 2 to 4"},
+		"login_env, no variable":              {"claude.yaml", "version: 2\nlabel: x\nlogin_env: ['1BAD']\n", `login_env: "1BAD" is no name of a variable`},
+		"login_env, named twice":              {"claude.yaml", "version: 2\nlabel: x\nlogin_env: [A_KEY, A_KEY]\n", `login_env: "A_KEY" is named twice`},
+		"trust, an empty question":            {"claude.yaml", "version: 2\nlabel: x\ntrust: {dialog: ['Sure?', ''], answers: ['Yes'], cursor: '>'}\n", "trust: a dialog yardr answers names its text, its accepting answers and its cursor"},
+		"api_key, an empty question":          {"claude.yaml", "version: 2\nlabel: x\napi_key: {dialog: ['Use it?', ''], answers: ['Yes'], cursor: '>'}\n", "names its text, its accepting answers and its cursor"},
+		"onboarding, an empty question":       {"claude.yaml", "version: 2\nlabel: x\nonboarding: [{dialog: ['Pick one', ''], answers: ['Yes']}]\n", "onboarding: entry 1: a screen yardr answers names its text and its accepting answers"},
+		"api_key, no answers":                 {"claude.yaml", "version: 2\nlabel: x\napi_key: {dialog: 'Use it?'}\n", "names its text, its accepting answers and its cursor"},
+		"api_key, no dialog":                  {"claude.yaml", "version: 2\nlabel: x\napi_key: {answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
+		"api_key, no cursor":                  {"claude.yaml", "version: 2\nlabel: x\napi_key: {dialog: 'Use it?', answers: ['Yes']}\n", "names its text, its accepting answers and its cursor"},
+		"api_key, env":                        {"claude.yaml", "version: 2\nlabel: x\napi_key: {dialog: 'Use it?', answers: ['Yes'], cursor: '>', env: ['A=1']}\n", "api_key takes no env"},
+		"onboarding, no answers":              {"claude.yaml", "version: 2\nlabel: x\nonboarding: [{dialog: 'Pick one'}]\n", "onboarding: entry 1: a screen yardr answers names its text and its accepting answers"},
+		"onboarding, no dialog":               {"claude.yaml", "version: 2\nlabel: x\nonboarding: [{answers: ['Yes']}]\n", "onboarding: entry 1: a screen yardr answers names its text and its accepting answers"},
+		"onboarding, env":                     {"claude.yaml", "version: 2\nlabel: x\nonboarding: [{dialog: 'Pick one', answers: ['Yes'], env: ['A=1']}]\n", "onboarding: entry 1 takes no env"},
+		"usage, no model":                     {"claude.yaml", "version: 2\nlabel: x\nusage: [{usage: u, input: i}]\n", "usage: without a model source"},
+		"usage, no path":                      {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{input: i}]\n", "usage: entry 1: usage is needed"},
+		"usage, no fields":                    {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u}]\n", "usage: entry 1: none of input, output, cache_read and cache_write names a field"},
+		"usage, a field not known":            {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: i, total: t}]\n", "field total not found"},
+		"usage, an unknown read":              {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: i, read: all}]\n", `usage: entry 1: read "all" is neither last nor sum`},
+		"usage, a key and no sum":             {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: i, key: id}]\n", "usage: entry 1: key counts one line for each of its values under read: sum"},
+		"usage, a key and read last":          {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: i, key: id, read: last}]\n", "usage: entry 1: key counts one line for each of its values under read: sum"},
+		"usage, an unknown at_unit":           {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: i, at: t, at_unit: ns}]\n", `usage: entry 1: at_unit "ns" is none of s, ms, us`},
+		"usage, cache in input of none":       {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: i, cache_in_input: true}]\n", "usage: entry 1: cache_in_input names no cache_read"},
+		"usage, cache in input without input": {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, cache_read: c, cache_in_input: true}]\n", "usage: entry 1: cache_in_input names no input"},
+		"usage, the second entry is wrong":    {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: i}, {usage: u}]\n", "usage: entry 2:"},
+		"usage, a sum without its spaces":     {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, output: output+reasoning}]\n", `usage: entry 1: output "output+reasoning": name a field`},
+		"usage, a sum with no last part":      {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, input: 'a + '}]\n", `usage: entry 1: input "a + "`},
+		"usage, a path with no key":           {"claude.yaml", "version: 2\nlabel: x\n" + model + "usage: [{usage: u, cache_read: cache..read}]\n", `usage: entry 1: cache_read "cache..read"`},
+		"action, no session file":             {"claude.yaml", "version: 2\nlabel: x\naction: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: without a model source"},
+		"action, no type":                     {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: types"},
+		"action, an empty type":               {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [''], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: types"},
+		"action, no path of a call":           {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: calls, name, input and at are needed"},
+		"action, no time":                     {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, tools: {Read: {say: Reading}}}\n", "action: calls, name, input and at are needed"},
+		"action, no tool":                     {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t}\n", "action: tools: no tool is named"},
+		"action, a tool with no words":        {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {file: path}}}\n", "action: tools: Read: no words"},
+		"action, a tool that says and skips":  {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading, skip: true}}}\n", "action: tools: Read: skip passes the call over"},
+		"action, a tool with a pattern":       {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading, pattern: x}}}\n", "action: tools: Read: pattern is a key of an entry of match"},
+		"action, an unread pattern":           {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{pattern: '^(x', say: y}]}}}\n", "action: tools: exec: match 1: pattern \"^(x\" does not compile"},
+		"action, an empty pattern":            {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{say: y}]}}}\n", "action: tools: exec: match 1: pattern \"\" does not compile"},
+		"action, a match with no words":       {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{pattern: y}]}}}\n", "action: tools: exec: match 1: no words"},
+		"action, a match that names a file":   {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, tools: {exec: {say: x, match: [{pattern: y, say: z, file: path}]}}}\n", "action: tools: exec: match 1: a pattern names a file by its group"},
+		"action, a field not known":           {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, when: x, tools: {Read: {say: Reading}}}\n", "field when not found"},
+		"action, an unknown at_unit":          {"claude.yaml", "version: 2\nlabel: x\n" + model + "action: {types: [a], calls: c, name: n, input: i, at: t, at_unit: ns, tools: {Read: {say: Reading}}}\n", `action: at_unit "ns" is none of s, ms, us`},
+		"action, reads with no latest":        {"claude.yaml", "version: 2\nlabel: x\nreads: {home_env: X}\naction: {types: [a], calls: c, name: n, input: i, at: t, tools: {Read: {say: Reading}}}\n", "action: without a model source or reads.latest"},
+		"reads, home_env beside a model":      {"claude.yaml", "version: 2\nlabel: x\n" + model + "reads: {home_env: X}\n", "reads: home_env stands beside a model source"},
+		"reads, no arguments":                 {"claude.yaml", "version: 2\nlabel: x\nreads: {latest: {rows: data}}\n", "reads.latest: args: none holds {session}"},
+		"reads, no id":                        {"claude.yaml", "version: 2\nlabel: x\nreads: {latest: {args: [api, GET, /session], rows: data}}\n", "reads.latest: args: none holds {session}"},
+		"reads, no rows":                      {"claude.yaml", "version: 2\nlabel: x\nreads: {latest: {args: [get, '/s/{session}']}}\n", "reads.latest: rows is needed"},
+		"reads, a field not known":            {"claude.yaml", "version: 2\nlabel: x\nreads: {latest: {args: ['{session}'], rows: data, program: rm}}\n", "field program not found"},
+		"reads.whole, no id":                  {"claude.yaml", "version: 2\nlabel: x\nreads: {whole: {args: [session, export], rows: messages}}\n", "reads.whole: args: none holds {session}"},
+		"reads.whole, no rows":                {"claude.yaml", "version: 2\nlabel: x\nreads: {whole: {args: [export, '{session}']}}\n", "reads.whole: rows is needed"},
+		"workspace, no field":                 {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {type: t, at: at}}\n", "workspace: field is needed"},
+		"workspace, no at":                    {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {type: t, field: f}}\n", "workspace: at is needed"},
+		"workspace, an unknown at_unit":       {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {field: f, at: t, at_unit: ns}}\n", `workspace: at_unit "ns" is none of s, ms, us`},
+		"workspace, a field not known":        {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {field: f, at: t, when: x}}\n", "field when not found"},
+		"workspace, {session} inside a word":  {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: '{session}.jsonl', field: m, workspace: {field: f, at: t}}\n", "workspace: glob"},
+		"workspace, {session} twice":          {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{session}/{session}/f.jsonl', field: m, workspace: {field: f, at: t}}\n", "workspace: glob"},
+		"workspace, no field and no segment":  {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{session}/f.jsonl', field: m, workspace: {at: t}}\n", "or a {workspace} segment in the glob"},
+		"workspace, field and segment":        {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m, workspace: {field: f, at: t}}\n", "both name the worktree"},
+		"workspace, type with segment":        {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m, workspace: {type: y, at: t}}\n", "workspace: type names the line"},
+		"workspace, segment inside a word":    {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/w-{workspace}/{session}/f.jsonl', field: m, workspace: {at: t}}\n", "inside a longer segment, so a matched file names no worktree"},
+		"workspace, segment twice":            {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: '{workspace}/{workspace}/{session}/f.jsonl', field: m, workspace: {at: t}}\n", "more than once"},
+		"workspace, segment and no at":        {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m, workspace: {at_unit: us}}\n", "workspace: at is needed"},
+		"model, segment and no workspace":     {"claude.yaml", "version: 2\nlabel: x\nmodel: {home: .x, glob: 's/{workspace}/{session}/f.jsonl', field: m}\n", "no workspace: block matches by it"},
+		"session, segment in its glob":        {"claude.yaml", "version: 2\nlabel: x\nsession: {home: .x, glob: 's/{workspace}/{session}.jsonl'}\n", "glob holds {workspace}"},
+		"forget, no days":                     {"claude.yaml", "version: 2\nlabel: x\nforget: {args: [delete, '{session}']}\n", "forget.after_days: 0 is not"},
+		"forget, no arguments":                {"claude.yaml", "version: 2\nlabel: x\nforget: {after_days: 7}\n", "forget.args: the arguments"},
+		"forget, no id":                       {"claude.yaml", "version: 2\nlabel: x\nforget: {after_days: 7, args: [delete, --force]}\n", "forget.args: 0 words are {session}"},
+		"forget, the id twice":                {"claude.yaml", "version: 2\nlabel: x\nforget: {after_days: 7, args: [delete, '{session}', '{session}']}\n", "forget.args: 2 words are {session}"},
+		"forget, the id inside a word":        {"claude.yaml", "version: 2\nlabel: x\nforget: {after_days: 7, args: [delete, '--id={session}']}\n", `forget.args: "--id={session}" holds braces`},
+		"forget, no program to name":          {"claude.yaml", "version: 2\nlabel: x\nforget: {after_days: 7, args: [delete, '{session}'], program: rm}\n", "field program not found"},
 	} {
 		if _, err := loadFiles(t, map[string]string{c.file: c.body}); err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), c.file) {
 			t.Errorf("%s: %v, want %q and the file's name", name, err, c.want)
 		}
 	}
 	if _, err := loadFiles(t, map[string]string{
-		"amp.yaml":    "version: 1\nlabel: Amp\naliases: [claude]\n",
-		"claude.yaml": "version: 1\nlabel: Claude Code\n",
+		"amp.yaml":    "version: 2\nlabel: Amp\naliases: [claude]\n",
+		"claude.yaml": "version: 2\nlabel: Claude Code\n",
 	}); err == nil || !strings.Contains(err.Error(), "claude is already amp's name") {
 		t.Errorf("an alias that is another kind: %v", err)
 	}
@@ -1136,7 +1136,7 @@ func TestLoadRefuses(t *testing.T) {
 // compatibility, while built-in harness files carry none.
 func TestPlaceholderSGR(t *testing.T) {
 	hs, err := loadFiles(t, map[string]string{
-		"claude.yaml": "version: 1\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;5;007']}\n",
+		"claude.yaml": "version: 2\nlabel: x\nmarks: {input: '>', placeholder_sgr: ['38;5;007']}\n",
 	})
 	if err != nil || len(hs) != 1 || len(hs[0].Marks.PlaceholderSGR) != 1 || hs[0].Marks.PlaceholderSGR[0] != "38;5;7" {
 		t.Fatalf("a padded colour: %+v, %v; want [38;5;7]", hs, err)
@@ -1344,7 +1344,7 @@ func TestSessionIn(t *testing.T) {
 // refused, as a key the dialog has none of.
 func TestTrustAnswerForms(t *testing.T) {
 	file := func(trust string) map[string]string {
-		return map[string]string{"claude.yaml": "version: 1\nlabel: x\ntrust:\n" + trust}
+		return map[string]string{"claude.yaml": "version: 2\nlabel: x\ntrust:\n" + trust}
 	}
 	for _, c := range []struct {
 		name  string
@@ -1729,23 +1729,23 @@ func TestContextSourceChecked(t *testing.T) {
 	session := "session:\n  home: .x\n  glob: s/{session}.jsonl\n  index:\n    file: index.json\n    field: .\n    at: at\n" +
 		"    prompt:\n      type: USER_INPUT\n      field: content\n      open: \"<USER_REQUEST>\\n\"\n      close: \"\\n</USER_REQUEST>\"\n"
 	for name, body := range map[string]string{
-		"no usage":              "version: 1\nlabel: Q\n" + model + "context:\n  type: assistant\n",
-		"no model":              "version: 1\nlabel: Q\ncontext:\n  type: assistant\n  usage: message.usage\n",
-		"no field":              "version: 1\nlabel: Q\n" + model + "context:\n  type: assistant\n  usage: message.usage\n  tokens: [input_tokens, '']\n",
-		"negative window":       "version: 1\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window: -1\n",
-		"two windows":           "version: 1\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window: 258400\n  window_field: info.window\n",
-		"empty key":             "version: 1\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_field: info..window\n",
-		"model without windows": "version: 1\nlabel: Q\n" + session + "context:\n  usage: .\n  model_field: model\n",
-		"windows without model": "version: 1\nlabel: Q\n" + session + "context:\n  usage: .\n  model_windows: {x: 123456}\n",
-		"fixed and model window": "version: 1\nlabel: Q\n" + session +
+		"no usage":              "version: 2\nlabel: Q\n" + model + "context:\n  type: assistant\n",
+		"no model":              "version: 2\nlabel: Q\ncontext:\n  type: assistant\n  usage: message.usage\n",
+		"no field":              "version: 2\nlabel: Q\n" + model + "context:\n  type: assistant\n  usage: message.usage\n  tokens: [input_tokens, '']\n",
+		"negative window":       "version: 2\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window: -1\n",
+		"two windows":           "version: 2\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window: 258400\n  window_field: info.window\n",
+		"empty key":             "version: 2\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_field: info..window\n",
+		"model without windows": "version: 2\nlabel: Q\n" + session + "context:\n  usage: .\n  model_field: model\n",
+		"windows without model": "version: 2\nlabel: Q\n" + session + "context:\n  usage: .\n  model_windows: {x: 123456}\n",
+		"fixed and model window": "version: 2\nlabel: Q\n" + session +
 			"context:\n  usage: .\n  window: 123456\n  model_field: model\n  model_windows: {x: 123456}\n",
-		"nonpositive model window": "version: 1\nlabel: Q\n" + session + "context:\n  usage: .\n  model_field: model\n  model_windows: {x: 0}\n",
-		"reset on usage type":      "version: 1\nlabel: Q\n" + session + "context:\n  usage: .\n  type: reply\n  reset_type: reply\n",
-		"reset without type":       "version: 1\nlabel: Q\n" + session + "context:\n  usage: .\n  reset_type: done\n",
-		"window file, no field":    "version: 1\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_file: signals.json\n",
-		"window file in a dir":     "version: 1\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_file: ../signals.json\n  window_field: w\n",
-		"window file the dir":      "version: 1\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_file: ..\n  window_field: w\n",
-		"window file and model": "version: 1\nlabel: Q\n" + session +
+		"nonpositive model window": "version: 2\nlabel: Q\n" + session + "context:\n  usage: .\n  model_field: model\n  model_windows: {x: 0}\n",
+		"reset on usage type":      "version: 2\nlabel: Q\n" + session + "context:\n  usage: .\n  type: reply\n  reset_type: reply\n",
+		"reset without type":       "version: 2\nlabel: Q\n" + session + "context:\n  usage: .\n  reset_type: done\n",
+		"window file, no field":    "version: 2\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_file: signals.json\n",
+		"window file in a dir":     "version: 2\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_file: ../signals.json\n  window_field: w\n",
+		"window file the dir":      "version: 2\nlabel: Q\n" + model + "context:\n  usage: message.usage\n  window_file: ..\n  window_field: w\n",
+		"window file and model": "version: 2\nlabel: Q\n" + session +
 			"context:\n  usage: .\n  window_file: signals.json\n  window_field: w\n  model_field: model\n  model_windows: {x: 123456}\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1754,29 +1754,29 @@ func TestContextSourceChecked(t *testing.T) {
 			}
 		})
 	}
-	if _, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 1\nlabel: Q\n" + model +
+	if _, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 2\nlabel: Q\n" + model +
 		"context:\n  type: assistant\n  usage: message.usage\n"}); err != nil {
 		t.Fatalf("a whole source is refused: %v", err)
 	}
-	if _, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 1\nlabel: Q\n" + session +
+	if _, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 2\nlabel: Q\n" + session +
 		"context:\n  type: PLANNER_RESPONSE\n  usage: .\n"}); err != nil {
 		t.Fatalf("a source on an indexed session locator is refused: %v", err)
 	}
-	if _, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 1\nlabel: Q\n" +
+	if _, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 2\nlabel: Q\n" +
 		"session:\n  home: .x\n  glob: s/{session}.jsonl\n" +
 		"context:\n  type: PLANNER_RESPONSE\n  usage: .\n"}); err == nil {
 		t.Fatalf("a source on a session locator with no index or model loaded")
 	}
-	if hs, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 1\nlabel: Q\n" + model +
+	if hs, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 2\nlabel: Q\n" + model +
 		"context:\n  usage: message.usage\n  window: 123456\n"}); err != nil || hs[0].Context.Window != 123456 {
 		t.Fatalf("declared window: %v, %v", hs, err)
 	}
-	if hs, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 1\nlabel: Q\n" + model +
+	if hs, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 2\nlabel: Q\n" + model +
 		"context:\n  usage: message.usage\n  window_field: info.window\n"}); err != nil || hs[0].Context.WindowField != "info.window" {
 		t.Fatalf("reported window: %v, %v", hs, err)
 	}
 	// A window read beside the session file may have a window until it is there.
-	if hs, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 1\nlabel: Q\n" + model +
+	if hs, err := loadFiles(t, map[string]string{"qwen.yaml": "version: 2\nlabel: Q\n" + model +
 		"context:\n  usage: message.usage\n  window_file: signals.json\n  window_field: w\n  window: 256000\n"}); err != nil || hs[0].Context.WindowFile != "signals.json" {
 		t.Fatalf("window beside the session file: %v, %v", hs, err)
 	}
@@ -2120,7 +2120,7 @@ func TestUsageSources(t *testing.T) {
 	}
 	// Every unit a file may name is one it loads with.
 	for _, unit := range []string{"s", "ms", "us"} {
-		body := "version: 1\nlabel: Q\nmodel: {home: .x, glob: '{session}.jsonl', field: m}\nusage: [{usage: u, input: i, at: t, at_unit: " + unit + "}]\n"
+		body := "version: 2\nlabel: Q\nmodel: {home: .x, glob: '{session}.jsonl', field: m}\nusage: [{usage: u, input: i, at: t, at_unit: " + unit + "}]\n"
 		if hs, err := loadFiles(t, map[string]string{"qwen.yaml": body}); err != nil || len(hs[0].Usage) != 1 || hs[0].Usage[0].AtUnit != unit {
 			t.Errorf("at_unit %s: %+v, %v", unit, hs, err)
 		}

@@ -323,7 +323,7 @@ func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLis
 	board.Providers = providerNames(as)
 	for _, h := range agents.Harnesses {
 		row := ProviderKind{
-			Kind: h.Kind, Label: h.Label, Provider: h.Provider,
+			Kind: h.Kind, Label: h.Label, Maker: h.Maker,
 			Installed: providerInstalled(h.Kind), Fetch: providerFetch(h),
 			Ways:   append([]string{}, agents.LoginWays(h)...),
 			Groups: []ProviderUse{}, Crew: []ProviderUse{},
@@ -424,8 +424,8 @@ func providerNames(as []limits.Answerer) []ProviderName {
 	for _, a := range as {
 		for _, kind := range a.Limits.KindNames() {
 			word := a.Limits.Kinds[kind]
-			if h, _ := agents.Lookup(kind); h.Provider != "" && label[word] == "" {
-				label[word] = h.Provider
+			if h, _ := agents.Lookup(kind); h.Maker != "" && label[word] == "" {
+				label[word] = h.Maker
 			}
 		}
 	}

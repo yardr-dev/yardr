@@ -138,8 +138,8 @@ func (w *wtx) reasonGroup(ctx context.Context, d *DelegatedCall, old, g Group, h
 	return cmp.Or(w.heldModel(old, g), w.noReviewer(ctx, g.Name))
 }
 
-// heldModel refuses a model the yard cannot place. A kind with one provider sends
-// any name there, on the group's login. For any other the name picks the provider,
+// heldModel refuses a model the yard cannot place. A kind with a maker sends
+// any name to it, on the group's login. For any other the name picks the provider,
 // so another group or crew member has to run exactly that model on the same login.
 func (w *wtx) heldModel(old, g Group) error {
 	model := g.Config["model"]
@@ -148,7 +148,7 @@ func (w *wtx) heldModel(old, g Group) error {
 	if err := errors.Join(err, kindErr); err != nil || model == nil || model == "" || kind == had && sameSetting(old.Config["model"], model) {
 		return err
 	}
-	if h := w.catalogue().of(kind); h != nil && h.Provider != "" {
+	if h := w.catalogue().of(kind); h != nil && h.Maker != "" {
 		return nil
 	}
 	runs := false

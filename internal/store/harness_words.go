@@ -37,7 +37,7 @@ type ModelList struct {
 	From string   `yaml:"from" json:"from,omitempty"`
 	To   string   `yaml:"to" json:"to,omitempty"`
 	// Every match of Pick is a model. Groups named id, label, effort and
-	// subscription are its fields; with none named id, the rest make its id.
+	// provider are its fields; with none named id, the rest make its id.
 	Pick string     `yaml:"pick" json:"pick,omitempty"`
 	JSON *ModelJSON `yaml:"json" json:"json,omitempty"`
 	// Env: the list depends on the environment. Partial: it holds examples.

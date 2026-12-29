@@ -1,9 +1,9 @@
 # GitHub Copilot CLI. Every flag is from `copilot --help`, read and run
 # on 30 Nov 2026 with Copilot CLI 1.0.117.
-version: 1
+version: 2
 label: Copilot
 known_as: Copilot
-provider: GitHub
+maker: GitHub
 install: npm install -g @github/copilot (https://github.com/github/copilot-cli)
 
 # It keeps its sign-in in the system's credential store, and with none and no

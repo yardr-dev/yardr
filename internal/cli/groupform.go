@@ -447,15 +447,15 @@ func (a *app) agentKindModel(ctx context.Context, st store.API, ans *groupAnswer
 }
 
 // modelOption is a model of a list as the form offers it: its label, the id
-// that is stored and the subscription it runs on, each where the list has one,
+// that is stored and the provider it runs on, each where the list has one,
 // on one line and with no escape sequence of the tool's.
 func modelOption(r agents.ModelRow) string {
 	parts := []string{r.ID}
 	if r.Label != "" && r.Label != r.ID {
 		parts = []string{r.Label, r.ID}
 	}
-	if r.Subscription != "" {
-		parts = append(parts, r.Subscription)
+	if r.Provider != "" {
+		parts = append(parts, r.Provider)
 	}
 	return store.OneLine(strings.Join(parts, " · "))
 }

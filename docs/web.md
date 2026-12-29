@@ -1065,7 +1065,7 @@ Home as JSON:
 - `since` and `up` are there while it runs: when its session started.
 - `agent` is its runner, kind and model in one string, for the page;
   `kind` and `model` are each alone, as `yardr crew list --json` has them.
-- `provider` is the subscription it burns: its `provider` setting where
+- `provider` is who is paid for what it runs: its `provider` setting where
   set, even where no source answers for it, else its kind's mapping
   through the first source by name that lists it; absent where neither
   answers and for a crew member of another runner. Resolving runs no

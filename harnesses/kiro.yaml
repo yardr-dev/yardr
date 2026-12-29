@@ -4,9 +4,9 @@
 # --trust-tools, which neither names: 2.13.0's help predates it. It is in
 # the permissions reference (https://kiro.dev/docs/permissions/, read
 # 2026-10-18) and measured on 2.24.1 (routr, 2026-09-28).
-version: 1
+version: 2
 label: Kiro
-provider: AWS
+maker: AWS
 install: curl -fsSL https://cli.kiro.dev/install | bash (https://kiro.dev/cli)
 
 # Kiro's input is one line under its status line (herdr panes of Kiro CLI

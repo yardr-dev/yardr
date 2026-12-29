@@ -69,13 +69,13 @@ func TestHarnessListAndShow(t *testing.T) {
 		return out
 	}
 	out := ask(0, "harness", "list")
-	wantText(t, out, "KIND", "claude    Claude Code  v1    pane marks, error lines, dialogs told of, login screen, background work, reported model, context use, token count, latest action, trust dialog, onboarding screens answered, unattended flags,",
-		"codex     Codex        v1    pane marks, error lines, dialogs told of, reported model, context use, token count, latest action, trust dialog, unattended flags, model flag, effort flag, flags always passed,",
-		"muse      Muse Code    v1    pane marks, error lines, login screen, background work, reported model, context use, token count, trust dialog, unattended flags,",
-		"kimi      Kimi         v1    pane marks, error lines, dialogs told of, hints, trust dialog, trust environment, unattended flags,",
-		"agy       Antigravity  v1    pane marks, error lines, dialogs told of, login screen, context use, trust dialog, onboarding screens answered, unattended flags, model flag, effort flag, permission presets, version flag, one-shot call, where to get it, a fetch for a Mac, a login a program leads",
-		"pi        pi           v1    error lines, reported model, context use, model flag, effort flag, version flag, one-shot call\n",
-		"opencode  opencode     v1    pane marks, dialogs told of, token count, latest action, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
+	wantText(t, out, "KIND", "claude    Claude Code  v2    pane marks, error lines, dialogs told of, login screen, background work, reported model, context use, token count, latest action, trust dialog, onboarding screens answered, unattended flags,",
+		"codex     Codex        v2    pane marks, error lines, dialogs told of, reported model, context use, token count, latest action, trust dialog, unattended flags, model flag, effort flag, flags always passed,",
+		"muse      Muse Code    v2    pane marks, error lines, login screen, background work, reported model, context use, token count, trust dialog, unattended flags,",
+		"kimi      Kimi         v2    pane marks, error lines, dialogs told of, hints, trust dialog, trust environment, unattended flags,",
+		"agy       Antigravity  v2    pane marks, error lines, dialogs told of, login screen, context use, trust dialog, onboarding screens answered, unattended flags, model flag, effort flag, permission presets, version flag, one-shot call, where to get it, a fetch for a Mac, a login a program leads",
+		"pi        pi           v2    error lines, reported model, context use, model flag, effort flag, version flag, one-shot call\n",
+		"opencode  opencode     v2    pane marks, dialogs told of, token count, latest action, onboarding screens answered, model environment, flags always passed, permission presets, version flag, one-shot call, where to get it",
 		"No file, so started as herdr starts it and nothing more known: gemini, cursor,")
 	var listed struct {
 		Harnesses []store.Harness `json:"harnesses"`
@@ -85,7 +85,7 @@ func TestHarnessListAndShow(t *testing.T) {
 	}
 
 	out = ask(0, "harness", "show", "codex")
-	wantText(t, out, "codex  Codex, by OpenAI  (harnesses/codex.yaml, version 1)", "get it: npm install -g @openai/codex",
+	wantText(t, out, "codex  Codex, by OpenAI  (harnesses/codex.yaml, version 2)", "get it: npm install -g @openai/codex",
 		"on a Mac or a Linux box without a terminal: version 0.162.1 is fetched, checked against its sha256 and moved to ~/.local/bin/codex",
 		"(verified from https://github.com/openai/codex/blob/main/README.md on 2026-12-23;",
 		"trust: yardr answers its folder-trust dialog", "input begins with:    ›", "a message it took:    ›",
@@ -199,11 +199,11 @@ func TestHarnessListAndShow(t *testing.T) {
 	if len(shown.Offers) != 3 || shown.Offers[0] != (store.Offer{Model: "kimi-code/k3", Label: "K3", Recommended: "yardmaster"}) {
 		t.Fatalf("show kimi --json offers: %+v", shown.Offers)
 	}
-	if shown.Provider != "Moonshot" {
-		t.Fatalf("show kimi --json provider: %q", shown.Provider)
+	if shown.Maker != "Moonshot" {
+		t.Fatalf("show kimi --json maker: %q", shown.Maker)
 	}
 	wantText(t, ask(0, "harness", "show", "kimi"), "kimi-code/k3 (K3), recommended for a yardmaster")
-	wantText(t, ask(0, "harness", "show", "muse"), "muse  Muse Code, by Meta  (harnesses/muse.yaml, version 1)",
+	wantText(t, ask(0, "harness", "show", "muse"), "muse  Muse Code, by Meta  (harnesses/muse.yaml, version 2)",
 		"trust: yardr answers its folder-trust dialog", "input begins with:    ❯", "a message it took:    ❯",
 		"before an error line: any of ◆", "unattended: --yolo", "model flag: --model", "one shot:   exec <prompt>",
 		"effort:     --reasoning-effort {level}  (a group's effort=<level>; levels: none, minimal, low, medium, high, xhigh, max, ultra)",
@@ -232,7 +232,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"  1. every line whose params.update.sessionUpdate is turn_completed that has numbers at params.update.usage, added up\n"+
 			"     counts: input inputTokens (includes the cache read), output outputTokens, cache read cachedReadTokens, cache write cacheCreationTokens\n"+
 			"     time:   from timestamp, RFC 3339 when a string or Unix time in seconds\n")
-	wantText(t, ask(0, "harness", "show", "kiro"), "kiro  Kiro, by AWS  (harnesses/kiro.yaml, version 1)",
+	wantText(t, ask(0, "harness", "show", "kiro"), "kiro  Kiro, by AWS  (harnesses/kiro.yaml, version 2)",
 		"get it: curl -fsSL https://cli.kiro.dev/install | bash (https://kiro.dev/cli)",
 		"trust: yardr answers no trust dialog of it", "input begins with:    ›", "a message it took:    no mark known",
 		"an empty input shows: ask a question or describe a task", "before an error line: any of •▸✓✗⏸╰",
@@ -241,7 +241,7 @@ func TestHarnessListAndShow(t *testing.T) {
 		"no source known: nothing is recorded and nothing compared",
 		"none known: nothing is reported, and session_idle with its tail is what there is",
 		"claude-opus-5.5 (Opus 5.5), recommended for a yardmaster", "auto (Auto)", "claude-sonnet-4.5 (Sonnet 4.5)")
-	wantText(t, ask(0, "harness", "show", "agy"), "agy  Antigravity, by Google  (harnesses/agy.yaml, version 1)",
+	wantText(t, ask(0, "harness", "show", "agy"), "agy  Antigravity, by Google  (harnesses/agy.yaml, version 2)",
 		"trust: yardr answers its folder-trust dialog", "input begins with:    >", "a message it took:    >",
 		"before an error line: any of └┃", "unattended: --dangerously-skip-permissions", "model flag: --model",
 		"effort:     --effort {level}  (a group's effort=<level>; levels: none, low, medium, high, xhigh, max)",
@@ -267,7 +267,7 @@ func TestHarnessListAndShow(t *testing.T) {
 	// to do first.
 	wantText(t, ask(0, "harness", "show", "codex"), "known as: ChatGPT (a first agent: ",
 		`method "ChatGPT": --device-auth`+"\n    before it: Turn on device code login in ChatGPT's security settings first.")
-	wantText(t, ask(0, "harness", "show", "claude"), "claude  Claude Code, by Anthropic  (harnesses/claude.yaml, version 1)",
+	wantText(t, ask(0, "harness", "show", "claude"), "claude  Claude Code, by Anthropic  (harnesses/claude.yaml, version 2)",
 		"message.content of the last line of type assistant that holds one", "the agent's own words: description of the input",
 		"Edit: Editing and the base name of file_path", "ToolSearch: passed over", "any other tool: Working")
 	wantText(t, ask(0, "harness", "show", "codex"), "line whose payload.type is custom_tool_call or function_call",
@@ -280,7 +280,7 @@ func TestHarnessListAndShow(t *testing.T) {
 	wantText(t, ask(0, "harness", "show", "claude"), "  the list holds examples, not every model\n")
 	wantText(t, ask(0, "harness", "show", "pi"), "effort:     --thinking {level}  (a group's effort=<level>; levels: off, minimal, low, medium, high, xhigh, max)",
 		"Models it offers", "none named: --model takes any id",
-		"pi  pi  (harnesses/pi.yaml, version 1)", `other   ^Error: Retry failed after \d+ attempts`)
+		"pi  pi  (harnesses/pi.yaml, version 2)", `other   ^Error: Retry failed after \d+ attempts`)
 	// opencode keeps its sessions in no file: its tokens are read from what
 	// its own program prints.
 	wantText(t, ask(0, "harness", "show", "opencode"),
@@ -291,21 +291,21 @@ func TestHarnessListAndShow(t *testing.T) {
 			"  1. the last line that has numbers at info.tokens\n"+
 			"     counts: input input, output output + reasoning, cache read cache.read, cache write cache.write\n"+
 			"     time:   none of its own, so a count that stops at a time leaves it out\n")
-	wantText(t, ask(0, "harness", "show", "opencode"), "opencode  opencode  (harnesses/opencode.yaml, version 1)",
+	wantText(t, ask(0, "harness", "show", "opencode"), "opencode  opencode  (harnesses/opencode.yaml, version 2)",
 		`model flag: none; model environment: OPENCODE_CONFIG_CONTENT={"model":"{model}"} (a group's model= is put there)`, "effort:     none: a group of this kind takes no effort=",
 		"Models it offers", "none named: OPENCODE_CONFIG_CONTENT takes any id")
 	shown = store.Harness{}
-	if err := json.Unmarshal([]byte(ask(0, "harness", "show", "pi", "--json")), &shown); err != nil || shown.Provider != "" {
-		t.Fatalf("show pi --json: %v, provider %q", err, shown.Provider)
+	if err := json.Unmarshal([]byte(ask(0, "harness", "show", "pi", "--json")), &shown); err != nil || shown.Maker != "" {
+		t.Fatalf("show pi --json: %v, maker %q", err, shown.Maker)
 	}
 
 	// A kind's fetch for a Mac is printed as its file has it, every target;
 	// a kind with none says it is installed by hand.
 	if err := json.Unmarshal([]byte(ask(0, "harness", "show", "claude", "--json")), &shown); err != nil || shown.Fetch == nil ||
 		shown.Fetch.Path != "~/.local/bin/claude" || len(shown.Fetch.Targets) != 4 || shown.Fetch.Verified.On == "" ||
-		shown.Provider != "Anthropic" ||
+		shown.Maker != "Anthropic" ||
 		!strings.HasPrefix(shown.Fetch.Targets["darwin/arm64"].URL, "https://downloads.claude.ai/claude-code-releases/"+shown.Fetch.Version+"/") {
-		t.Fatalf("show claude --json: %v, fetch %+v, provider %q", err, shown.Fetch, shown.Provider)
+		t.Fatalf("show claude --json: %v, fetch %+v, maker %q", err, shown.Fetch, shown.Maker)
 	}
 	wantText(t, ask(0, "harness", "show", "claude"), "is fetched, checked against its sha256 and run with `install "+shown.Fetch.Version+"`, which puts it at ~/.local/bin/claude")
 	wantText(t, ask(0, "harness", "show", "kimi"), "on a Mac or a Linux box without a terminal: no way known, it is installed by hand")
@@ -320,7 +320,7 @@ func TestHarnessListAndShow(t *testing.T) {
 	// the key, so no key goes unprinted as context, usage and onboarding did
 	// (yardr-x394).
 	said := map[string]string{
-		"kind": "(harnesses/", "version": ", version ", "label": "(harnesses/", "provider": ", by ",
+		"kind": "(harnesses/", "version": ", version ", "label": "(harnesses/", "maker": ", by ",
 		"known_as": "known as: ", "needs_password_store": "kept in the system's password store",
 		"aliases": "also asked for as: ", "install": "get it: ", "fetch": "on a Mac or a Linux box without a terminal: version ",
 		"trust": "trust: yardr answers", "csi_u": "typing: a person can type into its pane", "marks": "Marks its pane is read by", "flags": "Flags\n",
@@ -443,10 +443,10 @@ func TestDoctorOffers(t *testing.T) {
 	}
 }
 
-// doctor --json carries each harness kind's label and provider on its
+// doctor --json carries each harness kind's label and maker on its
 // machine item, from the kind's file, as it carries its offers: what a
 // program shows a person choosing a provider (footplate's setup reads
-// doctor). A kind whose file names no provider carries none, and git and
+// doctor). A kind whose file names no maker carries none, and git and
 // herdr carry neither.
 func TestDoctorHarnessLabels(t *testing.T) {
 	requireNonInteractive(t)
@@ -460,20 +460,20 @@ func TestDoctorHarnessLabels(t *testing.T) {
 		"muse": {"Muse Code", "Meta"}, "kiro-cli": {"Kiro", "AWS"},
 	}
 	for program, w := range want {
-		if got := m[program]; got.Label != w[0] || got.Provider != w[1] {
-			t.Errorf("%s: label %q, provider %q, want %q, %q", program, got.Label, got.Provider, w[0], w[1])
+		if got := m[program]; got.Label != w[0] || got.Maker != w[1] {
+			t.Errorf("%s: label %q, maker %q, want %q, %q", program, got.Label, got.Maker, w[0], w[1])
 		}
 	}
 	for _, program := range []string{"git", "herdr"} {
-		if got := m[program]; got.Label != "" || got.Provider != "" {
-			t.Errorf("%s: label %q, provider %q, want none", program, got.Label, got.Provider)
+		if got := m[program]; got.Label != "" || got.Maker != "" {
+			t.Errorf("%s: label %q, maker %q, want none", program, got.Label, got.Maker)
 		}
 	}
 	raw, err := json.Marshal(m["claude"])
-	if err != nil || !strings.Contains(string(raw), `"label":"Claude Code"`) || !strings.Contains(string(raw), `"provider":"Anthropic"`) {
+	if err != nil || !strings.Contains(string(raw), `"label":"Claude Code"`) || !strings.Contains(string(raw), `"maker":"Anthropic"`) {
 		t.Errorf("the wire carries: %s, %v", raw, err)
 	}
-	if raw, err := json.Marshal(m["pi"]); err != nil || strings.Contains(string(raw), `"provider"`) {
-		t.Errorf("a kind with no provider carries one on the wire: %s, %v", raw, err)
+	if raw, err := json.Marshal(m["pi"]); err != nil || strings.Contains(string(raw), `"maker"`) {
+		t.Errorf("a kind with no maker carries one on the wire: %s, %v", raw, err)
 	}
 }

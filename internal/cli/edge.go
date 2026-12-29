@@ -665,13 +665,13 @@ func (a *app) edgeSetupGoogle(c *cobra.Command, address string, termsRead bool, 
 	}
 	provider := ""
 	if h, ok := agents.Lookup(kind); ok {
-		provider = h.Provider
+		provider = h.Maker
 	}
 	var terms *store.ProviderTerms
 	var termsValue string
 	if termsRead {
 		if provider == "" {
-			return fmt.Errorf("the harness kind %s names no provider: no provider-terms record is made", kind)
+			return fmt.Errorf("the harness kind %s names no maker: no provider-terms record is made", kind)
 		}
 		if readOn == "" {
 			readOn = time.Now().Format("2006-01-02")
@@ -744,7 +744,7 @@ func (a *app) edgeSetupGoogle(c *cobra.Command, address string, termsRead bool, 
 	// reading, since no code in the yard can read terms and judge them.
 	switch {
 	case provider == "":
-		out.TermsNote = fmt.Sprintf("the harness kind %s names no provider, so no provider-terms record is made", kind)
+		out.TermsNote = fmt.Sprintf("the harness kind %s names no maker, so no provider-terms record is made", kind)
 	case !termsRead:
 		out.TermsNote = fmt.Sprintf("read %s's terms page, then run this again with --terms-read --terms-url <the page you relied on> --bars-general-training=<true|false>: no provider-terms record is made until you do", provider)
 	default:

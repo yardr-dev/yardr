@@ -30,14 +30,14 @@ const (
 
 // ModelRow is one model of a kind's list: the id that model= takes, the name a
 // person reads, the levels of effort the model takes and the one it runs at
-// when nobody sets one, and the subscription whose allowance it burns. A field
+// when nobody sets one, and the provider whose allowance it burns. A field
 // the tool does not say is empty, and with no levels the kind's hold.
 type ModelRow struct {
-	ID           string   `json:"id"`
-	Label        string   `json:"label"`
-	Efforts      []string `json:"efforts"`
-	Effort       string   `json:"effort"`
-	Subscription string   `json:"subscription"`
+	ID       string   `json:"id"`
+	Label    string   `json:"label"`
+	Efforts  []string `json:"efforts"`
+	Effort   string   `json:"effort"`
+	Provider string   `json:"provider"`
 }
 
 // ModelIDs are the ids of rows, for a caller that shows names alone; nil for
@@ -199,8 +199,8 @@ func readModels(m *store.ModelList, text string) ([]ModelRow, error) {
 }
 
 // pickRows is a row for each match of the pattern pick in text. A group named
-// id, label, effort or subscription is that field of the row. With none named
-// id, the id is every group but label and effort (a subscription among them)
+// id, label, effort or provider is that field of the row. With none named
+// id, the id is every group but label and effort (a provider among them)
 // joined with "/", or the whole match where the pattern has no group. An id
 // that carries its effort stays whole: that level is the row's one level and
 // its default.
@@ -229,8 +229,8 @@ func pickRows(pick, text string) ([]ModelRow, error) {
 				row.Label = strings.TrimSpace(group)
 			case "effort":
 				row.Effort, row.Efforts = group, []string{group}
-			case "subscription":
-				row.Subscription = group
+			case "provider":
+				row.Provider = group
 			}
 		}
 		if !hasID {

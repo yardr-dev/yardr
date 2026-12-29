@@ -71,7 +71,7 @@ func (w *wtx) hostedAgentOf(c *sourceCaller) (*hostedAgent, error) {
 		a.model, _ = c.crew.Config["model"].(string)
 	}
 	if h := w.catalogue().of(or(kind, w.catalogue().DefaultKind)); h != nil {
-		a.provider = h.Provider
+		a.provider = h.Maker
 	}
 	return a, nil
 }

@@ -317,7 +317,7 @@ func crewRuns(prefix string) []field {
 		{prefix + "fallback_model", "string", "the model a session goes on with when the usage of its own runs out; `\"\"` where none is set"},
 		{prefix + "args", "array of string", "the flags the harness starts with, word for word"},
 		{prefix + "preset", "string", "the label of the kind's permission preset whose flags are exactly `args`; `\"\"` where none is"},
-		{prefix + "provider", "string", "the subscription the sessions burn, by the word a source's limits table has for it; `\"\"` where nothing says"},
+		{prefix + "provider", "string", "the provider the sessions burn, by the word a source's limits table has for it; `\"\"` where nothing says"},
 		{prefix + "logins", "array", "the login of each of its sessions: the line session's first, then one for each user who has a conversation session of their own"},
 		{prefix + "logins[].user", "string", "the user the conversation session is for; `\"\"` for the line session"},
 		{prefix + "logins[].way", "string", "how the login reaches the session: `env_file` (the session's own env file), `env_command` (the member's command, run at each start and not to answer this), `key` (the yard's key file of the kind) or `program` (the harness's own login on the machine); `\"\"` where a file that would say cannot be read"},
@@ -1585,7 +1585,7 @@ var apiOperatorCalls = []apiCall{
 	},
 	{
 		method: "Providers",
-		says: "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and provider (its maker), whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.\n\n" +
+		says: "Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and maker, whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.\n\n" +
 			"A list is what the installed harness said it can run, for one login: groups and crew members whose sessions sign in from the same files share one, and `lists` names them. The yard keeps the last good list of each and answers from it. A call runs a harness's own list command, once and for at most 20 seconds, only for a list it asks for: it waits for one that was never read, or that was read before the harness or a file of the login changed; it has one read less than 10 minutes ago as it is; and it has an older one at once, which is then read again for the next call. A read that fails or finds nothing leaves the rows that were there, with the time they were read, and `unknown` says why; with none there the list is in this answer alone, with its reason. The command is given the variables of that login's env file or key file, as a session is.\n\n" +
 			"What a call asks for:\n\n" +
 			"- `skip_models`: no list, so it runs nothing. The kept lists come as they are, however old, with `models` empty and `models_unknown` `not asked`. A client's first call is this one: a yard whose kinds have no `lists` is an older one, which knows neither `kind`, `group` nor `crew`.\n" +
@@ -1603,7 +1603,7 @@ var apiOperatorCalls = []apiCall{
 			{"kinds", "array", "the harness kinds in display order"},
 			{"kinds[].kind", "string", "the harness kind"},
 			{"kinds[].label", "string", "the harness's display label"},
-			{"kinds[].provider", "string", "who provides the harness: its maker, not the provider a group or crew member of it burns"},
+			{"kinds[].maker", "string", "who makes the harness, not the provider a group or crew member of it burns; empty where its harness file names none"},
 			{"kinds[].installed", "bool", "whether the kind's executable is on the daemon's PATH"},
 			{"kinds[].fetch", "bool", "whether yardr pins a file of this kind for the yard's system and architecture"},
 			{"kinds[].ways", "array", "the sign-in ways offered first, in order: each login_recipe method's label, then API key when login_env names variables"},
@@ -1636,7 +1636,7 @@ var apiOperatorCalls = []apiCall{
 			{"kinds[].lists[].rows[].label", "string", "the name a person reads, empty where the harness gives none: show the `id`"},
 			{"kinds[].lists[].rows[].efforts", "array of string", "the reasoning effort levels this model takes; empty where the harness names none and the kind's `efforts` hold"},
 			{"kinds[].lists[].rows[].effort", "string", "the level the model runs at when none is set, empty where the harness does not say"},
-			{"kinds[].lists[].rows[].subscription", "string", "whose allowance the model burns, for a harness that reaches several; else empty"},
+			{"kinds[].lists[].rows[].provider", "string", "the provider whose allowance the model burns, for a harness that reaches several; else empty"},
 			{"kinds[].efforts", "array of string", "the reasoning effort levels the kind takes, lowest first; empty for a kind that takes none"},
 			{"kinds[].presets", "array", "the permission presets of the kind, in the order a menu shows them; empty for a kind with none"},
 			{"kinds[].presets[].label", "string", "the preset's name, as `preset` of [`PutCrewSettings`](#putcrewsettings) takes it"},

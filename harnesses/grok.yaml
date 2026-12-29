@@ -1,7 +1,7 @@
 # Grok. Every flag is from `grok --help`.
-version: 1
+version: 2
 label: Grok
-provider: xAI
+maker: xAI
 
 # Grok's input is a box whose bottom carries its model and mode (read live,
 # Grok 1.0.77, 11 Nov 2026), and an empty input shows nothing after the mark:

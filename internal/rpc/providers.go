@@ -40,7 +40,7 @@ type ProviderName struct {
 type ProviderKind struct {
 	Kind          string        `json:"kind"`
 	Label         string        `json:"label"`
-	Provider      string        `json:"provider"`
+	Maker         string        `json:"maker"`
 	Installed     bool          `json:"installed"`
 	Fetch         bool          `json:"fetch"`
 	Ways          []string      `json:"ways"`

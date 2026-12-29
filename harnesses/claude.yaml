@@ -1,8 +1,8 @@
 # Claude Code. Every flag is from `claude --help`.
-version: 1
+version: 2
 label: Claude Code
 known_as: Claude
-provider: Anthropic
+maker: Anthropic
 install: npm install -g @anthropic-ai/claude-code (https://claude.com/claude-code)
 
 # On a Mac or a Linux box without a terminal (docs/doctor.md, "A program fetched").

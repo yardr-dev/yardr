@@ -31,7 +31,7 @@ func TestModelsWords(t *testing.T) {
                                         model's full name.
   -n, --name <name>                     Set a display name for this session
                                         (shown in the prompt box, /resume
-`, []ModelRow{{ID: "fable", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("opus"), bare("sonnet")}},
+`, []ModelRow{{ID: "fable", Label: "", Efforts: []string{}, Effort: "", Provider: ""}, bare("opus"), bare("sonnet")}},
 		// An older version's help, which named a full name too.
 		{"claude", `  --mcp-config <configs...>             Load MCP servers
   --model <model>                       Model for the current session. Provide
@@ -39,7 +39,7 @@ func TestModelsWords(t *testing.T) {
                                         'fable', 'opus', or 'sonnet') or a
                                         model's full name (e.g. 'claude-x').
   --name <name>                         Set a display name ('n')
-`, []ModelRow{{ID: "fable", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("opus"), bare("sonnet"), bare("claude-x")}},
+`, []ModelRow{{ID: "fable", Label: "", Efforts: []string{}, Effort: "", Provider: ""}, bare("opus"), bare("sonnet"), bare("claude-x")}},
 		{"agy", "Fetching available models...\n" +
 			"gemini-4-neon-high\tGemini Neon (High)\n" +
 			"gemini-4-neon-xhigh\tGemini Neon (XHigh)\n" +
@@ -47,34 +47,34 @@ func TestModelsWords(t *testing.T) {
 			"gemini-pro-orchestrator-neon\tOrchestrator (Neon)\n" +
 			"claude-opus-5-5-low\tClaude Opus 5.5 (Low)\n",
 			[]ModelRow{
-				{ID: "gemini-4-neon-high", Label: "Gemini Neon (High)", Efforts: []string{"high"}, Effort: "high", Subscription: ""},
+				{ID: "gemini-4-neon-high", Label: "Gemini Neon (High)", Efforts: []string{"high"}, Effort: "high", Provider: ""},
 				{ID: "gemini-4-neon-xhigh", Label: "Gemini Neon (XHigh)", Efforts: []string{"xhigh"}, Effort: "xhigh"},
 				{ID: "gemini-pro-orchestrator-neon", Label: "Orchestrator (Neon)", Efforts: []string{}},
 				{ID: "claude-opus-5-5-low", Label: "Claude Opus 5.5 (Low)", Efforts: []string{"low"}, Effort: "low"},
 			}},
 		{"grok", "You are not authenticated.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.7-build-fast\n    grok-4.7-mini\n",
-			[]ModelRow{{ID: "grok-4.7", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("grok-4.7-build-fast"), bare("grok-4.7-mini")}},
+			[]ModelRow{{ID: "grok-4.7", Label: "", Efforts: []string{}, Effort: "", Provider: ""}, bare("grok-4.7-build-fast"), bare("grok-4.7-mini")}},
 		{"opencode", "deepseek/deepseek-v4-pro\nopencode/big-pickle\nopencode/nemotron-3.5-super-vl-free\n\nsome banner text\n",
 			[]ModelRow{
-				{ID: "deepseek/deepseek-v4-pro", Label: "", Efforts: []string{}, Effort: "", Subscription: "deepseek"},
-				{ID: "opencode/big-pickle", Efforts: []string{}, Subscription: "opencode"},
-				{ID: "opencode/nemotron-3.5-super-vl-free", Efforts: []string{}, Subscription: "opencode"},
+				{ID: "deepseek/deepseek-v4-pro", Label: "", Efforts: []string{}, Effort: "", Provider: "deepseek"},
+				{ID: "opencode/big-pickle", Efforts: []string{}, Provider: "opencode"},
+				{ID: "opencode/nemotron-3.5-super-vl-free", Efforts: []string{}, Provider: "opencode"},
 			}},
 		{"pi", `provider        model                      context  max-out  thinking  images
 deepseek        deepseek-flash             1M       384K     yes       yes
 github-copilot  claude-haiku-4.5           200K     64K      yes       yes
 kimi-coding     k3                         1.0M     131.1K   yes       yes
 `, []ModelRow{
-			{ID: "deepseek/deepseek-flash", Label: "", Efforts: []string{}, Effort: "", Subscription: "deepseek"},
-			{ID: "github-copilot/claude-haiku-4.5", Efforts: []string{}, Subscription: "github-copilot"},
-			{ID: "kimi-coding/k3", Efforts: []string{}, Subscription: "kimi-coding"},
+			{ID: "deepseek/deepseek-flash", Label: "", Efforts: []string{}, Effort: "", Provider: "deepseek"},
+			{ID: "github-copilot/claude-haiku-4.5", Efforts: []string{}, Provider: "github-copilot"},
+			{ID: "kimi-coding/k3", Efforts: []string{}, Provider: "kimi-coding"},
 		}},
 		{"kiro", `{"default_model":"auto","models":[
 {"model_id":"auto","model_name":"auto","description":"Models chosen by task","context_window_tokens":1000000},
 {"model_id":"claude-opus-5.5","model_name":"Claude Opus 5.5"},
 {"model_id":"claude-opus-5.5","model_name":"a second of the same id"},
 {"model_id":"","model_name":"no id"}]}`, []ModelRow{
-			{ID: "auto", Label: "auto", Efforts: []string{}, Effort: "", Subscription: ""},
+			{ID: "auto", Label: "auto", Efforts: []string{}, Effort: "", Provider: ""},
 			{ID: "claude-opus-5.5", Label: "Claude Opus 5.5", Efforts: []string{}},
 		}},
 		// Two files of the catalog, as the glob gives them.
@@ -86,14 +86,14 @@ kimi-coding     k3                         1.0M     131.1K   yes       yes
 {"model_id":"muse-wonder-1.0","display_label":"a second of the same id","visibility":"visible"},
 {"model_id":"muse-spark-1.3","display_label":"muse-spark-1.3","visibility":"visible","reasoning_effort_variants":[{"tier":"high","description":null}]}]}
 `, []ModelRow{
-			{ID: "muse-wonder-1.0", Label: "muse-wonder-1.0", Efforts: []string{"minimal", "low", "max"}, Effort: "", Subscription: ""},
+			{ID: "muse-wonder-1.0", Label: "muse-wonder-1.0", Efforts: []string{"minimal", "low", "max"}, Effort: "", Provider: ""},
 			{ID: "muse-spark-1.3", Label: "muse-spark-1.3", Efforts: []string{"high"}},
 		}},
 		{"codex", `{"models":[
 {"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low","description":"Fast responses with lighter reasoning"},{"effort":"persistent","description":"Keep working on long-running tasks"}],"shell_type":"unified_exec","visibility":"list"},
 {"slug":"gpt-reserve","display_name":"GPT-Reserve","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low","description":"Fast"}],"shell_type":"unified_exec","visibility":"hide"},
 {"slug":"gpt-6-luna","display_name":"GPT-6-Luna","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"low","description":"Fast"},{"effort":"medium","description":"Balances"},{"effort":"high","description":"Deep"},{"effort":"xhigh","description":"Extra"},{"effort":"max","description":"Maximum"}],"shell_type":"unified_exec","visibility":"list"}]}`, []ModelRow{
-			{ID: "gpt-6.3-astra", Label: "GPT-6.3-Astra", Efforts: []string{"low", "persistent"}, Effort: "medium", Subscription: ""},
+			{ID: "gpt-6.3-astra", Label: "GPT-6.3-Astra", Efforts: []string{"low", "persistent"}, Effort: "medium", Provider: ""},
 			{ID: "gpt-6-luna", Label: "GPT-6-Luna", Efforts: []string{"low", "medium", "high", "xhigh", "max"}, Effort: "medium"},
 		}},
 		// Kimi's tables, the last one's name not the model before it.
@@ -118,7 +118,7 @@ support_efforts = [ "low", "high", "max" ]
 [services.moonshot_search]
 display_name = "not a model's"
 `, []ModelRow{
-			{ID: "kimi-code/kimi-for-coding-highspeed", Label: "K2.7 Code Highspeed", Efforts: []string{}, Effort: "", Subscription: ""},
+			{ID: "kimi-code/kimi-for-coding-highspeed", Label: "K2.7 Code Highspeed", Efforts: []string{}, Effort: "", Provider: ""},
 			bare("kimi-code/k3-turbo"),
 			{ID: "kimi-code/k3", Label: "K3", Efforts: []string{}},
 		}},
@@ -136,7 +136,7 @@ display_name = "not a model's"
 	// Copilot's is a fixed list.
 	seen["copilot"] = true
 	copilot, _ := Lookup("copilot")
-	want := []ModelRow{{ID: "auto", Label: "", Efforts: []string{}, Effort: "", Subscription: ""}, bare("fusion")}
+	want := []ModelRow{{ID: "auto", Label: "", Efforts: []string{}, Effort: "", Provider: ""}, bare("fusion")}
 	if got, err := Models(copilot, context.Background(), nil); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("copilot: %+v, %v; want %+v", got, err, want)
 	}
@@ -154,8 +154,8 @@ display_name = "not a model's"
 		want   []ModelRow
 	}{
 		"no group named id": {
-			store.ModelList{Pick: `(?m)^(?P<subscription>\S+) (\S+) (?P<effort>\S+) (?P<label>.*)$`}, "acme x1 high Acme One\n",
-			[]ModelRow{{ID: "acme/x1", Label: "Acme One", Efforts: []string{"high"}, Effort: "high", Subscription: "acme"}}},
+			store.ModelList{Pick: `(?m)^(?P<provider>\S+) (\S+) (?P<effort>\S+) (?P<label>.*)$`}, "acme x1 high Acme One\n",
+			[]ModelRow{{ID: "acme/x1", Label: "Acme One", Efforts: []string{"high"}, Effort: "high", Provider: "acme"}}},
 		"where a flag": {
 			store.ModelList{JSON: &store.ModelJSON{Rows: "m", ID: "id", Where: map[string]string{"on": "true"}}},
 			`{"m":[{"id":"a","on":true},{"id":"b","on":false},{"id":"c"}]}`, []ModelRow{bare("a")}},

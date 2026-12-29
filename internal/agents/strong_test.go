@@ -150,7 +150,7 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 	// A yard harness file may not set the Esc action of a dialog.
 	const esc = "dialogs[0].esc"
 	wantEsc := "claude.yaml: " + esc + ": only yardr's own harness files answer a dialog"
-	marked := []byte("version: 1\nlabel: Claude\ndialogs:\n  - dialog: auto_mode_setup\n    pattern: '^Teach auto mode'\n    esc: dismisses it with Esc\n")
+	marked := []byte("version: 2\nlabel: Claude\ndialogs:\n  - dialog: auto_mode_setup\n    pattern: '^Teach auto mode'\n    esc: dismisses it with Esc\n")
 	if _, err := load(fstest.MapFS{"claude.yaml": {Data: marked}}, false); err == nil || err.Error() != wantEsc {
 		t.Errorf("a yard's file that sets dialogs[0].esc: %v, want %q", err, wantEsc)
 	}
@@ -171,7 +171,7 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 		{"models.run", "only yardr's own harness files name a command the yard runs", "models: {run: null, list: [a]}\n", "",
 			func(h store.Harness) bool { return h.Models != nil && len(h.Models.Run) > 0 }},
 		{"models.env", "only yardr's own harness files say which command gets a login's variables", "models: {env: null, list: [a]}\n",
-			"version: 1\nlabel: x\nmodels: {file: ~/x, pick: '(x)', env: true}\n",
+			"version: 2\nlabel: x\nmodels: {file: ~/x, pick: '(x)', env: true}\n",
 			func(h store.Harness) bool { return h.Models != nil && h.Models.Env }},
 		{"seed", "only yardr's own harness files name a file the yard writes in a session's home", "seed: null\n", "",
 			func(h store.Harness) bool { return h.Seed != nil }},
@@ -180,7 +180,7 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 		{"brief_args", "only yardr's own harness files add arguments to a start", "brief_args: null\n", "",
 			func(h store.Harness) bool { return len(h.BriefArgs) > 0 }},
 		{"reads", "only yardr's own harness files name a command the yard runs", "reads: null\n",
-			"version: 1\nlabel: x\nreads: {latest: {args: [api, GET, '/s/{session}'], rows: data}}\n",
+			"version: 2\nlabel: x\nreads: {latest: {args: [api, GET, '/s/{session}'], rows: data}}\n",
 			func(h store.Harness) bool { return h.Reads != nil && h.Reads.Latest != nil }},
 	} {
 		t.Run(w.path, func(t *testing.T) {
@@ -202,7 +202,7 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 			if len(hs) != 1 || !w.read(hs[0]) {
 				t.Errorf("a built-in file's %s was not read: %+v", w.path, hs)
 			}
-			null := fstest.MapFS{"claude.yaml": {Data: []byte("version: 1\nlabel: x\n" + w.null)}}
+			null := fstest.MapFS{"claude.yaml": {Data: []byte("version: 2\nlabel: x\n" + w.null)}}
 			if _, err := load(null, false); err == nil || err.Error() != want {
 				t.Errorf("a yard's file that sets %s to null: %v, want %q", w.path, err, want)
 			}
@@ -216,7 +216,7 @@ func TestYardFileMayNotMarkStrong(t *testing.T) {
 		{"a file and the lines read from it", "models: {file: ~/.x/models.toml, from: '^a', to: '^b', pick: '(c)'}\nmemory_dir: .x/{project}/memory\n"},
 		{"a file read as JSON", "models: {file: '~/.x/*.json', json: {rows: rows, id: id, where: {shown: true}}}\n"},
 	} {
-		files := fstest.MapFS{"claude.yaml": {Data: []byte("version: 1\nlabel: x\n" + open.body)}}
+		files := fstest.MapFS{"claude.yaml": {Data: []byte("version: 2\nlabel: x\n" + open.body)}}
 		if _, err := load(files, false); err != nil {
 			t.Errorf("a yard's file with %s: %v", open.name, err)
 		}
