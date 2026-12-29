@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -523,8 +524,12 @@ func takesOperator(r store.Route, operator string) bool {
 // routeNotes are doctor's notes on routes with a comparison that can never
 // be shown: it is on a provider no source answers for, or it names a
 // source that says no limits of itself, so it fails whatever is used and
-// the group takes nothing until a source answers.
-func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group, def string) []string {
+// the group takes nothing until a source answers. A group that starts no
+// agents and one on a key have no windows, so a comparison on a provider's
+// holds for them and only a source's is left to be shown. depots are the
+// yard's, and home and operator say which key file the yard gives a group's
+// sessions.
+func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group, depots []string, home, operator, def string) []string {
 	byName := map[string]store.Group{}
 	for _, g := range groups {
 		byName[g.Name] = g
@@ -537,10 +542,8 @@ func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group
 	}
 	var out []string
 	for _, r := range routes {
-		for _, rg := range r.Groups() {
-			if rg.When == "" {
-				continue
-			}
+		subject := routeSubject(r)
+		for _, rg := range conditionedGroups(r, byName, depots) {
 			// AddRoute stored only what parses; a record that does not is
 			// said nowhere.
 			limits, err := store.ParseQuota(rg.When)
@@ -555,8 +558,9 @@ func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group
 					sourced = true
 				}
 			}
-			if provider {
-				name, kind, ok := groupProvider(as, byName[rg.Name], def)
+			g := byName[rg.Name]
+			if provider && g.StartsAgents(def) && !runsOnKey(home, operator, def, g) {
+				name, kind, ok := groupProvider(as, g, def)
 				if !ok {
 					whose := "its kind " + kind
 					if name != "" {
@@ -566,8 +570,8 @@ func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group
 					if sourced {
 						fails = "the comparison on the provider's windows fails whatever is used"
 					}
-					out = append(out, fmt.Sprintf("route %s (stage %s) puts the condition %s on group %s, and no source answers for %s: %s (limits.kinds)",
-						r.ID, r.Stage, rg.When, rg.Name, whose, fails))
+					out = append(out, fmt.Sprintf("%s puts the condition %s on group %s, and no source answers for %s: %s (limits.kinds)",
+						subject, rg.When, rg.Name, whose, fails))
 				}
 			}
 			seen := map[string]bool{}
@@ -576,8 +580,8 @@ func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group
 					continue
 				}
 				seen[l.Source] = true
-				out = append(out, fmt.Sprintf("route %s (stage %s) puts the condition %s on group %s, and no source named %s says limits of itself: "+
-					"the comparison fails whatever is used (a limits key with no kinds)", r.ID, r.Stage, rg.When, rg.Name, l.Source))
+				out = append(out, fmt.Sprintf("%s puts the condition %s on group %s, and no source named %s says limits of itself: "+
+					"the comparison fails whatever is used (a limits key with no kinds)", subject, rg.When, rg.Name, l.Source))
 			}
 		}
 	}
@@ -588,26 +592,20 @@ func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group
 // A key is billed by use and has no windows, so a comparison on the provider's
 // windows holds for a group whose sessions run on one, and the route reads as
 // a guard on what they spend while it is none. A comparison on a source, as in
-// machine.load<80, gates on a key as on any login, and is not named. home and
-// operator say which key file the yard gives a group's sessions.
-func keyedConditionNotes(home string, routes []store.Route, groups []store.Group, operator, def string) []string {
+// machine.load<80, gates on a key as on any login, and is not named. depots are
+// the yard's, and home and operator say which key file the yard gives a
+// group's sessions.
+func keyedConditionNotes(home string, routes []store.Route, groups []store.Group, depots []string, operator, def string) []string {
 	byName := map[string]store.Group{}
 	for _, g := range groups {
 		byName[g.Name] = g
 	}
 	var out []string
 	for _, r := range routes {
-		subject := "route " + r.ID + " (" + routeWhere(r) + ")"
-		if r.Role != "" {
-			// A seat's row takes no stage, and is named by its role.
-			subject = r.Word()
-			if match := routeMatch(r); match != "" {
-				subject += " (" + match + ")"
-			}
-		}
-		for _, rg := range r.Groups() {
-			g, ok := byName[rg.Name]
-			if rg.When == "" || !ok || !g.StartsAgents(def) {
+		subject := routeSubject(r)
+		for _, rg := range conditionedGroups(r, byName, depots) {
+			g := byName[rg.Name]
+			if !g.StartsAgents(def) {
 				continue
 			}
 			var onProvider []string
@@ -617,12 +615,7 @@ func keyedConditionNotes(home string, routes []store.Route, groups []store.Group
 					onProvider = append(onProvider, strings.TrimSpace(part))
 				}
 			}
-			if len(onProvider) == 0 {
-				continue
-			}
-			// A login that cannot be read gets no note: the session's start says why.
-			login, err := limits.GroupLogin(home, cmp.Or(g.Kind(def), agents.DefaultKind), operator, g)
-			if err != nil || !login.Key {
+			if len(onProvider) == 0 || !runsOnKey(home, operator, def, g) {
 				continue
 			}
 			out = append(out, fmt.Sprintf("%s asks %s of group %s, whose sessions run on an API key: a key has no windows, so this always holds, "+
@@ -630,4 +623,75 @@ func keyedConditionNotes(home string, routes []store.Route, groups []store.Group
 		}
 	}
 	return out
+}
+
+// routeSubject is how doctor's notes on conditions name r: a route by its id
+// and where it takes beads, and a seat's row, which takes no stage, by its
+// role. Either says what of a bead it matches.
+func routeSubject(r store.Route) string {
+	if r.Role == "" {
+		return "route " + r.ID + " (" + routeWhere(r) + ")"
+	}
+	if match := routeMatch(r); match != "" {
+		return r.Word() + " (" + match + ")"
+	}
+	return r.Word()
+}
+
+// conditionedGroups are the yard's groups that r puts a condition on, each
+// once. A route that names the depot template is judged for every depot that
+// has all the groups it names, as that depot's effective routes hold it
+// (store.Route.ResolveForDepot), so one of its conditions may be on several
+// groups.
+func conditionedGroups(r store.Route, byName map[string]store.Group, depots []string) []store.RouteGroup {
+	// A route without the template is the same for every depot, and for none.
+	if !r.Templated() {
+		depots = []string{""}
+	}
+	lacks := func(rg store.RouteGroup) bool {
+		_, ok := byName[rg.Name]
+		return !ok && rg.Name != store.RouteWait
+	}
+	var out []store.RouteGroup
+	for _, depot := range depots {
+		resolved := r.ResolveForDepot(depot).Groups()
+		// A depot that lacks a group of the template is not served by it.
+		if r.Templated() && slices.ContainsFunc(resolved, lacks) {
+			continue
+		}
+		for _, rg := range resolved {
+			if _, ok := byName[rg.Name]; ok && rg.When != "" && !slices.Contains(out, rg) {
+				out = append(out, rg)
+			}
+		}
+	}
+	return out
+}
+
+// runsOnKey reports whether the sessions of g start on an API key, which has
+// no windows. home and operator say which key file the yard gives them. A
+// login that cannot be read is no key: the session's start says why.
+func runsOnKey(home, operator, def string, g store.Group) bool {
+	login, err := limits.GroupLogin(home, cmp.Or(g.Kind(def), agents.DefaultKind), operator, g)
+	return err == nil && login.Key
+}
+
+// routesAndDepots are the yard's routes, in the match order route list prints
+// them, and the names of its depots, which a route that names the depot
+// template is judged for.
+func routesAndDepots(ctx context.Context, st store.API) ([]store.Route, []string, error) {
+	routes, err := st.Routes(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	dispatch.SortRoutes(routes)
+	depots, err := st.Depots(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	var names []string
+	for _, d := range depots {
+		names = append(names, d.Name)
+	}
+	return routes, names, nil
 }

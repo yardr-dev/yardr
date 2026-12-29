@@ -971,13 +971,11 @@ func configNotes(ctx context.Context, st store.API, home string, cat store.Catal
 			notes = append(notes, fmt.Sprintf("%v. Change it: %s crew set %s <key>=<value>, or --unset <key>", err, yardr, r.Name))
 		}
 	}
-	routes, err := st.Routes(ctx)
+	routes, depots, err := routesAndDepots(ctx, st)
 	if err != nil {
 		return nil, err
 	}
-	// In match order, as route list prints them.
-	dispatch.SortRoutes(routes)
-	notes = slices.Concat(notes, narrowedRouteNotes(routes, groups, operator, yardr), keyedConditionNotes(home, routes, groups, operator, all[store.DefaultKindSetting]))
+	notes = slices.Concat(notes, narrowedRouteNotes(routes, groups, operator, yardr), keyedConditionNotes(home, routes, groups, depots, operator, all[store.DefaultKindSetting]))
 	for _, k := range sortedKeys(all) {
 		if _, ok := store.SettingOf(k); !ok {
 			notes = append(notes, fmt.Sprintf("setting %s is stored and nothing reads it (there is: %s). Remove it: %s settings set %s \"\"",
@@ -1006,10 +1004,11 @@ func narrowedRouteNotes(routes []store.Route, groups []store.Group, operator, ya
 	}
 	var notes []string
 	for _, r := range routes {
-		// A group that is gone has no runner to read. The line is
-		// AddRoute's: agents burn a subscription, the rest do not.
+		// A seat's row has no stage to restate, and a group that is gone no
+		// runner to read. The line is AddRoute's: agents burn a
+		// subscription, the rest do not.
 		runner, ok := runners[r.Worker()]
-		if !ok || runner == "herdr" || (r.Originator != nil && *r.Originator == store.OriginatorAny) {
+		if !ok || r.Role != "" || runner == "herdr" || (r.Originator != nil && *r.Originator == store.OriginatorAny) {
 			continue
 		}
 		whose := "the operator's"

@@ -874,7 +874,8 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   failing over to the operator's warns of nothing. A condition
   on a group no limits source answers for fails whatever is used, as a
   comparison that names a source with no limits of its own does: `yardr
-  doctor` notes each such route under `limits`.
+  doctor` notes each such route under `limits`. A group on an API key has
+  no windows, so only a comparison on a source can fail for it.
 - **The choice is made at the claim**, once: a session keeps its group
   until it ends, whatever the window does meanwhile. A bead sent back to
   the stage is routed again and may go to another group. For a stage a

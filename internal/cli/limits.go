@@ -746,9 +746,9 @@ func limitsPart(ctx context.Context, cfg *config.Config, st store.API, uses []li
 		return part, err
 	}
 	groups, unmapped := groupUses(as, uses)
-	// A route's condition on a group no source answers for fails whatever
-	// is used, with a source or without one.
-	routes, err := st.Routes(ctx)
+	// A route's condition that cannot be shown fails whatever is used, with
+	// a limits source in the yard or without one.
+	routes, depots, err := routesAndDepots(ctx, st)
 	if err != nil {
 		return part, err
 	}
@@ -756,7 +756,11 @@ func limitsPart(ctx context.Context, cfg *config.Config, st store.API, uses []li
 	if err != nil {
 		return part, err
 	}
-	gated := routeNotes(as, routes, all, defaultKind(ctx, st))
+	settings, err := st.Settings(ctx)
+	if err != nil {
+		return part, err
+	}
+	gated := routeNotes(as, routes, all, depots, cfg.Home, settings[store.OperatorSetting], settings[store.DefaultKindSetting])
 	if len(as) == 0 {
 		for _, g := range groups {
 			for _, by := range g.by {

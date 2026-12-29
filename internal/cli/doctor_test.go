@@ -763,10 +763,12 @@ func TestDoctorNotesARouteNarrowedOnAGroupWithoutAgents(t *testing.T) {
 	}
 
 	// Another yard burns no subscription either. A group of one needs its
-	// link to exist before the store takes it, so this one is handed over
-	// whole; and a group that is gone has no runner to read.
+	// link to exist before the store takes it, so these are handed over
+	// whole. A seat's row has no stage to restate, so only the route is
+	// noted; and a group that is gone has no runner to read.
 	hal := "hal"
-	narrow := []store.Route{{ID: "r1", Stage: "build", Group: "at-north", Originator: &hal}}
+	narrow := []store.Route{{ID: "r1", Stage: "build", Group: "at-north", Originator: &hal},
+		{ID: "r2", Role: "makers", Group: "at-north", Originator: &hal}}
 	if got := narrowedRouteNotes(narrow, []store.Group{{Name: "at-north", Runner: store.PeerRunner}}, "jo", "yardr"); len(got) != 1 ||
 		!strings.Contains(got[0], "takes only hal's beads to peer group at-north") {
 		t.Errorf("notes on a route narrowed on a peer group: %v", got)
@@ -814,7 +816,9 @@ func shellWords(line string) []string {
 // A key is billed by use and has no windows, so a condition on a window of its
 // provider holds whatever the key spends. Doctor notes each group of a route
 // or seat that has one, whichever file gives the key, and says nothing of the
-// key itself.
+// key itself. It does not also say that the comparison fails, as it does where
+// nothing answers for a group on a login; a source's is judged either way. A
+// route naming the depot template is judged for each depot that has its groups.
 func TestDoctorNotesAConditionOnAGroupOnAnAPIKey(t *testing.T) {
 	t.Parallel()
 	st := userYard(t)
@@ -827,6 +831,14 @@ func TestDoctorNotesAConditionOnAGroupOnAnAPIKey(t *testing.T) {
 	group("builders")
 	group("keyed", "--set", "env_file="+ownFile)
 	group("ghosts", "--set", "env_file="+filepath.Join(t.TempDir(), "gone.env"))
+	// gamma has no builders group, so the template's route does not serve it.
+	for _, depot := range []string{"alpha", "beta", "gamma"} {
+		if err := st.PutDepot(context.Background(), store.Depot{Name: depot, Kind: store.DepotDir, Path: t.TempDir()}, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group("alpha-builders", "--set", "env_file="+ownFile)
+	group("beta-builders")
 	route := func(args ...string) string {
 		t.Helper()
 		return strings.TrimSpace(mustAs(t, st, "jo", append([]string{"route", "add"}, args...)...))
@@ -836,28 +848,67 @@ func TestDoctorNotesAConditionOnAGroupOnAnAPIKey(t *testing.T) {
 	mixed := route("--stage", "build", "--group", "builders@Weekly<80,machine.mem<90")
 	route("--stage", "sign", "--group", "builders@machine.load<80")
 	route("--stage", "land", "--group", "builders")
-	route("--stage", "publish", "--group", "ghosts@Weekly<80")
+	published := route("--stage", "publish", "--group", "ghosts@Weekly<80")
+	sourced := route("--stage", "rollback", "--label", "hotfix", "--group", "keyed@ghost.load<80")
+	templated := route("--stage", "deploy", "--group", "{depot}-builders@Weekly<80", "--else", "keyed@5h<90")
 	mustAs(t, st, "jo", "seat", "add", "makers", "builders@Weekly<80")
+	mustAs(t, st, "jo", "user", "add", "hal")
+	mustAs(t, st, "jo", "seat", "add", "makers", "builders@5h<80", "--originator", "hal")
 
 	note := func(subject, comparisons, group string) string {
 		return subject + " asks " + comparisons + " of group " + group + ", whose sessions run on an API key: " +
 			"a key has no windows, so this always holds, and nothing in the yard limits what the key spends. Set a limit with the provider"
 	}
-	check := func(when string, want ...string) {
+	fails := func(subject, condition, group, why string) string {
+		return subject + " puts the condition " + condition + " on group " + group + ", and " + why
+	}
+	const (
+		unanswered = "no source answers for its kind claude: the condition fails whatever is used (limits.kinds)"
+		halfway    = "no source answers for its kind claude: the comparison on the provider's windows fails whatever is used (limits.kinds)"
+		unsaid     = "no source named ghost says limits of itself: the comparison fails whatever is used (a limits key with no kinds)"
+	)
+	// check compares both parts that speak of conditions: config, on the
+	// keys, and limits, on the comparisons that cannot be shown.
+	check := func(when string, keyed, failing []string) {
 		t.Helper()
 		rep, _ := doctorJSON(t, st)
-		got := rep.State.Config
-		slices.Sort(got)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Fatalf("doctor's config notes %s:\n%s\nwant:\n%s", when, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		var limited []string
+		for _, p := range rep.Optional {
+			if p.Key == "limits" {
+				limited = slices.DeleteFunc(p.Notes, func(n string) bool { return !strings.Contains(n, " puts the condition ") })
+			}
+		}
+		for _, part := range []struct {
+			name      string
+			got, want []string
+		}{{"config", rep.State.Config, keyed}, {"limits", limited, failing}} {
+			got, want := slices.Sorted(slices.Values(part.got)), slices.Sorted(slices.Values(part.want))
+			if !slices.Equal(got, want) {
+				t.Errorf("doctor's %s notes %s:\n%s\nwant:\n%s", part.name, when, strings.Join(got, "\n"), strings.Join(want, "\n"))
+			}
 		}
 	}
 
-	// builders is on the machine's login, ghosts' file cannot be read, and
-	// only keyed has a key, from its own env_file.
+	// builders and beta-builders are on the machine's login, ghosts' file
+	// cannot be read, and only keyed and alpha-builders have a key, from
+	// their own env_file. No source answers for claude.
 	ownNote := note("route "+chained+" (stage verify)", "Weekly<80", "keyed")
-	check("with a key in one group's env_file", ownNote)
+	ofKeys := []string{
+		ownNote,
+		note("route "+templated+" (stage deploy)", "Weekly<80", "alpha-builders"),
+		note("route "+templated+" (stage deploy)", "5h<90", "keyed"),
+	}
+	unreadable := fails("route "+published+" (stage publish)", "Weekly<80", "ghosts", unanswered)
+	noSuchSource := fails("route "+sourced+" (stage rollback, label hotfix)", "ghost.load<80", "keyed", unsaid)
+	check("with a key in two groups' env_files", ofKeys, []string{
+		fails("route "+weekly+" (stage new, label release)", "Weekly<80", "builders", unanswered),
+		fails("route "+chained+" (stage verify)", "5h<90", "builders", unanswered),
+		fails("route "+mixed+" (stage build)", "Weekly<80,machine.mem<90", "builders", halfway),
+		fails("route "+templated+" (stage deploy)", "Weekly<80", "beta-builders", unanswered),
+		fails("seat makers", "Weekly<80", "builders", unanswered),
+		fails("seat makers (originator hal)", "5h<80", "builders", unanswered),
+		unreadable, noSuchSource,
+	})
 
 	// The yard's key file of the operator signs in every group of theirs.
 	keyFile, err := store.HarnessKeyFile(yardEnv(t, st)["YARDR_HOME"], "claude", "jo")
@@ -870,14 +921,15 @@ func TestDoctorNotesAConditionOnAGroupOnAnAPIKey(t *testing.T) {
 	if err := os.WriteFile(keyFile, []byte("ANTHROPIC_API_KEY="+operatorKey+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{
-		ownNote,
+	want := append(ofKeys,
 		note("route "+chained+" (stage verify)", "5h<90", "builders"),
 		note("route "+weekly+" (stage new, label release)", "Weekly<80", "builders"),
 		note("route "+mixed+" (stage build)", "Weekly<80", "builders"),
+		note("route "+templated+" (stage deploy)", "Weekly<80", "beta-builders"),
 		note("seat makers", "Weekly<80", "builders"),
-	}
-	check("with the operator's key file", want...)
+		note("seat makers (originator hal)", "5h<80", "builders"),
+	)
+	check("with the operator's key file", want, []string{unreadable, noSuchSource})
 
 	out, _ := as(t, st, "jo", "doctor")
 	for _, n := range want {
