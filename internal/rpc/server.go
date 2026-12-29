@@ -23,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"reflect"
@@ -294,7 +293,7 @@ func (u *UserServer) SetLimits(lim *limits.Reader) { u.api.readLimits(lim) }
 func (u *UserServer) SetModelLists(lists *agents.ModelLists) { u.api.lists = lists }
 
 func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLists, ask agents.ModelAsk) (*ProvidersBoard, error) {
-	board := &ProvidersBoard{Kinds: []ProviderKind{}, Providers: []ProviderName{}}
+	board := &ProvidersBoard{Kinds: []ProviderKind{}, Providers: []limits.ProviderName{}, Accounts: []limits.Account{}}
 	if st == nil {
 		return board, nil
 	}
@@ -320,10 +319,10 @@ func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLis
 	if err != nil {
 		return nil, err
 	}
-	board.Providers = providerNames(as)
+	board.Providers = limits.ProviderNames(as)
 	for _, h := range agents.Harnesses {
 		row := ProviderKind{
-			Kind: h.Kind, Label: h.Label, Maker: h.Maker,
+			Kind: h.Kind, Label: h.Label, KnownAs: h.KnownAs, Maker: h.Maker,
 			Installed: providerInstalled(h.Kind), Fetch: providerFetch(h),
 			Ways:   append([]string{}, agents.LoginWays(h)...),
 			Groups: []ProviderUse{}, Crew: []ProviderUse{},
@@ -350,7 +349,7 @@ func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLis
 			if row.Kind == kind {
 				row.InUse = true
 				routed := slices.ContainsFunc(routes, func(r store.Route) bool { return r.Names(g.Name) })
-				row.Groups = append(row.Groups, ProviderUse{Name: g.Name, Model: providerModel(g.Config), Provider: providerBurned(as, kind, g.Config), Routed: routed})
+				row.Groups = append(row.Groups, ProviderUse{Name: g.Name, Model: providerModel(g.Config), Provider: limits.ProviderBurned(as, kind, g.Config), Routed: routed})
 				break
 			}
 		}
@@ -367,7 +366,7 @@ func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLis
 			row := &board.Kinds[i]
 			if row.Kind == kind {
 				row.InUse = true
-				row.Crew = append(row.Crew, ProviderUse{Name: r.Name, Model: r.Model, Provider: providerBurned(as, kind, r.Config)})
+				row.Crew = append(row.Crew, ProviderUse{Name: r.Name, Model: r.Model, Provider: limits.ProviderBurned(as, kind, r.Config)})
 				break
 			}
 		}
@@ -398,42 +397,18 @@ func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLis
 			row.Crew[j].Unlisted = k.Crew[row.Crew[j].Name]
 		}
 	}
+	lost, err := limits.SignedOut(ctx, st, st.HomeDir())
+	if err != nil {
+		return nil, err
+	}
+	board.Accounts = limits.Accounts(limits.AccountsOf{Home: st.HomeDir(), Settings: settings, Groups: groups, Crew: crew,
+		Answerers: as, Models: listed, Lost: lost, SignedIn: signedIn})
 	return board, nil
 }
 
 func providerModel(config map[string]any) string {
 	model, _ := config["model"].(string)
 	return model
-}
-
-// providerBurned is the provider an agent of kind with config burns, as the
-// groups and crew pages name it: its provider setting, even where no source
-// answers for it, else its kind's mapping in a source's limits table.
-func providerBurned(as []limits.Answerer, kind string, config map[string]any) string {
-	setting, _ := config["provider"].(string)
-	_, name, _ := limits.Resolve(as, kind, setting)
-	return name
-}
-
-// providerNames is each word a source's limits table maps a kind to, by name,
-// with the maker of the first such kind that has one, the sources read by name
-// as Resolve reads them and each one's kinds by name. A word none of whose
-// kinds has a maker has no entry, nor has a provider setting no source maps.
-func providerNames(as []limits.Answerer) []ProviderName {
-	label := map[string]string{}
-	for _, a := range as {
-		for _, kind := range a.Limits.KindNames() {
-			word := a.Limits.Kinds[kind]
-			if h, _ := agents.Lookup(kind); h.Maker != "" && label[word] == "" {
-				label[word] = h.Maker
-			}
-		}
-	}
-	names := []ProviderName{}
-	for _, word := range slices.Sorted(maps.Keys(label)) {
-		names = append(names, ProviderName{Name: word, Label: label[word]})
-	}
-	return names
 }
 
 // call makes the call name with the arguments body, an array of them or an

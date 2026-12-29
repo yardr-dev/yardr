@@ -22,24 +22,19 @@ var providerFetch = func(h store.Harness) bool {
 	return h.Fetch.For(providerGOOS, providerGOARCH, "") != nil
 }
 
-// ProvidersBoard lists the harness kinds and where this yard uses them, and
-// the maker of each provider word a source maps a kind to.
+// ProvidersBoard lists the harness kinds and where this yard uses them, the
+// maker of each provider word a source maps a kind to, and the yard's accounts.
 type ProvidersBoard struct {
-	Kinds     []ProviderKind `json:"kinds"`
-	Providers []ProviderName `json:"providers"`
-}
-
-// ProviderName is a provider word a source's limits table maps a kind to, and
-// the maker a client shows for it, the word being its fallback.
-type ProviderName struct {
-	Name  string `json:"name"`
-	Label string `json:"label"`
+	Kinds     []ProviderKind        `json:"kinds"`
+	Providers []limits.ProviderName `json:"providers"`
+	Accounts  []limits.Account      `json:"accounts"`
 }
 
 // ProviderKind describes one harness kind and every place it is used.
 type ProviderKind struct {
 	Kind          string        `json:"kind"`
 	Label         string        `json:"label"`
+	KnownAs       string        `json:"known_as"`
 	Maker         string        `json:"maker"`
 	Installed     bool          `json:"installed"`
 	Fetch         bool          `json:"fetch"`

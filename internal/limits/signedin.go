@@ -42,8 +42,23 @@ func (l Login) Scope() string {
 type LoginUse struct {
 	Kind   string
 	Config map[string]any // of the group or the crew member
+	Name   string         // the group's or the crew member's
 	Crew   bool
-	Login  Login // the zero Login where a file of it cannot be read
+	// For is the user of a crew member's conversation session, "" for its main
+	// one and for a group. User is whose login the session is meant to be on:
+	// For, else what the group's login_for says, else the operator.
+	For, User string
+	Login     Login // the zero Login where a file of it cannot be read
+	Err       error // why it cannot
+}
+
+// who is what a person calls the place: a conversation session by its user too,
+// since a crew member has one for each.
+func (u LoginUse) who() string {
+	if u.For != "" {
+		return u.Name + " for " + u.For
+	}
+	return u.Name
 }
 
 // LoginsInUse is the logins that the groups which start agents and the crew's
@@ -56,14 +71,14 @@ func LoginsInUse(home string, groups []store.Group, crew []store.CrewMember, set
 			continue
 		}
 		kind := cmp.Or(g.Kind(def), agents.DefaultKind)
-		l, _ := GroupLogin(home, kind, operator, g)
-		out = append(out, LoginUse{Kind: kind, Config: g.Config, Login: l})
+		l, err := GroupLogin(home, kind, operator, g)
+		out = append(out, LoginUse{Kind: kind, Config: g.Config, Name: g.Name, User: g.EffectiveLogin(operator), Login: l, Err: err})
 	}
 	for _, m := range crew {
 		kind := agents.Kind(m.Config)
 		for _, user := range append([]string{""}, m.ConversationUsers()...) {
-			l, _ := MemberLogin(home, kind, operator, m, user)
-			out = append(out, LoginUse{Kind: kind, Config: m.Config, Crew: true, Login: l})
+			l, err := MemberLogin(home, kind, operator, m, user)
+			out = append(out, LoginUse{Kind: kind, Config: m.Config, Name: m.Name, Crew: true, For: user, User: cmp.Or(user, operator), Login: l, Err: err})
 		}
 	}
 	return out

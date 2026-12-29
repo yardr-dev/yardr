@@ -9356,7 +9356,7 @@ POST /call/TypeSession
 
 ### `Providers`
 
-Lists the yard's harness kinds in display order with where each is used, and the maker of each provider word the yard's sources map a kind to. One row names the kind, label and maker, whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.
+Lists the yard's harness kinds in display order with where each is used, the maker of each provider word the yard's sources map a kind to, and the yard's accounts: each sign-in with who runs on it. One row names the kind, label and maker, whether a herdr group or crew member runs it, the groups and crew members on it with each one's model (empty when the harness's own default applies) and the provider it burns, and the lists of models the yard keeps for it.
 
 A list is what the installed harness said it can run, for one login: groups and crew members whose sessions sign in from the same files share one, and `lists` names them. The yard keeps the last good list of each and answers from it. A call runs a harness's own list command, once and for at most 20 seconds, only for a list it asks for: it waits for one that was never read, or that was read before the harness or a file of the login changed; it has one read less than 10 minutes ago as it is; and it has an older one at once, which is then read again for the next call. A read that fails or finds nothing leaves the rows that were there, with the time they were read, and `unknown` says why; with none there the list is in this answer alone, with its reason. The command is given the variables of that login's env file or key file, as a session is.
 
@@ -9366,7 +9366,7 @@ What a call asks for:
 - `kind`, with `group` or `crew`: the one list that group or crew member would have under that kind, whether they run it or not. With `kind` alone, the one a member not made yet would have.
 - no argument: the list of each group and crew member under the kind they run, and for each of those kinds the one of a member not made yet. It can run many commands and is there for older clients.
 
-Refused are `group` or `crew` without `kind`, both of them, any of the three with `skip_models`, and a kind, group or crew member the yard does not have. It changes nothing in the store. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller.
+Refused are `group` or `crew` without `kind`, both of them, any of the three with `skip_models`, and a kind, group or crew member the yard does not have. It changes nothing in the store. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller. An account's address is in the answer, and a call that came down the edge link plain lets the edge read it; one that came sealed does not.
 
 | argument | type | |
 |---|---|---|
@@ -9385,6 +9385,7 @@ POST /call/Providers
       {
         "kind": "claude",
         "label": "Claude Code",
+        "known_as": "Claude",
         "maker": "Anthropic",
         "installed": true,
         "fetch": true,
@@ -9436,7 +9437,7 @@ POST /call/Providers
         "lists": [
           {
             "new": true,
-            "groups": ["builders", "joiners", "keepers", "workers"],
+            "groups": ["builders", "joiners", "keepers", "reviewers", "workers"],
             "crew": ["signalman", "yardmaster"],
             "read_at": "2026-10-08T09:30:00Z",
             "unknown": "",
@@ -9487,16 +9488,25 @@ POST /call/Providers
       {
         "kind": "codex",
         "label": "Codex",
+        "known_as": "ChatGPT",
         "maker": "OpenAI",
         "installed": false,
         "fetch": true,
         "ways": ["ChatGPT", "API key"],
         "signed_in": "",
-        "in_use": false,
-        "groups": [],
+        "in_use": true,
+        "groups": [
+          {
+            "name": "reviewers",
+            "model": "",
+            "provider": "",
+            "routed": false,
+            "unlisted": []
+          }
+        ],
         "crew": [],
         "models": [],
-        "models_unknown": "not in use",
+        "models_unknown": "not installed",
         "models_earlier": "",
         "lists": [],
         "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
@@ -9522,6 +9532,7 @@ POST /call/Providers
       {
         "kind": "agy",
         "label": "Antigravity",
+        "known_as": "Gemini",
         "maker": "Google",
         "installed": false,
         "fetch": true,
@@ -9547,6 +9558,7 @@ POST /call/Providers
       {
         "kind": "copilot",
         "label": "Copilot",
+        "known_as": "Copilot",
         "maker": "GitHub",
         "installed": false,
         "fetch": true,
@@ -9566,6 +9578,7 @@ POST /call/Providers
       {
         "kind": "grok",
         "label": "Grok",
+        "known_as": "",
         "maker": "xAI",
         "installed": false,
         "fetch": false,
@@ -9591,6 +9604,7 @@ POST /call/Providers
       {
         "kind": "kimi",
         "label": "Kimi",
+        "known_as": "",
         "maker": "Moonshot",
         "installed": false,
         "fetch": false,
@@ -9621,6 +9635,7 @@ POST /call/Providers
       {
         "kind": "opencode",
         "label": "opencode",
+        "known_as": "",
         "maker": "",
         "installed": false,
         "fetch": false,
@@ -9646,6 +9661,7 @@ POST /call/Providers
       {
         "kind": "pi",
         "label": "pi",
+        "known_as": "",
         "maker": "",
         "installed": false,
         "fetch": false,
@@ -9665,6 +9681,7 @@ POST /call/Providers
       {
         "kind": "kiro",
         "label": "Kiro",
+        "known_as": "",
         "maker": "AWS",
         "installed": false,
         "fetch": false,
@@ -9695,6 +9712,7 @@ POST /call/Providers
       {
         "kind": "muse",
         "label": "Muse Code",
+        "known_as": "",
         "maker": "Meta",
         "installed": false,
         "fetch": false,
@@ -9731,6 +9749,41 @@ POST /call/Providers
       {
         "name": "moonshot",
         "label": "Moonshot"
+      }
+    ],
+    "accounts": [
+      {
+        "provider": "claude",
+        "label": "Anthropic",
+        "kind": "claude",
+        "login": "env:63b8a1fb84ff7f002ac3c107f179e49c448b0a67d7b690172516424718fa52bc",
+        "name": "your key",
+        "unknown": "",
+        "way": "key",
+        "by": "key",
+        "user": "jo",
+        "address": "",
+        "signed_in": "yes",
+        "sources": [],
+        "groups": ["builders", "joiners", "keepers", "workers"],
+        "crew": ["signalman", "yardmaster"]
+      },
+      {
+        "provider": "OpenAI",
+        "label": "OpenAI",
+        "kind": "codex",
+        "login": "ambient",
+        "name": "your sign-in",
+        "unknown": "",
+        "way": "program",
+        "by": "login",
+        "user": "jo",
+        "address": "",
+        "signed_in": "lost",
+        "lost_at": "2026-10-08T09:30:00Z",
+        "sources": [],
+        "groups": ["reviewers"],
+        "crew": []
       }
     ]
   }
@@ -9747,6 +9800,7 @@ POST /call/Providers
       {
         "kind": "claude",
         "label": "Claude Code",
+        "known_as": "Claude",
         "maker": "Anthropic",
         "installed": true,
         "fetch": true,
@@ -9798,7 +9852,7 @@ POST /call/Providers
         "lists": [
           {
             "new": true,
-            "groups": ["builders", "joiners", "keepers", "workers"],
+            "groups": ["builders", "joiners", "keepers", "reviewers", "workers"],
             "crew": ["signalman", "yardmaster"],
             "read_at": "2026-10-08T09:30:00Z",
             "unknown": "",
@@ -9849,13 +9903,22 @@ POST /call/Providers
       {
         "kind": "codex",
         "label": "Codex",
+        "known_as": "ChatGPT",
         "maker": "OpenAI",
         "installed": false,
         "fetch": true,
         "ways": ["ChatGPT", "API key"],
         "signed_in": "",
-        "in_use": false,
-        "groups": [],
+        "in_use": true,
+        "groups": [
+          {
+            "name": "reviewers",
+            "model": "",
+            "provider": "",
+            "routed": false,
+            "unlisted": []
+          }
+        ],
         "crew": [],
         "models": [],
         "models_unknown": "not asked",
@@ -9884,6 +9947,7 @@ POST /call/Providers
       {
         "kind": "agy",
         "label": "Antigravity",
+        "known_as": "Gemini",
         "maker": "Google",
         "installed": false,
         "fetch": true,
@@ -9909,6 +9973,7 @@ POST /call/Providers
       {
         "kind": "copilot",
         "label": "Copilot",
+        "known_as": "Copilot",
         "maker": "GitHub",
         "installed": false,
         "fetch": true,
@@ -9928,6 +9993,7 @@ POST /call/Providers
       {
         "kind": "grok",
         "label": "Grok",
+        "known_as": "",
         "maker": "xAI",
         "installed": false,
         "fetch": false,
@@ -9953,6 +10019,7 @@ POST /call/Providers
       {
         "kind": "kimi",
         "label": "Kimi",
+        "known_as": "",
         "maker": "Moonshot",
         "installed": false,
         "fetch": false,
@@ -9983,6 +10050,7 @@ POST /call/Providers
       {
         "kind": "opencode",
         "label": "opencode",
+        "known_as": "",
         "maker": "",
         "installed": false,
         "fetch": false,
@@ -10008,6 +10076,7 @@ POST /call/Providers
       {
         "kind": "pi",
         "label": "pi",
+        "known_as": "",
         "maker": "",
         "installed": false,
         "fetch": false,
@@ -10027,6 +10096,7 @@ POST /call/Providers
       {
         "kind": "kiro",
         "label": "Kiro",
+        "known_as": "",
         "maker": "AWS",
         "installed": false,
         "fetch": false,
@@ -10057,6 +10127,7 @@ POST /call/Providers
       {
         "kind": "muse",
         "label": "Muse Code",
+        "known_as": "",
         "maker": "Meta",
         "installed": false,
         "fetch": false,
@@ -10094,6 +10165,41 @@ POST /call/Providers
         "name": "moonshot",
         "label": "Moonshot"
       }
+    ],
+    "accounts": [
+      {
+        "provider": "claude",
+        "label": "Anthropic",
+        "kind": "claude",
+        "login": "env:63b8a1fb84ff7f002ac3c107f179e49c448b0a67d7b690172516424718fa52bc",
+        "name": "your key",
+        "unknown": "",
+        "way": "key",
+        "by": "key",
+        "user": "jo",
+        "address": "",
+        "signed_in": "yes",
+        "sources": [],
+        "groups": ["builders", "joiners", "keepers", "workers"],
+        "crew": ["signalman", "yardmaster"]
+      },
+      {
+        "provider": "OpenAI",
+        "label": "OpenAI",
+        "kind": "codex",
+        "login": "ambient",
+        "name": "your sign-in",
+        "unknown": "",
+        "way": "program",
+        "by": "login",
+        "user": "jo",
+        "address": "",
+        "signed_in": "lost",
+        "lost_at": "2026-10-08T09:30:00Z",
+        "sources": [],
+        "groups": ["reviewers"],
+        "crew": []
+      }
     ]
   }
 }
@@ -10109,6 +10215,7 @@ POST /call/Providers
       {
         "kind": "claude",
         "label": "Claude Code",
+        "known_as": "Claude",
         "maker": "Anthropic",
         "installed": true,
         "fetch": true,
@@ -10160,7 +10267,7 @@ POST /call/Providers
         "lists": [
           {
             "new": true,
-            "groups": ["builders", "joiners", "keepers", "workers"],
+            "groups": ["builders", "joiners", "keepers", "reviewers", "workers"],
             "crew": ["signalman", "yardmaster"],
             "read_at": "2026-10-08T09:30:00Z",
             "unknown": "",
@@ -10211,16 +10318,25 @@ POST /call/Providers
       {
         "kind": "codex",
         "label": "Codex",
+        "known_as": "ChatGPT",
         "maker": "OpenAI",
         "installed": false,
         "fetch": true,
         "ways": ["ChatGPT", "API key"],
         "signed_in": "",
-        "in_use": false,
-        "groups": [],
+        "in_use": true,
+        "groups": [
+          {
+            "name": "reviewers",
+            "model": "",
+            "provider": "",
+            "routed": false,
+            "unlisted": []
+          }
+        ],
         "crew": [],
         "models": [],
-        "models_unknown": "not in use",
+        "models_unknown": "not installed",
         "models_earlier": "",
         "lists": [],
         "efforts": ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"],
@@ -10246,6 +10362,7 @@ POST /call/Providers
       {
         "kind": "agy",
         "label": "Antigravity",
+        "known_as": "Gemini",
         "maker": "Google",
         "installed": false,
         "fetch": true,
@@ -10271,6 +10388,7 @@ POST /call/Providers
       {
         "kind": "copilot",
         "label": "Copilot",
+        "known_as": "Copilot",
         "maker": "GitHub",
         "installed": false,
         "fetch": true,
@@ -10290,6 +10408,7 @@ POST /call/Providers
       {
         "kind": "grok",
         "label": "Grok",
+        "known_as": "",
         "maker": "xAI",
         "installed": false,
         "fetch": false,
@@ -10315,6 +10434,7 @@ POST /call/Providers
       {
         "kind": "kimi",
         "label": "Kimi",
+        "known_as": "",
         "maker": "Moonshot",
         "installed": false,
         "fetch": false,
@@ -10345,6 +10465,7 @@ POST /call/Providers
       {
         "kind": "opencode",
         "label": "opencode",
+        "known_as": "",
         "maker": "",
         "installed": false,
         "fetch": false,
@@ -10370,6 +10491,7 @@ POST /call/Providers
       {
         "kind": "pi",
         "label": "pi",
+        "known_as": "",
         "maker": "",
         "installed": false,
         "fetch": false,
@@ -10389,6 +10511,7 @@ POST /call/Providers
       {
         "kind": "kiro",
         "label": "Kiro",
+        "known_as": "",
         "maker": "AWS",
         "installed": false,
         "fetch": false,
@@ -10419,6 +10542,7 @@ POST /call/Providers
       {
         "kind": "muse",
         "label": "Muse Code",
+        "known_as": "",
         "maker": "Meta",
         "installed": false,
         "fetch": false,
@@ -10456,6 +10580,41 @@ POST /call/Providers
         "name": "moonshot",
         "label": "Moonshot"
       }
+    ],
+    "accounts": [
+      {
+        "provider": "claude",
+        "label": "Anthropic",
+        "kind": "claude",
+        "login": "env:63b8a1fb84ff7f002ac3c107f179e49c448b0a67d7b690172516424718fa52bc",
+        "name": "your key",
+        "unknown": "",
+        "way": "key",
+        "by": "key",
+        "user": "jo",
+        "address": "",
+        "signed_in": "yes",
+        "sources": [],
+        "groups": ["builders", "joiners", "keepers", "workers"],
+        "crew": ["signalman", "yardmaster"]
+      },
+      {
+        "provider": "OpenAI",
+        "label": "OpenAI",
+        "kind": "codex",
+        "login": "ambient",
+        "name": "your sign-in",
+        "unknown": "",
+        "way": "program",
+        "by": "login",
+        "user": "jo",
+        "address": "",
+        "signed_in": "lost",
+        "lost_at": "2026-10-08T09:30:00Z",
+        "sources": [],
+        "groups": ["reviewers"],
+        "crew": []
+      }
     ]
   }
 }
@@ -10466,6 +10625,7 @@ POST /call/Providers
 | `kinds` | array | the harness kinds in display order |
 | `kinds[].kind` | string | the harness kind |
 | `kinds[].label` | string | the harness's display label |
+| `kinds[].known_as` | string | the name people know the harness by, `ChatGPT` for Codex; empty where its harness file names none |
 | `kinds[].maker` | string | who makes the harness, not the provider a group or crew member of it burns; empty where its harness file names none |
 | `kinds[].installed` | bool | whether the kind's executable is on the daemon's PATH |
 | `kinds[].fetch` | bool | whether yardr pins a file of this kind for the yard's system and architecture |
@@ -10509,10 +10669,30 @@ POST /call/Providers
 | `providers` | array | each provider word a source's limits table maps a kind to, by name; empty where none does |
 | `providers[].name` | string | the word |
 | `providers[].label` | string | the maker of the first kind that maps to the word and has one, such as `Anthropic` |
+| `accounts` | array | the yard's accounts, one for each sign-in: a provider, a harness and a login together; by label, those whose provider is not known last |
+| `accounts[].provider` | string | who is paid, by the first that says: the `provider` setting of the group or crew member, the mapping of its kind in a source's limits table, the provider its model's row names (for opencode and pi the front of the model's id), the maker of the harness; empty where none does, as for opencode with no model |
+| `accounts[].label` | string | what a person reads for it: the `label` that `providers` has for the word, else the maker of that name whatever its capitals, else the word; accounts with one `label` stand under one heading |
+| `accounts[].kind` | string | the harness kind |
+| `accounts[].login` | string | the login, in the word `ProviderStatus` has for it: `ambient` for the machine's, else `env:` and a digest of the entries that carry it; `unknown:` and who runs on it where it cannot be told |
+| `accounts[].name` | string | what to call the account, the same in every client: the address of its login where the yard can read one, else `your key` or `ada's key` for a key file, `your sign-in` for the machine's login, `own sign-in of nightshift` or `own key of nightshift` for one an env file carries, `env file of nightshift` where the yard cannot tell what the file carries, `not known` where the login cannot be told. `your` is the operator's, and a crew member's session for one user is called `porter for ada` |
+| `accounts[].unknown` | string | why the login cannot be told: a file of it cannot be read, or an `env_command`, which is not run to find out; else empty |
+| `accounts[].way` | string | how the login reaches a session: `env_file`, `env_command`, `key` (the yard's key file) or `program` (the harness's own login on the machine), as in [`PutCrewSettings`](#putcrewsettings); empty for a file that cannot be read |
+| `accounts[].by` | string | `login`, or `key` for an API key, which is billed by use; empty where the yard cannot tell, as for opencode and pi |
+| `accounts[].user` | string | whose login it is: the operator for the machine's, the user of a key file, else the user the group or session with the env file is set for |
+| `accounts[].address` | string | the address the login names, which Claude Code alone writes where yardr reads it; else empty |
+| `accounts[].signed_in` | string | `yes`, `lost` for one that `ProviderStatus` lists in `signed_out`, or empty where the yard cannot tell |
+| `accounts[].lost_at` | time, may be absent | when a session last stopped because the login was lost; absent where it is not `lost` |
+| `accounts[].sources` | array of string | the sources that say its limits; empty where none does, for a key of Claude Code or Codex, which no source is asked about, and where the login cannot be told |
+| `accounts[].groups` | array of string | the groups that start agents on it, paused ones too |
+| `accounts[].crew` | array of string | the crew members with a session on it; one whose sessions for several users run on several logins stands in each |
 
 `provider` of a group or crew member is the name of what it burns, read from the sources' limits tables alone, with no command run: its `provider` setting where it has one, even where no source lists it, else the mapping of its kind in the limits table of the first source by name that lists the kind, else empty. Its kind is that of the row that lists it, so a member that names none is read under the yard's default kind. The groups and crew pages of the web UI show the same name, except that they apply no default kind.
 
 `providers` names the maker of each word, once, for a client that shows a provider by it: the words are those of every source's table, whether a group or crew member burns them or not, so the words `ProviderStatus` keys its `limits` by find their label here too. A client shows the `label` and falls back to the `name`. The `label` is the maker of the first kind that maps to the word and has one, reading the sources by name, the order a kind is resolved to its word in, and each source's kinds by name: where kinds of different makers map to one word, the first wins. A word none of whose kinds has a maker is absent, and so is a `provider` setting that no source maps.
+
+The limits of an account are the rows of `ProviderStatus.limits` whose `source` is one of its `sources`, whose `provider` is its `provider` and whose `login` is its `login`: at most one row for each source, and none before the daemon has told of it. Several sources answer for an account where its groups reach the provider in different ways, one by its `provider` setting and another by its kind. Two accounts may lead to one row, as two harnesses on `ambient` at one provider do: each harness keeps a login of its own, and the yard cannot see whether they are one person's.
+
+`accounts` is worked out at each call from the settings, the env files, the key files and the address in a login's own folder, with no command run, so a client may ask with `skip_models` whenever a group is set. No key is in it and no path, in `unknown` neither. A sign-in that nobody runs on is listed with empty `groups` and `crew` where the yard knows that it holds: the operator's key file, and the machine's login of a kind whose `signed_in` is `login`, but for a harness that takes the key of any provider (opencode, pi), of whose login the yard cannot tell.
 
 ### `ProviderStatus`
 

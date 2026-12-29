@@ -79,7 +79,7 @@ func ReadLogin(home, kind, user, file string) (Login, error) {
 	if file != "" {
 		f, err := store.ReadEnvFile(file)
 		if err != nil {
-			return Login{}, err
+			return Login{}, &unreadFile{err, "the env file", file}
 		}
 		l.own = f.Env
 	}
@@ -117,10 +117,19 @@ func readKeyFile(home string, h store.Harness, user string) ([]string, error) {
 	}
 	f, err := store.ReadEnvFile(path)
 	if err != nil {
-		return nil, err
+		return nil, &unreadFile{err, "the key file", path}
 	}
 	return f.Env, nil
 }
+
+// unreadFile is a file of a login that cannot be read: the error, which names
+// its path, with what to call the file where no path may stand.
+type unreadFile struct {
+	error
+	what, path string
+}
+
+func (e *unreadFile) Unwrap() error { return e.error }
 
 // GroupLogin is the login the sessions of g, which run kind, start on. Only the
 // herdr runner gives a session the yard's key file, so a group of another

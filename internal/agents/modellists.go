@@ -381,13 +381,23 @@ func (m envFiles) read(path, what string) envFile {
 	f := envFile{at: changedAt(path)}
 	if read, err := store.ReadEnvFile(path); err == nil {
 		f.env = read.Env
-	} else if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
-		f.unread = what + ": " + pe.Err.Error()
 	} else {
-		f.unread = strings.ReplaceAll(err.Error(), "env_file "+path, what)
+		f.unread = Unread(err, what, path)
 	}
 	m[path] = f
 	return f
+}
+
+// Unread is err, why store.ReadEnvFile did not read the file at path, for an
+// answer that may hold no path: what stands in its place.
+func Unread(err error, what, path string) string {
+	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+		return what + ": " + pe.Err.Error()
+	}
+	if full, err := store.ExpandPath(path); err == nil {
+		path = full // as the error names it
+	}
+	return strings.ReplaceAll(err.Error(), "env_file "+path, what)
 }
 
 // changedAt is when the file at path last changed, 0 where there is none.

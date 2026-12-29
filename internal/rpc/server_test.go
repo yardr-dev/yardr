@@ -191,6 +191,9 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if empty.Accounts == nil || len(empty.Accounts) != 0 {
+		t.Fatalf("empty accounts = %v, want an empty list", empty.Accounts)
+	}
 	if empty.Providers == nil || len(empty.Providers) != 0 {
 		t.Fatalf("empty providers = %v, want an empty list", empty.Providers)
 	}
@@ -240,6 +243,9 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	if claude == nil {
 		t.Fatal("claude kind absent")
 	}
+	if claude.KnownAs != "Claude" {
+		t.Errorf("claude known_as = %q, want Claude", claude.KnownAs)
+	}
 	if !claude.InUse || claude.SignedIn != "login" || len(claude.Groups) != 2 || claude.Groups[0].Name != "builders" || claude.Groups[0].Model != "opus" ||
 		len(claude.Crew) != 1 || claude.Crew[0].Name != "yardmaster" || claude.Crew[0].Model != "sonnet" {
 		t.Fatalf("claude row = %+v", claude)
@@ -265,7 +271,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	}
 	// The makers table names the one word a source maps, and not the setting
 	// that no source does.
-	if want := []ProviderName{{Name: "claude", Label: "Anthropic"}}; !slices.Equal(board.Providers, want) {
+	if want := []limits.ProviderName{{Name: "claude", Label: "Anthropic"}}; !slices.Equal(board.Providers, want) {
 		t.Errorf("providers = %v, want %v", board.Providers, want)
 	}
 	if len(claude.Models) != 2 || claude.ModelsUnknown != "" {
@@ -284,6 +290,9 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	}
 	if !slices.Equal(board.Providers, short.Providers) {
 		t.Fatalf("short providers = %v, want %v", short.Providers, board.Providers)
+	}
+	if len(short.Accounts) != 3 || !reflect.DeepEqual(board.Accounts, short.Accounts) {
+		t.Errorf("short accounts = %+v, want the three of the whole answer: %+v", short.Accounts, board.Accounts)
 	}
 	for i := range board.Kinds {
 		full := board.Kinds[i]
@@ -325,7 +334,7 @@ func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
 	}
 	declare("ant", "{ kimi: shared, codex: shared }")
 	declare("bee", "{ grok: shared, copilot: github, pi: bare }")
-	wantProviders := []ProviderName{{Name: "claude", Label: "Anthropic"}, {Name: "github", Label: "GitHub"}, {Name: "shared", Label: "OpenAI"}}
+	wantProviders := []limits.ProviderName{{Name: "claude", Label: "Anthropic"}, {Name: "github", Label: "GitHub"}, {Name: "shared", Label: "OpenAI"}}
 	for range 20 {
 		ordered, err := providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{})
 		if err != nil {
@@ -736,6 +745,29 @@ func TestProviderStatusReadsTheStoreAlone(t *testing.T) {
 	must(err)
 	_, err = st.PutCrew(ctx, store.CrewMember{Name: "porter", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_for_ada": crewFile}}, "jo")
 	must(err)
+	// Each account finds its own rows of limits here, by its sources, provider
+	// and login, and is lost where this lists its login.
+	providers, err := providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{Skip: true})
+	must(err)
+	status, err := providerStatus(ctx, st)
+	must(err)
+	found := map[string]int{}
+	for _, a := range providers.Accounts {
+		if a.Kind != "claude" {
+			continue
+		}
+		for _, row := range status.Limits {
+			if slices.Contains(a.Sources, row.Source) && row.Provider == a.Provider && row.Login == a.Login {
+				found[a.Login]++
+			}
+		}
+		if lost := a.SignedIn == "lost"; lost != (a.Login == "ambient") || lost == a.LostAt.IsZero() {
+			t.Errorf("account %+v, want the machine's login alone lost", a)
+		}
+	}
+	if want := map[string]int{"ambient": 1}; !maps.Equal(found, want) {
+		t.Errorf("rows of limits by the login of claude's accounts = %v, want %v: none is a key's", found, want)
+	}
 	for _, login := range []string{groupLogin, crewLogin, "env:gone"} {
 		must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "claude", "reason": store.ReasonNotLoggedIn, "login": login}))
 	}

@@ -309,7 +309,8 @@ token, as it reads every plain call; over a sealed channel the screen
 crosses as ciphertext and no token crosses with it. `SessionAction`, the latest
 thing that session's agent did, and `Line`, a depot's line, and `ReadyStages`,
 the yard's ready stages, and `Providers` and `ProviderStatus`, the providers
-board and what the daemon last read of their limits, and `SourceStatus`, how
+board, with the address of each account the yard can read one of, and what the
+daemon last read of their limits, and `SourceStatus`, how
 each source last answered, and `Limits`, the current limits, and `Groups` and
 `Routes`, the yard's groups and routes, cross the same way. A member's device
 is answered as for a method the yard does not have.
