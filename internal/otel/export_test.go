@@ -21,8 +21,6 @@ import (
 	"yardr.dev/yardr/internal/storetest"
 )
 
-func TestMain(m *testing.M) { storetest.Main(m) }
-
 // collector is an OTLP/HTTP endpoint that keeps what it is sent.
 type collector struct {
 	*httptest.Server

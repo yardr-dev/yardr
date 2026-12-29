@@ -54,9 +54,6 @@ func init() {
 	}
 }
 
-// Main runs the package's tests (kept so test packages need no changes).
-func Main(m *testing.M) { os.Exit(m.Run()) }
-
 // New returns a store API on a fresh file in the test's temp dir.
 func New(t testing.TB) store.API {
 	t.Helper()
