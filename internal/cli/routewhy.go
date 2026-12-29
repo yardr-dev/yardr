@@ -414,30 +414,31 @@ func groupProvider(as []limits.Answerer, g store.Group, def string) (name, kind 
 	return name, kind, ok
 }
 
-// groupEnvFile is the env_file setting of g, "" where it names none. Two
-// groups naming one file read one login's windows; two naming different
-// files read each their own.
-func groupEnvFile(g store.Group) string {
-	file, _ := g.Config["env_file"].(string)
-	return file
-}
-
 // sameProvider are the warnings for a route that falls through to a group
 // as used up as the one it passed over: a group with no condition that
-// burns the provider of a conditioned group before it, on the same login. It
-// is judged by none of the windows being used up, so it takes the beads the
-// conditioned group was passed over for until they are. Two groups on one
-// login's windows read one answer; two on different logins read each their
-// own, so a personal group failing over to the operator's warns of nothing.
-func sameProvider(as []limits.Answerer, groups map[string]store.Group, r store.Route, def string) []string {
+// burns the provider of a conditioned group before it, on the login its
+// sessions start on. It is judged by none of the windows being used up, so
+// it takes the beads the conditioned group was passed over for until they
+// are. Two groups on one login's windows read one answer; two on different
+// logins read each their own, so a personal group failing over to the
+// operator's warns of nothing. A group on an API key, which has no windows,
+// or on a login whose file cannot be read, is neither warned of nor kept as
+// a conditioned group. home and operator say which key file the yard gives a
+// group's sessions.
+func sameProvider(as []limits.Answerer, groups map[string]store.Group, r store.Route, def, home, operator string) []string {
 	var out []string
-	type providerLogin struct{ provider, envFile string }
-	gated := map[providerLogin]string{} // provider and env_file -> first conditioned group
+	type providerLogin struct{ provider, login string }
+	gated := map[providerLogin]string{} // provider and login -> first conditioned group
 	for _, rg := range r.Groups() {
 		if rg.Name == store.RouteWait {
 			break // it ends the route, and burns nothing
 		}
-		name, _, _ := groupProvider(as, groups[rg.Name], def)
+		name, kind, _ := groupProvider(as, groups[rg.Name], def)
+		// The entries of a login can be secrets, so the key holds the digest
+		// of them that the dispatcher tells logins apart by.
+		login, err := limits.GroupLogin(home, kind, operator, groups[rg.Name])
+		key := providerLogin{name, limits.EnvScope(login.Entries)}
+		hasWindows := err == nil && !login.Key
 		if rg.When != "" {
 			comparesProvider := false
 			if limits, err := store.ParseQuota(rg.When); err == nil {
@@ -448,16 +449,14 @@ func sameProvider(as []limits.Answerer, groups map[string]store.Group, r store.R
 					}
 				}
 			}
-			if comparesProvider {
-				key := providerLogin{name, groupEnvFile(groups[rg.Name])}
-				if _, seen := gated[key]; !seen && name != "" {
+			if comparesProvider && hasWindows && name != "" {
+				if _, seen := gated[key]; !seen {
 					gated[key] = rg.Name
 				}
 			}
 			continue
 		}
-		key := providerLogin{name, groupEnvFile(groups[rg.Name])}
-		if first, same := gated[key]; same {
+		if first, same := gated[key]; same && hasWindows {
 			out = append(out, fmt.Sprintf("%s burns provider %s, as %s does, and has no condition: a bead that passes over %s goes on to %s "+
 				"until the same windows are used up. Give it a condition of its own (%s@<window><<percent>) or name a group of another provider",
 				rg.Name, name, first, first, rg.Name, rg.Name))
@@ -471,10 +470,10 @@ func sameProvider(as []limits.Answerer, groups map[string]store.Group, r store.R
 }
 
 // routeWarnings is sameProvider for a route just added, from the yard's
-// sources and groups, and the personal-login warning for a route taking
-// operator beads to a personal group. A yard that cannot be read warns of
-// nothing: the route is added either way.
-func routeWarnings(ctx context.Context, st store.API, r store.Route) []string {
+// sources and groups and the logins its home keeps, and the personal-login
+// warning for a route taking operator beads to a personal group. A yard that
+// cannot be read warns of nothing: the route is added either way.
+func routeWarnings(ctx context.Context, st store.API, home string, r store.Route) []string {
 	all, err := st.Groups(ctx)
 	if err != nil {
 		return nil
@@ -485,15 +484,13 @@ func routeWarnings(ctx context.Context, st store.API, r store.Route) []string {
 	}
 	var out []string
 	settings, settingsErr := st.Settings(ctx)
+	operator := settings[store.OperatorSetting]
 	if settingsErr == nil && r.Role != "" {
-		out = store.SeatWarnings(r, groups, settings[store.OperatorSetting])
-	} else if settingsErr == nil && takesOperator(r, settings[store.OperatorSetting]) {
+		out = store.SeatWarnings(r, groups, operator)
+	} else if settingsErr == nil && takesOperator(r, operator) {
 		if g, ok := groups[r.Worker()]; ok {
-			if who := g.LoginFor(); who != "" {
-				operator := settings[store.OperatorSetting]
-				if who != operator {
-					out = append(out, fmt.Sprintf("first group %s declares login_for=%s, and the route takes the operator's beads: it burns %s's login for the operator's work", g.Name, who, who))
-				}
+			if who := g.LoginFor(); who != "" && who != operator {
+				out = append(out, fmt.Sprintf("first group %s declares login_for=%s, and the route takes the operator's beads: it burns %s's login for the operator's work", g.Name, who, who))
 			}
 		}
 	}
@@ -504,7 +501,7 @@ func routeWarnings(ctx context.Context, st store.API, r store.Route) []string {
 	if err != nil {
 		return out
 	}
-	return append(out, sameProvider(as, groups, r, defaultKind(ctx, st))...)
+	return append(out, sameProvider(as, groups, r, defaultKind(ctx, st), home, operator)...)
 }
 
 // takesOperator reports whether the route takes operator beads: one without

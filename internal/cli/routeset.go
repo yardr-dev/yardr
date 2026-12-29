@@ -80,7 +80,7 @@ group until its session ends; the next claim takes the new chain.`,
 			if err != nil {
 				return err
 			}
-			for _, w := range routeWarnings(c.Context(), st, ch.Is) {
+			for _, w := range routeWarnings(c.Context(), st, a.home(), ch.Is) {
 				fmt.Fprintf(c.ErrOrStderr(), "warning: route %s: %s\n", ch.Is.ID, w)
 			}
 			changes := routeChanges(ch.Was, ch.Is)

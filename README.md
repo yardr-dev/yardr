@@ -53,8 +53,9 @@ says which are missing, and [docs/install.md](docs/install.md) has the rest.
 - **Stage and flow**: a stage is one step of a bead's life (`new`, `review`);
   a flow is the stages and the moves allowed between them. A flow does not
   say who works a stage.
-- **Route**: which group takes the beads of a stage. A rule, not an
-  assignment of one bead.
+- **Route and seat**: who takes the beads of a stage. A route names a group
+  for the stage; where a line's stages name roles, a seat names the groups for
+  each role. A rule, not an assignment of one bead.
 - **Group and runner**: a group is who works a stage, and its runner is how
   the work starts: `herdr` (an agent), `exec` (a command), `manual` (people)
   or `peer` (another yard). Not a role: a role is a group plus a prompt file.
@@ -138,9 +139,9 @@ may push a fix onto your pull request's branch as its GitHub App, so keep
 ## Licence
 
 Source-available under the Functional Source License, FSL-1.1-ALv2
-([LICENSE](LICENSE)): use, change and run it for anything except a competing
-product or service; each release becomes Apache 2.0 two years after it was
-made available.
+([LICENSE](LICENSE)): use, change and run it for anything except a
+competing commercial product or service; each release becomes Apache 2.0 two
+years after it was made available.
 
 The licence covers the code. It does not cover the name yardr or the ram,
 which are the project's marks (the FSL's Trademarks clause): a fork takes a

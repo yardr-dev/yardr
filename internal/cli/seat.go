@@ -222,7 +222,7 @@ func (a *app) seatRow(c *cobra.Command, role, originator string) (store.API, *st
 }
 
 func (a *app) warnSeat(c *cobra.Command, st store.API, r store.Route) {
-	for _, w := range routeWarnings(c.Context(), st, r) {
+	for _, w := range routeWarnings(c.Context(), st, a.home(), r) {
 		fmt.Fprintf(c.ErrOrStderr(), "warning: seat %s: %s\n", r.Role, w)
 	}
 }

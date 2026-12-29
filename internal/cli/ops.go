@@ -1059,7 +1059,7 @@ cannot: why this route is there. route list prints it.`,
 			}
 			// The route is the operator's to write: what cannot work as it
 			// reads is said, and the route stands.
-			for _, w := range routeWarnings(c.Context(), st, *saved) {
+			for _, w := range routeWarnings(c.Context(), st, a.home(), *saved) {
 				fmt.Fprintf(c.ErrOrStderr(), "warning: route %s: %s\n", saved.ID, w)
 			}
 			return a.out(c.OutOrStdout(), saved, func(w io.Writer) { fmt.Fprintln(w, saved.ID) })

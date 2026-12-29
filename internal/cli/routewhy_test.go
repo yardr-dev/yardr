@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -542,27 +544,58 @@ func TestRouteAddWarnsOfAFurtherGroupOnTheSameProvider(t *testing.T) {
 }
 
 // route add warns of a further group on the same provider only when the two
-// read one login: a personal group failing over to the operator's, on
-// different logins, warns of nothing, while two groups on one file warn as
-// before.
+// groups' sessions start on one login that has windows: a personal group
+// failing over to the operator's, on different logins, warns of nothing, while
+// two env files that name one login folder warn. A group on an API key, or
+// whose env file cannot be read, is never warned of.
 func TestRouteAddWarnsOnlyWhenTheTwoGroupsShareOneLogin(t *testing.T) {
 	t.Parallel()
 	a, st, ran := quotaCLI(t)
 	ctx := context.Background()
-	for _, g := range []store.Group{
-		{Name: "own", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": "/logins/own.env"}},
-		{Name: "spare", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": "/logins/spare.env"}},
-		{Name: "twin", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": "/logins/own.env"}},
-		{Name: "spare-twin", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": "/logins/spare.env"}},
-	} {
-		if err := st.PutGroup(ctx, g, "me"); err != nil {
+	for _, user := range []string{"hal", "ada", "bo"} {
+		if _, err := st.AddUser(ctx, user, "me"); err != nil {
 			t.Fatal(err)
 		}
 	}
+	dir := t.TempDir()
+	envFile := func(name, entry string) string {
+		t.Helper()
+		path := filepath.Join(dir, name+".env")
+		if err := os.WriteFile(path, []byte(entry+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	own := envFile("own", "CLAUDE_CONFIG_DIR="+dir+"/own")
+	spare := envFile("spare", "CLAUDE_CONFIG_DIR="+dir+"/spare")
+	absent := filepath.Join(dir, "absent.env")
+	for name, config := range map[string]map[string]any{
+		"own":        {"env_file": own},
+		"spare":      {"env_file": spare},
+		"twin":       {"env_file": own},
+		"spare-twin": {"env_file": spare},
+		"copy":       {"env_file": envFile("copy", "CLAUDE_CONFIG_DIR="+dir+"/own")},
+		"capped":     {"env_file": envFile("capped", "GOMAXPROCS=2")},
+		"plain":      {},
+		"ada-own":    {"login_for": "ada"},
+		"bo-own":     {"login_for": "bo"},
+		"lost":       {"env_file": absent},
+		"lost-twin":  {"env_file": absent},
+	} {
+		config["kind"] = "claude"
+		if err := st.PutGroup(ctx, store.Group{Name: name, Runner: "herdr", Config: config}, "me"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Set once the groups are in: after it, only the operator edits them.
+	if err := st.SetSetting(ctx, store.OperatorSetting, "hal", "me"); err != nil {
+		t.Fatal(err)
+	}
 	for i, tc := range []struct {
 		args  []string
-		first string // the conditioned group the warning compares with
-		warn  string // the group warned of, "" for none
+		keys  []string // the users whose claude key file the yard keeps
+		first string   // the conditioned group the warning compares with
+		warn  string   // the group warned of, "" for none
 	}{
 		// Different logins read different windows: the failover is real.
 		{args: []string{"--group", "own@Weekly<80", "--else", "spare"}},
@@ -573,13 +606,41 @@ func TestRouteAddWarnsOnlyWhenTheTwoGroupsShareOneLogin(t *testing.T) {
 		// A later condition on another login must not hide that login's
 		// own unconditioned fallback from the warning.
 		{args: []string{"--group", "own@Weekly<80", "--else", "spare@Weekly<80", "--else", "spare-twin"}, first: "spare", warn: "spare-twin"},
+		// Two files that name one login folder are one login.
+		{args: []string{"--group", "own@Weekly<80", "--else", "copy"}, first: "own", warn: "copy"},
+		// A file that sets no login leaves the machine's login.
+		{args: []string{"--group", "capped@Weekly<80", "--else", "plain"}, first: "capped", warn: "plain"},
+		// A key has no windows: the operator's, which both groups are given.
+		{args: []string{"--group", "plain@Weekly<80", "--else", "a"}, keys: []string{"hal"}},
+		// Each user's own key is a key too.
+		{args: []string{"--originator", "ada", "--group", "ada-own@Weekly<80", "--else", "bo-own"}, keys: []string{"ada", "bo"}},
+		// A file that cannot be read says no login to share.
+		{args: []string{"--group", "lost@Weekly<80", "--else", "lost-twin"}},
 	} {
+		// The yard keeps its key files under its home: one home to a case.
+		home := t.TempDir()
+		a.cfg = &config.Config{Home: home}
+		for _, user := range tc.keys {
+			path, err := store.HarnessKeyFile(home, "claude", user)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("ANTHROPIC_API_KEY=sk-"+user+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 		errs := captureStderr(t)
 		id, err := routeErr(t, a, errs, append([]string{"add", "--stage", "new", "--label", "case-" + strconv.Itoa(i+1)}, tc.args...)...)
 		if err != nil {
 			t.Fatalf("route add %v: %v", tc.args, err)
 		}
 		id = strings.TrimSpace(id)
+		if routes, _ := st.Routes(ctx); len(routes) != i+1 {
+			t.Fatalf("route add %v: the yard has %d routes, want %d: the route is added whatever is warned of", tc.args, len(routes), i+1)
+		}
 		got := errs.String()
 		if tc.warn == "" {
 			if got != "" {
