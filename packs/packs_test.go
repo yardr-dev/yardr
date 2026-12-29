@@ -803,10 +803,13 @@ func TestEveryPackAskParsesAndResolves(t *testing.T) {
 	}
 	files := packFiles(t)
 	required := map[string]struct {
+		kind     string
 		question string
 		context  []string
+		done     string
 	}{
 		"contributors/flows/issue/decide.md": {
+			kind:     store.AskMoves,
 			question: "Where should this bead go next?",
 			context: []string{
 				"The bead tracks an outside issue; what it needs is in its notes.",
@@ -814,12 +817,25 @@ func TestEveryPackAskParsesAndResolves(t *testing.T) {
 			},
 		},
 		"contributors/flows/pr/decide.md": {
+			kind:     store.AskMoves,
 			question: "Where should this bead go next?",
 			context: []string{
 				"The bead tracks an outside pull request; what it needs is in its notes.",
 				"Pick merged only when GitHub says the pull request is merged: the pick ends tracking.",
 				"To run the posting again, move by hand to review-post once the stored review is put right.",
 			},
+		},
+		// A person can move a bead here without a test note, and some depots
+		// have no test command for the landing to run.
+		"starter/flows/default/clear.md": {
+			kind:     store.AskChoice,
+			question: "Should this bead land?",
+			context: []string{
+				"Landing it is now your call. No agent works on it while it waits here.",
+				"What was built and which checks were run is in the bead's notes.",
+				"The diff is on the branch named above when you want to look at it yourself.",
+			},
+			done: "untested",
 		},
 	}
 	var n int
@@ -856,14 +872,28 @@ func TestEveryPackAskParsesAndResolves(t *testing.T) {
 					t.Errorf("%s: %v", path, err)
 				}
 				if want, ok := required[path]; ok {
-					if tmpl.Kind != store.AskMoves {
-						t.Errorf("%s: ask kind is %q, want %q", path, tmpl.Kind, store.AskMoves)
+					if tmpl.Kind != want.kind {
+						t.Errorf("%s: ask kind is %q, want %q", path, tmpl.Kind, want.kind)
 					}
 					if tmpl.Question != want.question {
 						t.Errorf("%s: ask question is %q, want %q", path, tmpl.Question, want.question)
 					}
 					if !slices.Equal(tmpl.Context, want.context) {
 						t.Errorf("%s: ask context is %q, want %q", path, tmpl.Context, want.context)
+					}
+					if want.done != "" {
+						found := false
+						for _, option := range tmpl.Options {
+							if option.Outcome == "done" {
+								found = true
+								if !strings.Contains(option.Consequence, want.done) {
+									t.Errorf("%s: done consequence is %q, want it to contain %q", path, option.Consequence, want.done)
+								}
+							}
+						}
+						if !found {
+							t.Errorf("%s: no done option", path)
+						}
 					}
 					delete(required, path)
 				}
