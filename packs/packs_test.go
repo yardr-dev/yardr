@@ -1555,6 +1555,26 @@ func TestRolesSayWhatATestMayCost(t *testing.T) {
 	}
 }
 
+// Both reviewer roles leave the whole suite alone because the bead is tested
+// where it lands, which never happens in a depot with no test command, so
+// every copy of them says to run the project's own tests there. Wrapping
+// differs between the roles, so this reads each file as one line.
+func TestReviewerRolesSayWhatToRunWithNoTestCommand(t *testing.T) {
+	files := packFiles(t)
+	rule := []string{
+		"A depot with no test command lands untested: run the project's own tests there yourself, and say in your note what you ran.",
+		"Where the project has no tests at all, say that in your note, and do not go looking for a suite to invent.",
+	}
+	for _, name := range []string{"starter/roles/reviewer.md", "contributors/roles/reviewer.md", "website/roles/reviewer.md", "design/roles/reviewer.md", "starter/roles/review-security.md", "contributors/roles/review-security.md", "website/roles/review-security.md"} {
+		body := strings.Join(strings.Fields(files[name]), " ")
+		for _, want := range rule {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks the rule for a depot with no test command: %q", name, want)
+			}
+		}
+	}
+}
+
 // A note shown as "..." is one an agent writes inside double quotes, where
 // the shell runs each backtick span and $( ) before yardr starts: a
 // reviewer's backticked file name ran the pull request's own test script,
@@ -3702,6 +3722,8 @@ func TestContributorsTextsSayWhatIsNotRun(t *testing.T) {
 			"`review-security`, and from there to `approved`.",
 			"- `done-safe`: approved, and it needs no security review",
 			"paths that always need the second review (`.yardr/security_paths` in its",
+			"assembly lands it. The depot's test command runs first on what lands;",
+			"lands it untested",
 			"The bead goes to `approved`.",
 			"In doubt the bead needs the security review: report `done`, not `done-safe`.",
 			"- what judges a bead: the flow, its stage files and the roles, which say who",
@@ -3716,7 +3738,9 @@ func TestContributorsTextsSayWhatIsNotRun(t *testing.T) {
 			"The outcome is decided by the diff and the list below.",
 			"That the issue asked for a change does not make it safe",
 			"- `done`: passed.",
-			"that remains. The bead goes to `approved`, where the assembly tests it and",
+			"that remains. The bead goes to `approved`, where the assembly lands it.",
+			"The depot's test command runs first on what lands; a depot with none",
+			"lands it untested",
 			"The bead goes back to `new`, and through `review` again.",
 			"This flow sets no",
 			"- `dropped`: not the reviewer's to report.",

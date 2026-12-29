@@ -49,8 +49,9 @@ on the bead says how the review ended. Outcomes:
 
 - `done`: passed. The note says what the change opens and to whom, or that
   it touches nothing on the list, what you fixed (commits), and any risk
-  that remains. The bead goes to `approved`, where the assembly tests it and
-  lands it.
+  that remains. The bead goes to `approved`, where the assembly lands it.
+  The depot's test command runs first on what lands; a depot with none
+  lands it untested.
 - `changes`: it needs the builder: the change opens something it must not
   and closing it is more than a small fix. The note gives the finding
   concretely: the caller, what they can do, and the line that lets them.

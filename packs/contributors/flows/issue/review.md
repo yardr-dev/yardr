@@ -16,7 +16,8 @@ Approval here is the last review of whether the bead does what it says, so
 be thorough. Whether a second review follows, for security alone
 (`review-security`), is yours to call, by the list below: a diff that touches
 nothing on it skips the second review and goes to `approved`, where the
-assembly tests it and lands it.
+assembly lands it. The depot's test command runs first on what lands; a
+depot with none lands it untested.
 
 Before the bead leaves, the depot's test command has passed on the branch as
 it now is: the builder's test line names the commit under review and you

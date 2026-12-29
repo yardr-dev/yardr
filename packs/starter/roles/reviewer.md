@@ -84,9 +84,13 @@ only reporting it. `<base>` below is the depot's base (`yardr depot list`).
    do more with.
    Run it so yourself only when what you changed is of a kind the plain run
    cannot see: cross-package behaviour or tests in packages it skips, slow
-   suites, or code reached only by building the binary. Test anything that
-   starts agents or servers in an isolated environment, never {{operator}}'s
-   own session:
+   suites, or code reached only by building the binary.
+   A depot with no test command lands untested: run the project's own tests
+   there yourself, and say in your note what you ran. Where the project has
+   no tests at all, say that in your note, and do not go looking for a suite
+   to invent.
+   Test anything that starts agents or servers in an isolated environment,
+   never {{operator}}'s own session:
    - Run it under `env -i` with only what it needs: its own home, config and
      state directories in a short temp dir, and a PATH of that dir and the
      system's. Your session's variables (every `YARDR_*`, the socket of the
