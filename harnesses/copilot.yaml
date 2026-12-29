@@ -146,6 +146,12 @@ marks:
   working: "ctrl+c interrupt"
   error: "⏺⎿●■•▌│┃✗✘⚠!"
 
+# It was seen to read Enter, Tab, Esc, Ctrl+C and Ctrl+D as CSI u, at its input,
+# at work and at its questions (folder trust, a command's permission, ask_user),
+# with both of its inputs: Copilot CLI 1.0.129 on macOS, 29 Dec 2026, in an isolated
+# yard. So a person can type into its pane from a paired device.
+csi_u: true
+
 flags:
   model: --model
   # `copilot --help` (1.0.129, 26 Dec 2026): "--reasoning-effort <level>  Set

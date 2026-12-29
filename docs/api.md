@@ -1552,8 +1552,10 @@ whether
 2. the program in front is the one `program` names;
 3. the pane shows the agent's own input, or asks what the window showed. The
    rows from the rule above a question down to its last answer are held to
-   `rows`, but for the row the cursor is on; a screen that asks something with no
-   list of answers is compared whole. A question can stand right above the
+   `rows`, but for the row the cursor is on. A question in a frame that ends the
+   screen, two rules or a box from the first column on, as Copilot CLI draws it,
+   is held from the top of the frame to above its last row, the hint; a screen that
+   asks something with neither is compared whole. A question can stand right above the
    agent's own input, which has the keys until the question takes them: all
    its rows, from the first rule on the screen down to the input, are held to
    `rows` too, whether its answers have numbers or not.

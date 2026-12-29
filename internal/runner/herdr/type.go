@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -273,9 +274,10 @@ func (h *Herdr) typePlace(ctx context.Context, pane, kind string, shown []string
 var answerRow = regexp.MustCompile(`^\s*[❯›]?\s*\d+\.\s`)
 
 // question is what a screen asks: the rows from the rule above the first answer
-// to the last answer, the whole screen where it has no such list, and the row
-// the cursor is on, -1 for none. own says that the harness's own input is there,
-// and from and to are then those of a question right above it, if there is one.
+// to the last answer, those of the frame that ends the screen (questionFrame),
+// the whole screen where it has neither, and the row the cursor is on, -1 for
+// none. own says that the harness's own input is there, and from and to are then
+// those of a question right above it, if there is one.
 type question struct {
 	rows             []string
 	from, to, cursor int
@@ -290,8 +292,10 @@ func questionOf(screen, kind string) question {
 	_, found, clean := inputBody(text, kind)
 	dialog, _ := inputDialog(text, kind)
 	// An answer with the cursor on it and a rule under the list reads as an
-	// input too.
-	if found && clean && dialog == "" && loginLine(text, kind) == "" && (q.cursor < 0 || !answerRow.MatchString(q.rows[q.cursor])) {
+	// input too. Copilot indents its cursor in a question, and a message it took:
+	// its own input alone has the mark in the first column.
+	indented := q.cursor >= 0 && !strings.HasPrefix(q.rows[q.cursor], strings.TrimSpace(q.rows[q.cursor]))
+	if found && clean && !indented && dialog == "" && loginLine(text, kind) == "" && (q.cursor < 0 || !answerRow.MatchString(q.rows[q.cursor])) {
 		q.own = true
 		q.from, q.to = questionAbove(q.rows, q.cursor)
 		return q
@@ -300,7 +304,13 @@ func questionOf(screen, kind string) question {
 	for last >= 0 && !answerRow.MatchString(q.rows[last]) {
 		last--
 	}
-	if last < 0 || q.cursor < 0 {
+	// Numbered rows above or in the frame may be a list the agent wrote.
+	if from, to, cursor, ok := questionFrame(q.rows); ok && last < to {
+		q.from, q.to, q.cursor = from, to, cursor
+		return q
+	}
+	// A list with a rule between it and the cursor is not what is asked.
+	if last < 0 || q.cursor < 0 || q.cursor > last && slices.ContainsFunc(q.rows[last:q.cursor], questionRule) {
 		return q
 	}
 	// What stands under the last answer is the harness's hint, which moves with
@@ -318,29 +328,85 @@ func questionOf(screen, kind string) question {
 	return q
 }
 
+// questionFrame is the rows of the frame that ends a screen, as Copilot draws its
+// questions: from its top to above the hint in its last row, which changes with
+// what is typed, and the row the cursor is on, -1 for none. The frame is two
+// rules or a box, from the first column on: what an agent put into it stands
+// indented. ok is false where anything stands under the last frame, which is
+// then no question but a box further up, such as the one Copilot starts with.
+func questionFrame(rows []string) (from, to, cursor int, ok bool) {
+	bottom := len(rows) - 1
+	for bottom > 0 && strings.TrimSpace(rows[bottom]) == "" {
+		bottom--
+	}
+	var box paneMarks
+	from = bottom - 1
+	switch {
+	case questionRule(rows[bottom]):
+		for from >= 0 && !questionRule(rows[from]) {
+			from--
+		}
+		ok = from >= 0
+	case strings.HasPrefix(rows[bottom], "╰"):
+		box.edge = "│"
+		for from >= 0 && strings.HasPrefix(rows[from], box.edge) {
+			from--
+		}
+		ok = from >= 0 && strings.HasPrefix(rows[from], "╭")
+	}
+	if !ok {
+		return 0, 0, -1, false
+	}
+	to = bottom
+	last := bottom - 1
+	for last > from && box.unboxed(rows[last]) == "" {
+		last--
+	}
+	// The last of the answers is no hint: a hint has a blank row above it.
+	if last > from && box.unboxed(rows[last-1]) == "" {
+		to = last
+	}
+	// The cursor's row is not compared, so a row with the mark further in, as a
+	// command can have it, is not taken for it.
+	cursor = -1
+	for i := from + 1; i < to; i++ {
+		if strings.IndexAny(box.unboxed(rows[i]), "❯›") == 0 {
+			cursor = i
+		}
+	}
+	return from, to, cursor, true
+}
+
 // questionAbove is the rows of a question that stands over the box of the input
 // on row input, none where nothing does. Claude Code draws one so while a message
 // waits in its queue: the box has the keys still, and the question takes them a
 // moment later, so a key let in there could answer what the person has not seen.
 // Its rows are all those from the first rule down to the box, whether its answers
 // have numbers or not: a list can stand in what it asks about, and a rule between
-// its answers.
+// its answers. Copilot draws one so while an answer of the person's own words is
+// typed, and where its input is a rail the rail's top is between the two.
 func questionAbove(rows []string, input int) (from, to int) {
-	if input < 1 || !questionRule(rows[input-1]) {
+	to = input - 1
+	rail := to > 0 && strings.HasPrefix(rows[to], "╻▄")
+	if rail {
+		to--
+	}
+	if to < 0 || !questionRule(rows[to]) {
 		return 0, 0
 	}
 	for !questionRule(rows[from]) {
 		from++
 	}
-	if from == input-1 {
+	if from == to {
 		// With only one rule visible, the question's top may have scrolled away.
-		// The queued-question hint distinguishes that case from the input border.
-		if strings.Contains(rows[input], "Press up to edit queued messages") {
-			return 0, input - 1
+		// The queued-question hint distinguishes that case from the input border,
+		// and over a rail the rule is the question's own.
+		if rail || strings.Contains(rows[input], "Press up to edit queued messages") {
+			return 0, to
 		}
 		return 0, 0
 	}
-	return from, input - 1
+	return from, to
 }
 
 // questionRule reports whether row is the rule a harness draws over a question

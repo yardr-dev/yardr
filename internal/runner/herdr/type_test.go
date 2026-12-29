@@ -3,6 +3,7 @@
 package herdr
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -449,8 +450,26 @@ func TestTypeChecks(t *testing.T) {
 	}
 	clippedScreen := strings.Join(clipped, "\n")
 	ruled := strings.Replace(over("make"), "   2. No", strings.Repeat("─", 40)+"\n   2. No", 1)
+	copilot := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("testdata", "type", "copilot-"+name+".ansi"))
+		mustT(t, err)
+		return ansi.Strip(string(b))
+	}
+	// Copilot counts the seconds over its question.
+	const asking = "○ Asking user Which colour should it be?"
+	seconds := func(n string) string {
+		s := strings.Replace(copilot("ask"), asking, asking+" · "+n, 1)
+		if !strings.Contains(s, n) {
+			t.Fatalf("no %q on the recorded screen:\n%s", asking, s)
+		}
+		return s
+	}
+	listed := strings.Replace(copilot("permission"), " Step 1 of", " 1. Step 1 of", 1)
+	start, _, _ := strings.Cut(copilot("trust"), " ! Model") // the box Copilot starts with
+	unframed := start + " 1. Paint\n" + strings.Repeat("─", 40) + "\n Which colour?\n ❯ red\n   blue\n"
 	for _, c := range []struct {
 		name, screen string
+		kind         string // "" for claude
 		keys         []store.TypedKey
 		rows         []string
 		program      string
@@ -478,6 +497,12 @@ func TestTypeChecks(t *testing.T) {
 		{name: "a question over the input with its top off screen", screen: strings.Replace(clippedScreen, "touch trial-88000", "rm trial-88000", 1), rows: marks(clippedScreen), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
 		{name: "another question over the input, with a rule between its answers", screen: strings.Replace(ruled, "make", "rm -rf build", 1), rows: marks(ruled), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
 		{name: "a list an agent wrote over its input", screen: "⏺ To do:\n  1. Paint\n  2. Dry\n\n" + ownInput, keys: []store.TypedKey{key("enter")}, wrote: []string{"\x1b[13u"}, holds: 1},
+		{name: "Copilot's question, seconds later", kind: "copilot", screen: seconds("7s"), rows: marks(seconds("5s")), keys: []store.TypedKey{key("enter")}, wrote: []string{"\x1b[13u"}},
+		{name: "Copilot's question, its cursor moved since", kind: "copilot", screen: copilot("ask-down"), rows: marks(copilot("ask")), keys: []store.TypedKey{key("enter")}, wrote: []string{"\x1b[13u"}},
+		{name: "another question of Copilot's", kind: "copilot", screen: strings.ReplaceAll(copilot("ask"), "Which colour", "Which wall"), rows: marks(copilot("ask")), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
+		{name: "another command of Copilot's, under a list it wrote", kind: "copilot", screen: strings.Replace(listed, "touch made", "rm -rf made", 1), rows: marks(listed), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
+		{name: "another command of Copilot's, with a cursor's mark in it", kind: "copilot", screen: strings.Replace(copilot("permission"), "touch made", "❯ rm -r made", 1), rows: marks(copilot("permission")), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
+		{name: "a question of Copilot's in no frame, under the box it starts with and a list it wrote", kind: "copilot", screen: strings.Replace(unframed, "colour", "wall", 1), rows: marks(unframed), keys: []store.TypedKey{key("enter")}, want: "question_changed"},
 		{name: "two lines", keys: []store.TypedKey{text("one\ntwo")}, want: "line_break"},
 		{name: "an escape in text", keys: []store.TypedKey{text("a"), text("\x1b[A")}, want: "line_break"},
 	} {
@@ -487,6 +512,7 @@ func TestTypeChecks(t *testing.T) {
 			p.screen = ownInput
 		}
 		p.mu.Unlock()
+		p.handle[harnessKind] = cmp.Or(c.kind, "claude")
 		in := typing(name, c.keys...)
 		in.Rows = c.rows
 		if c.program != "" {
@@ -756,6 +782,22 @@ func TestQuestionOfRecordedScreens(t *testing.T) {
 		{"codex-typed", true, "", "", ""},
 		{"codex-permission", false, "", "3. No", "1. Yes, proceed (y)"},
 		{"codex-permission-down", false, "", "3. No", "2. Yes"},
+		{"copilot-idle", true, "", "", ""},
+		{"copilot-typed", true, "", "", ""},
+		{"copilot-wrapped", true, "", "", ""},
+		{"copilot-trust", false, "Confirm folder trust", "3. No (Esc)", "1. Yes"},
+		{"copilot-permission", false, "wait for a while", "3. No, and tell", "1. Yes"},
+		{"copilot-permission-down", false, "wait for a while", "3. No, and tell", "2. Yes, and don't"},
+		{"copilot-ask", false, "Copilot needs information.", "Other (type your answer)", "red"},
+		{"copilot-ask-down", false, "Copilot needs information.", "Other (type your answer)", "blue"},
+		{"copilot-words", false, "Copilot needs information.", "Name", ""},
+		{"copilot-words-typed", false, "Copilot needs information.", "a name", "a name"},
+		// The answer to "Other" is typed in an input of its own, under the question.
+		{"copilot-other-typed", true, "Copilot needs information.", "↑/↓ select", "green"},
+		// With a client that has colours attached, its input is a rail.
+		{"copilot-rail-idle", true, "", "", ""},
+		{"copilot-rail-typed", true, "", "", ""},
+		{"copilot-rail-other-typed", true, "Copilot needs information.", "↑/↓ select", "green"},
 	} {
 		b, err := os.ReadFile(filepath.Join("testdata", "type", c.screen+".ansi"))
 		mustT(t, err)
@@ -763,7 +805,7 @@ func TestQuestionOfRecordedScreens(t *testing.T) {
 		q := questionOf(string(b), kind)
 		var held []string
 		for i := q.from; i < q.to; i++ {
-			if s := strings.TrimLeft(strings.TrimSpace(q.rows[i]), "❯› "); s != "" && strings.Trim(s, "─▔") != "" {
+			if s := strings.TrimLeft(strings.TrimSpace(q.rows[i]), "│❯› "); strings.Trim(s, "─▔╭╮╰╯│ ") != "" {
 				held = append(held, s)
 			}
 		}
@@ -779,7 +821,7 @@ func TestQuestionOfRecordedScreens(t *testing.T) {
 		if len(held) == 0 || !strings.HasPrefix(held[0], c.first) || !strings.HasPrefix(held[len(held)-1], c.last) {
 			t.Errorf("%s: held to the window's are %q, want them from %q to %q", c.screen, held, c.first, c.last)
 		}
-		if q.cursor < 0 || !strings.HasPrefix(strings.TrimLeft(q.rows[q.cursor], "❯› \u00a0"), c.cursor) {
+		if q.cursor < 0 || !strings.ContainsAny(q.rows[q.cursor], "❯›┃") || !strings.HasPrefix(strings.TrimLeft(q.rows[q.cursor], "│┃❯› \u00a0"), c.cursor) {
 			t.Errorf("%s: the cursor is on row %d, want %q", c.screen, q.cursor, c.cursor)
 		}
 	}
