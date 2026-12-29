@@ -27,7 +27,7 @@ type providerStepResult struct {
 	Done string `json:"done,omitempty"`
 }
 
-func providerStep(ctx context.Context, st *store.Store, kind, step, actor string, weighed bool) (*providerStepResult, error) {
+func providerStep(ctx context.Context, st *store.Store, kind, step, actor string, weighed bool, groups []string) (*providerStepResult, error) {
 	if st == nil {
 		return nil, fmt.Errorf("provider step: the yard is unavailable")
 	}
@@ -41,8 +41,15 @@ func providerStep(ctx context.Context, st *store.Store, kind, step, actor string
 	if !user.IsOperator() {
 		return nil, fmt.Errorf("provider step: only an operator may file a provider step")
 	}
-	if step == "off" || step == "on" || step == "remove" {
-		return providerTurn(ctx, st, kind, step, actor, weighed)
+	turn := step == "off" || step == "on"
+	if turn && kind != "" {
+		return nil, fmt.Errorf("provider step: %s takes no kind: name the groups to turn %s in groups", step, step)
+	}
+	if !turn && groups != nil {
+		return nil, fmt.Errorf("provider step: only off and on take groups: name the harness in kind")
+	}
+	if turn || step == "remove" {
+		return providerTurn(ctx, st, kind, step, actor, weighed, groups)
 	}
 
 	journal, err := st.GetBead(ctx, "yard-providers")
@@ -132,7 +139,7 @@ func providerStep(ctx context.Context, st *store.Store, kind, step, actor string
 // undone, so it asks for weighed as the approval of its card does, and says it
 // weighs outside, as that card does, where the store's refusal of a write
 // without weighed names code.
-func providerTurn(ctx context.Context, st *store.Store, kind, step, actor string, weighed bool) (*providerStepResult, error) {
+func providerTurn(ctx context.Context, st *store.Store, kind, step, actor string, weighed bool, groups []string) (*providerStepResult, error) {
 	if step == "remove" && !weighed {
 		h, ok := agents.Lookup(kind)
 		if !ok {
@@ -140,7 +147,7 @@ func providerTurn(ctx context.Context, st *store.Store, kind, step, actor string
 		}
 		return nil, fmt.Errorf("removing %s's sign-in is %s: %s", h.Label, store.WeightWords([]store.AskWeight{{Class: store.WeightOutside}}), store.WeighedSays)
 	}
-	done, err := st.ProviderTurn(ctx, kind, step, actor)
+	done, err := st.ProviderTurn(ctx, kind, step, actor, groups)
 	if err != nil {
 		return nil, err
 	}

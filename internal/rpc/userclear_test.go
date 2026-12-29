@@ -270,7 +270,7 @@ func TestProvidersCallsAreServedDownTheLinkInTheirOwnWords(t *testing.T) {
 			}
 			body := `{}`
 			if call.name == "ProviderStep" {
-				body = `{"kind":"grok","step":"on"}`
+				body = `{"groups":["grok-workers"],"step":"on"}`
 				if err := y.st.PutGroup(context.Background(), store.Group{Name: "grok-workers", Runner: "herdr", Config: map[string]any{"kind": "grok"}}, "jo"); err != nil {
 					t.Fatal(err)
 				}

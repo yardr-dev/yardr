@@ -651,7 +651,7 @@ things on the yard's machine, and says each:
   installed. It asks nothing, and is given 20 seconds.
 
 The step is refused while the kind is on: while a group of it is not paused
-(`Codex is on: turn it off first`) or a crew member runs it. A kind no group
+(`Codex is on: pause its groups first`) or a crew member runs it. A kind no group
 runs is off. Its groups stay as they are, paused, and the harness stays
 installed. A card approved after the key file came or went, or the logout
 changed, is refused as stale.

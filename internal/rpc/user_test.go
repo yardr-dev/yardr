@@ -1556,7 +1556,7 @@ func TestUserProviderStep(t *testing.T) {
 		t.Errorf("ProviderStep for a credential with no device = %s, want %s", got, none)
 	}
 	u.resolve = u.device
-	if _, err := providerStep(ctx, st, "codex", "install", "sam", false); err == nil || !strings.Contains(err.Error(), "only an operator") {
+	if _, err := providerStep(ctx, st, "codex", "install", "sam", false, nil); err == nil || !strings.Contains(err.Error(), "only an operator") {
 		t.Fatalf("ProviderStep with a non-operator socket actor = %v, want an operator refusal", err)
 	}
 

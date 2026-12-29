@@ -301,7 +301,7 @@ var OperatorCalls = map[string][]string{
 	"Providers":            {"skip_models", "kind", "group", "crew"},
 	"ProviderStatus":       {},
 	"SourceStatus":         {},
-	"ProviderStep":         {"kind", "step", "actor", "weighed"},
+	"ProviderStep":         {"kind", "step", "actor", "weighed", "groups"},
 	"Prime":                {"crew"},
 	"Teammates":            {},
 	"UninviteTeammate":     {"user", "actor"},

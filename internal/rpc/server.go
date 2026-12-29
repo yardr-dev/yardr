@@ -241,10 +241,10 @@ func newAPI(st *store.Store, writeTimeout time.Duration) *api {
 			}, time.Now())
 		})}
 	methods["ProviderStep"] = method{"ProviderStep", reflect.ValueOf(
-		func(ctx context.Context, kind, step, actor string, weighed bool) (*providerStepResult, error) {
+		func(ctx context.Context, kind, step, actor string, weighed bool, groups []string) (*providerStepResult, error) {
 			providerStepMu.Lock()
 			defer providerStepMu.Unlock()
-			return providerStep(ctx, st, kind, step, actor, weighed)
+			return providerStep(ctx, st, kind, step, actor, weighed, groups)
 		})}
 	methods["PutCrewSettings"] = method{"PutCrewSettings", reflect.ValueOf(putCrewSettings(st))}
 	methods["DepotFile"] = method{"DepotFile", reflect.ValueOf(depotfile.Call(st))}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -47,12 +48,12 @@ func init() {
 	})
 }
 
-// ProviderTurn does the step off, on or remove of kind at once, as the
-// operator's paired device makes it, and files no card: it is the card's own
-// write, so each refusal is the card's one line and the answer is what its
-// approval answers. A sign-in is taken away by whoever may give one, and the
-// pane a call comes from is its actor, not the name the call gives.
-func (s *Store) ProviderTurn(ctx context.Context, kind, step, actor string) (done string, err error) {
+// ProviderTurn does the step off or on of the groups named, or remove of kind,
+// at once, as the operator's paired device makes it, and files no card: the
+// write is the card's own, so the answer is what its approval answers. A
+// sign-in is taken away by whoever may give one, and the pane a call comes
+// from is its actor, not the name the call gives.
+func (s *Store) ProviderTurn(ctx context.Context, kind, step, actor string, names []string) (done string, err error) {
 	err = s.writeVia(ctx, func(w *wtx) error {
 		actor, err := paneAuthor(w.Tx, callerOf(ctx), actor)
 		if err != nil {
@@ -60,7 +61,7 @@ func (s *Store) ProviderTurn(ctx context.Context, kind, step, actor string) (don
 		}
 		switch step {
 		case "off", "on":
-			done, err = runProvider(ctx, w, []string{"provider", step, kind}, actor, nil)
+			done, err = turnNamed(ctx, w, names, step, actor)
 		case "remove":
 			if err = w.may(ctx, actor, ActGiveHarnessKey, Object{Kind: KindHarness, Name: kind, Does: "remove the sign-in of " + kind}); err == nil {
 				done, err = runHarnessLogout(ctx, w, []string{"harness", "logout", kind}, actor, nil)
@@ -70,6 +71,30 @@ func (s *Store) ProviderTurn(ctx context.Context, kind, step, actor string) (don
 		}
 		return err
 	})
+	return done, err
+}
+
+// turnNamed turns the groups named, all or none of them. It asks for no crew
+// member of their kinds: the crew goes on under a pause of groups.
+func turnNamed(ctx context.Context, w *wtx, names []string, step, actor string) (string, error) {
+	if len(names) == 0 {
+		return "", fmt.Errorf("no group is named: name the groups to turn %s", step)
+	}
+	names = slices.Compact(slices.Sorted(slices.Values(names)))
+	groups := make([]Group, len(names))
+	for i, name := range names {
+		if ok, err := get(w.Tx, bGroups, name, &groups[i]); err != nil {
+			return "", err
+		} else if !ok {
+			return "", fmt.Errorf("group %s: %w", name, ErrNotFound)
+		} else if !groups[i].StartsAgents("") { // default_kind makes no group one that does
+			return "", fmt.Errorf("group %s starts no agents, so it is not turned %s", name, step)
+		}
+	}
+	done, err := turnGroups(ctx, w, groups, step == "on", actor)
+	if err == nil && done == "" {
+		err = fmt.Errorf("%s already: %s", step, strings.Join(names, ", "))
+	}
 	return done, err
 }
 
@@ -109,7 +134,7 @@ func (w *wtx) providerGroups(kind, step string) ([]Group, error) {
 	case len(crew) > 0 && step != "on":
 		return nil, fmt.Errorf("%s is run by crew %s: move them to another harness first", label, strings.Join(crew, ", "))
 	case step == "remove" && paused < len(groups):
-		return nil, fmt.Errorf("%s is on: turn it off first", label)
+		return nil, fmt.Errorf("%s is on: pause its groups first", label)
 	case len(groups) == 0 && step != "remove":
 		//lint:ignore ST1005 Providers shows the line to the person as a sentence
 		return nil, fmt.Errorf("No group runs %s: %s", label, or(map[string]string{"off": "nothing to turn off"}[step], "make one in Build"))
@@ -184,15 +209,19 @@ func providerWeight(_ *wtx, run AskRun) ([]AskWeight, error) {
 	return []AskWeight{weighs(WeightCode, fmt.Sprintf("the paused groups of %s, whose sessions the yard starts again as each group shows", run.Argv[2]))}, nil
 }
 
-// runProvider writes every group of the kind the card changes, in the one
-// write of an approval or of ProviderTurn, through putGroup with the limit
-// named: off remembers the limit it pauses from, and on clears what it gave back.
+// runProvider turns every group of the card's kind, in the write of its approval.
 func runProvider(ctx context.Context, w *wtx, argv []string, actor string, _ *approvedOn) (string, error) {
-	on := argv[1] == "on"
 	groups, err := w.providerGroups(argv[2], argv[1])
 	if err != nil {
 		return "", err
 	}
+	return turnGroups(ctx, w, groups, argv[1] == "on", actor)
+}
+
+// turnGroups writes each of groups that does not stand as asked, through
+// putGroup with the limit named, and answers a line for each: off remembers
+// the limit it pauses from, and on clears what it gave back.
+func turnGroups(ctx context.Context, w *wtx, groups []Group, on bool, actor string) (string, error) {
 	var lines []string
 	for _, g := range groups {
 		was := g.Limit

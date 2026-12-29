@@ -15,9 +15,9 @@ import (
 )
 
 // A provider is turned off and on, and its sign-in removed, from the
-// operator's device at once, with no card: off pauses every group of the kind
-// and remembers each limit, on gives each back (1 to a group paused by hand),
-// and remove, once the kind is off and its client says weighed, deletes the
+// operator's device at once, with no card: off pauses the groups named, a crew
+// member on their kind or none, and remembers each limit, on gives each back
+// (1 to a group paused by hand), and remove, once the kind is off and its client says weighed, deletes the
 // operator's key file and runs the harness's own logout. Each step that has
 // nothing to do, or may not be taken now, does nothing and says why in one
 // line; what each write records is the operator's, marked with the device.
@@ -36,7 +36,11 @@ func TestProviderStepOffOnRemove(t *testing.T) {
 	st := y.st
 	call := func(step string, weighed bool) (done, refused string) {
 		t.Helper()
-		body := `{"kind":"codex","step":"` + step + `","weighed":` + strconv.FormatBool(weighed) + `}`
+		what := `"groups":["codex-a","codex-b"]`
+		if step == "remove" {
+			what = `"kind":"codex"`
+		}
+		body := `{` + what + `,"step":"` + step + `","weighed":` + strconv.FormatBool(weighed) + `}`
 		raw, refused := answer(t, y.post(phone, y.jo, "ProviderStep", strings.NewReader(body), ""))
 		if refused != "" {
 			return "", refused
@@ -72,13 +76,26 @@ func TestProviderStepOffOnRemove(t *testing.T) {
 		return out
 	}
 
-	refuses("on", true, "No group runs Codex: make one in Build")
-	refuses("off", true, "No group runs Codex: nothing to turn off")
-	// A kind the yard has not is refused alike with weighed and without it.
-	for _, c := range []struct{ step, weighed string }{{"off", "false"}, {"remove", "false"}, {"remove", "true"}} {
-		body := `{"kind":"nosuch","step":"` + c.step + `","weighed":` + c.weighed + `}`
-		if _, refused := answer(t, y.post(phone, y.jo, "ProviderStep", strings.NewReader(body), "")); refused != `unknown harness kind "nosuch"` {
-			t.Errorf("ProviderStep %s of an unknown kind (weighed %s) is refused %q", c.step, c.weighed, refused)
+	// Off and on take groups and no kind, the other steps a kind and no
+	// groups, and a kind the yard has not is refused alike with weighed and
+	// without it.
+	const onlyTurns = "provider step: only off and on take groups: name the harness in kind"
+	for _, c := range []struct{ body, want string }{
+		{`{"kind":"codex","step":"off"}`, "provider step: off takes no kind: name the groups to turn off in groups"},
+		{`{"kind":"codex","step":"on","groups":["codex-a"]}`, "provider step: on takes no kind: name the groups to turn on in groups"},
+		{`{"step":"off"}`, "no group is named: name the groups to turn off"},
+		{`{"step":"on","groups":[]}`, "no group is named: name the groups to turn on"},
+		{`{"kind":"codex","step":"install","groups":["codex-a"]}`, onlyTurns},
+		{`{"kind":"codex","step":"install","groups":[]}`, onlyTurns},
+		{`{"kind":"codex","step":"sign_in","groups":["codex-a"]}`, onlyTurns},
+		{`{"kind":"codex","step":"sign_in","groups":[]}`, onlyTurns},
+		{`{"kind":"codex","step":"remove","weighed":true,"groups":["codex-a"]}`, onlyTurns},
+		{`{"kind":"codex","step":"remove","weighed":true,"groups":[]}`, onlyTurns},
+		{`{"kind":"nosuch","step":"remove","weighed":false}`, `unknown harness kind "nosuch"`},
+		{`{"kind":"nosuch","step":"remove","weighed":true}`, `unknown harness kind "nosuch"`},
+	} {
+		if _, refused := answer(t, y.post(phone, y.jo, "ProviderStep", strings.NewReader(c.body), "")); refused != c.want {
+			t.Errorf("ProviderStep %s is refused %q, want %q", c.body, refused, c.want)
 		}
 	}
 	if err := st.SetSetting(ctx, store.DefaultKindSetting, "codex", "jo"); err != nil {
@@ -93,18 +110,15 @@ func TestProviderStepOffOnRemove(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	refuses("on", true, "Codex is on already")
-	refuses("remove", true, "Codex is on: turn it off first")
+	refuses("on", true, "on already: codex-a, codex-b")
+	refuses("remove", true, "Codex is on: pause its groups first")
 	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "porter", Runner: "herdr", Config: map[string]any{}}, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	refuses("off", true, "Codex is run by crew porter: move them to another harness first")
-	if err := st.DeleteCrew(ctx, "porter", "", "jo"); err != nil {
-		t.Fatal(err)
-	}
+	refuses("remove", true, "Codex is run by crew porter: move them to another harness first")
 
-	// Off pauses both at once, naming each group's limit before and after,
-	// and each write is the operator's, from the device.
+	// Off pauses both at once, though the crew member runs the kind, naming
+	// each group's limit before and after, and each write is the operator's, from the device.
 	before := len(y.events(t, "group_set"))
 	did("off", "group codex-a: limit 2 -> 0\ngroup codex-b: limit 3 -> 0")
 	if got := limits(); got["codex-a"] != [2]int{0, 2} || got["codex-b"] != [2]int{0, 3} {
@@ -122,7 +136,7 @@ func TestProviderStepOffOnRemove(t *testing.T) {
 		!slices.Contains(status.Paused, PausedGroup{Group: "codex-b", Kind: "codex", PausedLimit: 3}) {
 		t.Errorf("ProviderStatus paused = %+v, want both codex groups with their limits remembered", status.Paused)
 	}
-	refuses("off", true, "Codex is off already")
+	refuses("off", true, "off already: codex-a, codex-b")
 
 	// On is the undo: each group has its limit back.
 	did("on", "group codex-a: limit 0 -> 2\ngroup codex-b: limit 0 -> 3")
@@ -139,9 +153,12 @@ func TestProviderStepOffOnRemove(t *testing.T) {
 		t.Fatalf("after on the group paused by hand is %v", got)
 	}
 
-	// Remove, once Codex is off: the operator's key file goes, and Codex's
+	// Remove, once Codex is off and no crew member runs it: the operator's key file goes, and Codex's
 	// own logout runs; the groups stay paused.
 	did("off", "group codex-a: limit 1 -> 0\ngroup codex-b: limit 3 -> 0")
+	if err := st.DeleteCrew(ctx, "porter", "", "jo"); err != nil {
+		t.Fatal(err)
+	}
 	key, err := store.HarnessKeyFile(st.HomeDir(), "codex", "jo")
 	if err != nil {
 		t.Fatal(err)

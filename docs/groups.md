@@ -2107,25 +2107,29 @@ crew members do not count toward `max_sessions`.
 
 #### A provider turned off and on
 
-Providers turns a harness kind off and on at once from the operator's paired
-device, with no card ([`ProviderStep`](api.md#providerstep)), and each step is
-the undo of the other. Crew and a terminal propose the same as a card, which
+Providers turns groups off and on at once from the operator's paired device,
+with no card ([`ProviderStep`](api.md#providerstep)), and each step is the undo
+of the other. The device names the groups, and those are changed and no other
+group of their kinds: all of them in one write, or none. A name the yard has no
+group of, or a group that starts no agents, refuses the step. The crew goes on:
+a crew member that runs a kind of theirs does not hold it up.
+
+Crew and a terminal propose the same for a whole harness kind as a card, which
 the operator approves: `yardr ask --run provider off <kind>` and
 `yardr ask --run provider on <kind>`. There is no `yardr provider` command at a
 terminal; there a group is paused and resumed one at a time, as above. The
 groups of a kind are the herdr groups whose own `kind`, or the yard's
 `default_kind`, is the kind.
 
-Off sets each group of the kind to limit 0 and keeps the limit it had in
-the group's `paused_limit` (`yardr group show <name> --json`). A group that
-is paused already keeps what it has. Off is refused while a crew member
-runs the kind: move them to another harness first, with
+Off sets each group to limit 0 and keeps the limit it had in the group's
+`paused_limit` (`yardr group show <name> --json`). A group that is paused
+already keeps what it has. A card for off is refused while a crew member runs
+the kind: move them to another harness first, with
 `yardr crew set <name> kind=<other>`.
 
-On gives each paused group of the kind its `paused_limit` back, and clears
-it. A paused group with nothing remembered, one paused by hand, gets 1, and
-the card says so: `group builders: limit 0 now, 1 after, nothing
-remembered.` Each card names every group it changes, with its limit now and
+On gives each paused group its `paused_limit` back, and clears it. A paused
+group with nothing remembered, one paused by hand, gets 1, and the card says
+so: `group builders: limit 0 now, 1 after, nothing remembered.` Each card names every group it changes, with its limit now and
 after; one approved after a group of the kind was added, removed or had its
 limit set is refused as stale, and changes nothing. A step from the device
 answers each group it changed with its limit before and after (`group
