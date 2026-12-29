@@ -36,6 +36,10 @@ type Account struct {
 	Sources  []string  `json:"sources"`
 	Groups   []string  `json:"groups"`
 	Crew     []string  `json:"crew"`
+	// CrewMain is those of Crew whose main session runs on the account. A
+	// member's conversations put them in other accounts too, and a client has to
+	// know which one to show as the member's own.
+	CrewMain []string `json:"crew_main"`
 
 	rank int // of what Name was made from, the lowest being the best (signedInAs)
 }
@@ -70,7 +74,7 @@ func Accounts(of AccountsOf) []Account {
 		i := slices.IndexFunc(out, func(a Account) bool { return a.Provider == provider && a.Kind == u.Kind && a.Login == login })
 		if i < 0 {
 			i = len(out)
-			out = append(out, Account{Sources: []string{}, Groups: []string{}, Crew: []string{}, rank: unnamed})
+			out = append(out, Account{Sources: []string{}, Groups: []string{}, Crew: []string{}, CrewMain: []string{}, rank: unnamed})
 		}
 		row := &out[i]
 		// An address is the best name there is, and reading one is not free
@@ -78,7 +82,7 @@ func Accounts(of AccountsOf) []Account {
 		if row.rank > 0 {
 			if a := u.signedInAs(operator); a.rank < row.rank {
 				a.Provider, a.Label = provider, providerLabel(names, provider)
-				a.Sources, a.Groups, a.Crew = row.Sources, row.Groups, row.Crew
+				a.Sources, a.Groups, a.Crew, a.CrewMain = row.Sources, row.Groups, row.Crew, row.CrewMain
 				*row = a
 			}
 		}
@@ -90,6 +94,9 @@ func Accounts(of AccountsOf) []Account {
 		case u.Name == "":
 		case u.Crew:
 			row.Crew = addName(row.Crew, u.Name)
+			if u.For == "" {
+				row.CrewMain = addName(row.CrewMain, u.Name)
+			}
 		default:
 			row.Groups = addName(row.Groups, u.Name)
 		}

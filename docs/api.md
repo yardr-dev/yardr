@@ -9766,7 +9766,8 @@ POST /call/Providers
         "signed_in": "yes",
         "sources": [],
         "groups": ["builders", "joiners", "keepers", "workers"],
-        "crew": ["signalman", "yardmaster"]
+        "crew": ["signalman", "yardmaster"],
+        "crew_main": ["signalman", "yardmaster"]
       },
       {
         "provider": "OpenAI",
@@ -9783,7 +9784,8 @@ POST /call/Providers
         "lost_at": "2026-10-08T09:30:00Z",
         "sources": [],
         "groups": ["reviewers"],
-        "crew": []
+        "crew": [],
+        "crew_main": []
       }
     ]
   }
@@ -10181,7 +10183,8 @@ POST /call/Providers
         "signed_in": "yes",
         "sources": [],
         "groups": ["builders", "joiners", "keepers", "workers"],
-        "crew": ["signalman", "yardmaster"]
+        "crew": ["signalman", "yardmaster"],
+        "crew_main": ["signalman", "yardmaster"]
       },
       {
         "provider": "OpenAI",
@@ -10198,7 +10201,8 @@ POST /call/Providers
         "lost_at": "2026-10-08T09:30:00Z",
         "sources": [],
         "groups": ["reviewers"],
-        "crew": []
+        "crew": [],
+        "crew_main": []
       }
     ]
   }
@@ -10596,7 +10600,8 @@ POST /call/Providers
         "signed_in": "yes",
         "sources": [],
         "groups": ["builders", "joiners", "keepers", "workers"],
-        "crew": ["signalman", "yardmaster"]
+        "crew": ["signalman", "yardmaster"],
+        "crew_main": ["signalman", "yardmaster"]
       },
       {
         "provider": "OpenAI",
@@ -10613,7 +10618,8 @@ POST /call/Providers
         "lost_at": "2026-10-08T09:30:00Z",
         "sources": [],
         "groups": ["reviewers"],
-        "crew": []
+        "crew": [],
+        "crew_main": []
       }
     ]
   }
@@ -10685,6 +10691,7 @@ POST /call/Providers
 | `accounts[].sources` | array of string | the sources that say its limits; empty where none does, for a key of Claude Code or Codex, which no source is asked about, and where the login cannot be told |
 | `accounts[].groups` | array of string | the groups that start agents on it, paused ones too |
 | `accounts[].crew` | array of string | the crew members with a session on it; one whose sessions for several users run on several logins stands in each |
+| `accounts[].crew_main` | array of string | those of `crew` whose main session runs on it, the one that is not a conversation of a single user's; a crew member stands in one account's at most |
 
 `provider` of a group or crew member is the name of what it burns, read from the sources' limits tables alone, with no command run: its `provider` setting where it has one, even where no source lists it, else the mapping of its kind in the limits table of the first source by name that lists the kind, else empty. Its kind is that of the row that lists it, so a member that names none is read under the yard's default kind. The groups and crew pages of the web UI show the same name, except that they apply no default kind.
 

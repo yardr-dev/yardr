@@ -94,7 +94,7 @@ func TestAccounts(t *testing.T) {
 			crew:   []store.CrewMember{member("yardmaster", cfg{"kind": "claude"})},
 			lost:   []store.SignedOut{{Kind: "claude", Login: EnvScope([]string{workFolder}), At: lostAt}},
 			want: []string{
-				"claude (Anthropic) claude ambient: jo@example.com, program login of jo, yes; sources quokka; groups builders; crew yardmaster",
+				"claude (Anthropic) claude ambient: jo@example.com, program login of jo, yes; sources quokka; groups builders; crew yardmaster*",
 				"claude (Anthropic) claude " + EnvScope([]string{workFolder}) + ": jo@studio.example, env_file login of jo, lost 2026-12-28T09:00:00Z; sources quokka; groups nightshift; crew ",
 			},
 			rows: 2,
@@ -172,8 +172,8 @@ func TestAccounts(t *testing.T) {
 				"claude (Anthropic) claude unknown:broken: not known (the env file line 1: want KEY=VALUE),   of jo, ; sources ; groups broken; crew ",
 				"claude (Anthropic) claude unknown:gone: not known (the env file: no such file or directory),   of jo, ; sources ; groups gone; crew ",
 				"claude (Anthropic) claude unknown:open: not known (the env file is open to others (mode 0644); chmod 600 it),   of jo, ; sources ; groups open; crew ",
-				"claude (Anthropic) claude unknown:porter: not known (its env_command may print a login, and is not run to find out), env_command  of jo, ; sources ; groups ; crew porter",
-				"claude (Anthropic) claude unknown:signalman: not known (its env_command may print a login, and is not run to find out), env_command  of jo, ; sources ; groups ; crew signalman",
+				"claude (Anthropic) claude unknown:porter: not known (its env_command may print a login, and is not run to find out), env_command  of jo, ; sources ; groups ; crew porter*",
+				"claude (Anthropic) claude unknown:signalman: not known (its env_command may print a login, and is not run to find out), env_command  of jo, ; sources ; groups ; crew signalman*",
 			},
 		},
 		{
@@ -186,10 +186,24 @@ func TestAccounts(t *testing.T) {
 			name: "a crew member with conversations on other logins",
 			crew: []store.CrewMember{member("porter", cfg{"kind": "claude", "env_for_ada": bare, "env_for_hal": env("caps", "GOMAXPROCS=2"), "env_for_sam": broken})},
 			want: []string{
-				"Anthropic (Anthropic) claude ambient: jo@example.com, program login of jo, yes; sources ; groups ; crew porter",
+				"Anthropic (Anthropic) claude ambient: jo@example.com, program login of jo, yes; sources ; groups ; crew porter*",
 				"Anthropic (Anthropic) claude " + EnvScope([]string{bareFolder}) + ": own sign-in of porter for ada, env_file login of ada, yes; sources ; groups ; crew porter",
 				"Anthropic (Anthropic) claude unknown:porter for sam: not known (the env file line 1: want KEY=VALUE),   of sam, ; sources ; groups ; crew porter",
 			},
+		},
+		{
+			name: "the operator's conversation on a login of its own",
+			crew: []store.CrewMember{member("porter", cfg{"kind": "claude", "env_for_jo": work})},
+			want: []string{
+				"Anthropic (Anthropic) claude ambient: jo@example.com, program login of jo, yes; sources ; groups ; crew porter*",
+				"Anthropic (Anthropic) claude " + EnvScope([]string{workFolder}) + ": jo@studio.example, env_file login of jo, yes; sources ; groups ; crew porter",
+			},
+		},
+		{
+			name: "a conversation that names the main session's account better",
+			crew: []store.CrewMember{member("porter", cfg{"kind": "claude", "env_file": claudeEnv, "env_for_ada": env("caps", "GOMAXPROCS=2")})},
+			keys: [][3]string{{"claude", "ada", claudeKey}},
+			want: []string{"Anthropic (Anthropic) claude " + EnvScope([]string{claudeKey}) + ": ada's key, key key of ada, yes; sources ; groups ; crew porter*"},
 		},
 		{
 			name: "each line of the rule for the provider", sources: []store.Source{source("quokka", "{ claude: claude, pi: claude }")},
@@ -251,8 +265,16 @@ func TestAccounts(t *testing.T) {
 				if !a.LostAt.IsZero() {
 					lost = " " + a.LostAt.Format(time.RFC3339)
 				}
+				crew := slices.Clone(a.Crew) // a star marks the main session's
+				for _, name := range a.CrewMain {
+					if at := slices.Index(crew, name); at < 0 {
+						t.Errorf("%s has %s in crew_main and not in crew", a.Name, name)
+					} else {
+						crew[at] += "*"
+					}
+				}
 				got = append(got, fmt.Sprintf("%s (%s) %s %s: %s%s, %s %s of %s, %s%s; sources %s; groups %s; crew %s", a.Provider, a.Label, a.Kind, a.Login,
-					a.Name, why, a.Way, a.By, a.User, a.SignedIn, lost, strings.Join(a.Sources, ","), strings.Join(a.Groups, ","), strings.Join(a.Crew, ",")))
+					a.Name, why, a.Way, a.By, a.User, a.SignedIn, lost, strings.Join(a.Sources, ","), strings.Join(a.Groups, ","), strings.Join(crew, ",")))
 			}
 			// Two logins of one harness stand by their digests, which say
 			// nothing, so the order of the two is not held here.
