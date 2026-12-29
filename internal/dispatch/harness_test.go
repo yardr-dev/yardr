@@ -2,6 +2,8 @@ package dispatch_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -118,8 +120,8 @@ func TestHarnessErrorIsReportedAtTheFirstIdlePass(t *testing.T) {
 	const loggedOut = "■ Your access token could not be refreshed. Please log out and sign in again.\n› Ask Codex to do anything"
 	r.show("idle", loggedOut)
 	must(t, d2.Reconcile(ctx))
-	if evs = told(); len(evs) != 3 || evs[2].Data["reason"] != dispatch.ReasonNotLoggedIn {
-		t.Fatalf("session_harness_error events = %v, want a third one, not_logged_in", evs)
+	if evs = told(); len(evs) != 3 || evs[2].Data["reason"] != dispatch.ReasonNotLoggedIn || evs[2].Data["login"] != "ambient" {
+		t.Fatalf("session_harness_error events = %v, want a third one, not_logged_in on the machine's login", evs)
 	}
 	r.show("blocked", loggedOut)
 	must(t, d2.Reconcile(ctx))
@@ -140,7 +142,7 @@ func TestHarnessErrorIsReportedAtTheFirstIdlePass(t *testing.T) {
 	cancel()
 	must(t, <-done)
 	led := loginLed()
-	if len(led) != 1 || led[0].Data["step"] != "logged_in_elsewhere" || led[0].Data["kind"] != "codex" ||
+	if len(led) != 1 || led[0].Data["step"] != "logged_in_elsewhere" || led[0].Data["kind"] != "codex" || led[0].Data["login"] != "ambient" ||
 		led[0].Data["session"] != *got.Session || led[0].Data["reason"] != "codex works again: it was logged in outside the yard" {
 		t.Fatalf("login_led events = %v, want one logged_in_elsewhere of codex, once for the passes it worked", led)
 	}
@@ -1429,6 +1431,47 @@ func stallHeldCrewRestartsAfterProvedLoginBeforeDaemonStart(t *testing.T) {
 	if r.Handle[dispatch.HarnessLoginKey] != expired || len(openAsks(t, s)) != 1 {
 		t.Fatalf("after comeback: mark = %v, asks = %d; want mark and 1 ask", r.Handle[dispatch.HarnessLoginKey], len(openAsks(t, s)))
 	}
+
+	// A session on a login of its own is not started again by a proved sign-in
+	// to the machine's, only by one to its own.
+	t.Run("on a login of its own", func(t *testing.T) {
+		t.Parallel()
+		file := filepath.Join(t.TempDir(), "own.env")
+		must(t, os.WriteFile(file, []byte("CLAUDE_CONFIG_DIR=/logins/ada\n"), 0o600))
+		s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "claude", "env_file": file}})
+		must(t, d.Reconcile(ctx))
+		must(t, d.Reconcile(ctx))
+		agent := agentOf(t, s)
+		r, err := s.GetCrew(ctx, "yardmaster")
+		must(t, err)
+		proved := func(login string) {
+			t.Helper()
+			must(t, s.LogDispatch(ctx, r.Journal, "login_led", "yard", map[string]any{
+				"kind": "claude", "step": "logged_in", "proved": true, "login": login}))
+		}
+		own := dispatch.LimitsEnvScope([]string{"CLAUDE_CONFIG_DIR=/logins/ada"})
+		proved("ambient")
+		must(t, putHold(s, "yardmaster"))
+		f.show(expired)
+		must(t, s.Mail(ctx, "yardmaster", "are you there?", "op"))
+		for range 3 {
+			must(t, d.Reconcile(ctx))
+		}
+		r, err = s.GetCrew(ctx, "yardmaster")
+		must(t, err)
+		if r.RestartRequested != "" || agentOf(t, s) != agent || r.Handle[dispatch.HarnessLoginKey] != expired {
+			t.Fatalf("after the machine's sign-in: restart %q, agent %s, mark %v; want %s left at its login",
+				r.RestartRequested, agentOf(t, s), r.Handle[dispatch.HarnessLoginKey], agent)
+		}
+		if evs := eventKinds(t, s, r.Journal, "session_harness_error"); len(evs) != 1 || evs[0].Data["login"] != own {
+			t.Fatalf("session_harness_error events = %v, want one on the login %s", evs, own)
+		}
+		proved(own)
+		must(t, d.Reconcile(ctx))
+		if r, err = s.GetCrew(ctx, "yardmaster"); err != nil || r.RestartRequested == "" {
+			t.Fatalf("after a sign-in to its own login: restart %q, %v; want one asked for", r.RestartRequested, err)
+		}
+	})
 
 	// A session that worked after a proved led sign-in and later expires is
 	// not restarted on that older sign-in: it marks the handle and files a card.

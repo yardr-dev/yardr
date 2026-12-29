@@ -13,7 +13,7 @@ import (
 
 // LimitsEnvScope is the login a limits_read event names for the login
 // entries env, so a test can say which a daemon's start event names.
-func LimitsEnvScope(env []string) string { return limitsEnvScope(env) }
+func LimitsEnvScope(env []string) string { return limits.EnvScope(env) }
 
 // SetClock makes d read the time from clock, so a test can let a backoff
 // elapse without waiting for it. It may be called while d runs. The daemon's
@@ -64,7 +64,7 @@ func RememberGroupAnswer(d *Dispatcher, ctx context.Context, g store.Group, def 
 	d.limitsMu.Lock()
 	defer d.limitsMu.Unlock()
 	d.initLimitsLocked()
-	d.limitsAsked[a.Source+"\x00"+name+"\x00"+limitsEnvScope(login.Entries)] = limitsAnswer{at: at, report: r}
+	d.limitsAsked[a.Source+"\x00"+name+"\x00"+limits.EnvScope(login.Entries)] = limitsAnswer{at: at, report: r}
 }
 
 // WaitFuse is how long a test lets an effect it waits for take. It is a

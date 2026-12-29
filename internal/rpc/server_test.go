@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/testload"
@@ -104,25 +105,79 @@ func checkProvidersKindsSayInstallLoginAndKeyStatus(t *testing.T) {
 
 	must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "codex", "reason": store.ReasonNotLoggedIn}))
 	must(st.LogDispatch(ctx, "", "login_led", "yard", map[string]any{"kind": "codex", "step": "logged_in_elsewhere"}))
-	kinds := []ProviderKind{{Kind: "codex"}, {Kind: "kimi", InUse: true}}
-	signedIn, err := providerSignedIns(ctx, st, kinds)
+	inUse := map[string]bool{"codex": false, "kimi": true}
+	signedIn, err := limits.SignedIns(ctx, st, st.HomeDir(), inUse)
 	must(err)
 	if signedIn["codex"] != "login" {
 		t.Errorf("codex signed_in after logged_in_elsewhere = %q, want login", signedIn["codex"])
 	}
 
 	must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "kimi", "reason": store.ReasonNotLoggedIn}))
-	signedIn, err = providerSignedIns(ctx, st, kinds)
+	signedIn, err = limits.SignedIns(ctx, st, st.HomeDir(), inUse)
 	must(err)
 	if signedIn["kimi"] != "" {
 		t.Errorf("kimi signed_in after latest error = %q, want empty", signedIn["kimi"])
 	}
 	must(st.LogDispatch(ctx, "", "login_led", "yard", map[string]any{"kind": "kimi", "step": "logged_in_elsewhere"}))
-	signedIn, err = providerSignedIns(ctx, st, kinds)
+	signedIn, err = limits.SignedIns(ctx, st, st.HomeDir(), inUse)
 	must(err)
 	if signedIn["kimi"] != "login" {
 		t.Errorf("kimi signed_in after later login = %q, want login", signedIn["kimi"])
 	}
+
+	// It is the operator's: another login of the kind, lost or made, says
+	// nothing of it.
+	must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "kimi", "reason": store.ReasonNotLoggedIn, "login": "env:ada"}))
+	must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "codex", "reason": store.ReasonNotLoggedIn}))
+	must(st.LogDispatch(ctx, "", "login_led", "yard", map[string]any{"kind": "codex", "step": "logged_in", "login": "env:ada"}))
+	signedIn, err = limits.SignedIns(ctx, st, st.HomeDir(), inUse)
+	must(err)
+	if signedIn["kimi"] != "login" || signedIn["codex"] != "" {
+		t.Errorf("signed_in with another login of kimi lost and one of codex made = %v, want login of kimi alone", signedIn)
+	}
+
+	// The machine's login of claude is lost and the operator gives a key in its
+	// place, which jo's key file holds. The lost one is listed while something
+	// may run on it, or nothing runs claude at all.
+	claudeIs := func(what string, listed bool) {
+		t.Helper()
+		status, err := providerStatus(ctx, st)
+		must(err)
+		got := slices.ContainsFunc(status.SignedOut, func(r SignedOutKind) bool { return r.Kind == "claude" && r.Login == "ambient" })
+		if got != listed {
+			t.Errorf("%s: claude's lost machine login listed = %v, want %v: %+v", what, got, listed, status.SignedOut)
+		}
+	}
+	group := func(name string, config map[string]any) {
+		t.Helper()
+		must(st.PutGroup(ctx, store.Group{Name: name, Runner: "herdr", Config: config, Limit: 1}, "jo"))
+	}
+	porter := func(config map[string]any) {
+		t.Helper()
+		_, err := st.PutCrew(ctx, store.CrewMember{Name: "porter", Runner: "herdr", Config: config}, "jo")
+		must(err)
+	}
+	must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "claude", "reason": store.ReasonNotLoggedIn, "login": "ambient"}))
+	must(st.LogDispatch(ctx, "", "login_led", "yard", map[string]any{"kind": "claude", "step": "logged_in",
+		"login": limits.EnvScope([]string{"ANTHROPIC_API_KEY=stand-in-key"})}))
+	group("coders", map[string]any{"kind": "codex"})
+	claudeIs("nothing runs claude", true)
+	group("builders", map[string]any{"kind": "claude"})
+	porter(map[string]any{"kind": "claude"})
+	claudeIs("claude runs on the key alone, codex on the machine's login", false)
+	board, err = providersBoard(ctx, st, agents.NewModelLists(st.HomeDir()), agents.ModelAsk{})
+	must(err)
+	if i := slices.IndexFunc(board.Kinds, func(r ProviderKind) bool { return r.Kind == "claude" }); board.Kinds[i].SignedIn != "key" {
+		t.Errorf("claude signed_in = %q on the operator's key, want key", board.Kinds[i].SignedIn)
+	}
+	_, err = st.AddUser(ctx, "ada", "jo")
+	must(err)
+	group("night", map[string]any{"kind": "claude", "login_for": "ada"}) // ada has no key file
+	claudeIs("a group still on the machine's login", true)
+	group("night", map[string]any{"kind": "claude"})
+	claudeIs("that group on the key too", false)
+	porter(map[string]any{"kind": "claude", "env_command": "true"})
+	claudeIs("a crew member whose env_command may print any login", true)
 }
 
 func TestProvidersListsGroupsCrewAndModels(t *testing.T) {
@@ -637,7 +692,7 @@ func TestProviderStatusReadsTheStoreAlone(t *testing.T) {
 		t.Fatalf("signed_out = %+v, want claude, kimi and pi: not copilot, whose login was made outside the yard", board.SignedOut)
 	}
 	claude, kimi, pi := board.SignedOut[0], board.SignedOut[1], board.SignedOut[2]
-	if claude.Kind != "claude" || claude.Crew != "yardmaster" || claude.Group != "" || claude.At.IsZero() {
+	if claude.Kind != "claude" || claude.Login != "ambient" || claude.Crew != "yardmaster" || claude.Group != "" || claude.At.IsZero() {
 		t.Errorf("claude's sign-in row is %+v: asked about is not logged in, and a later error of another reason does not say it is", claude)
 	}
 	if kimi.Kind != "kimi" || kimi.Crew != "" || kimi.Group != "night-builders" {
@@ -646,6 +701,51 @@ func TestProviderStatusReadsTheStoreAlone(t *testing.T) {
 	if pi.Kind != "pi" || pi.Group != "night-builders" {
 		t.Errorf("pi's sign-in row is %+v: the error after the login made outside the yard, not the one before", pi)
 	}
+
+	// A login of its own that a group, a paused one too, or a crew session runs
+	// on stands beside the machine's. Once the key in its env file is replaced,
+	// nothing runs on the old one, and it is lost no more; the machine's stays.
+	dir := t.TempDir()
+	keyed := func(name, key string) (file, login string) {
+		t.Helper()
+		file = filepath.Join(dir, name+".env")
+		must(os.WriteFile(file, []byte("GOMAXPROCS=2\nANTHROPIC_API_KEY="+key+"\n"), 0o600))
+		return file, limits.EnvScope([]string{"ANTHROPIC_API_KEY=" + key})
+	}
+	claudes := func(what string, want ...string) {
+		t.Helper()
+		board, err := providerStatus(ctx, st)
+		must(err)
+		var got []string
+		for _, row := range board.SignedOut {
+			if row.Kind == "claude" {
+				got = append(got, row.Login)
+			}
+		}
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: the lost logins of claude are %v, want %v", what, got, want)
+		}
+	}
+	groupFile, groupLogin := keyed("group", "k-1")
+	crewFile, crewLogin := keyed("crew", "k-2")
+	must(st.PutGroup(ctx, store.Group{Name: "keyed", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_file": groupFile}, Limit: 1}, "jo"))
+	_, err = st.SetGroup(ctx, "keyed", store.GroupEdit{Limit: new(int)}, "jo")
+	must(err)
+	_, err = st.AddUser(ctx, "ada", "jo")
+	must(err)
+	_, err = st.PutCrew(ctx, store.CrewMember{Name: "porter", Runner: "herdr", Config: map[string]any{"kind": "claude", "env_for_ada": crewFile}}, "jo")
+	must(err)
+	for _, login := range []string{groupLogin, crewLogin, "env:gone"} {
+		must(st.LogDispatch(ctx, "", "session_harness_error", "yard", map[string]any{"kind": "claude", "reason": store.ReasonNotLoggedIn, "login": login}))
+	}
+	claudes("two keys lost, and one nothing runs on", "ambient", groupLogin, crewLogin)
+	keyed("group", "k-3")
+	claudes("the group's key replaced", "ambient", crewLogin)
+	must(st.LogDispatch(ctx, "", "login_led", "yard", map[string]any{"kind": "claude", "step": "logged_in", "login": "ambient"}))
+	claudes("the machine's login made", crewLogin)
+	keyed("crew", "k-4")
+	claudes("the crew session's key replaced")
 }
 
 // Only the process that owns the store records webhook deliveries or logs

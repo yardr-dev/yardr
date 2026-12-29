@@ -2,10 +2,8 @@ package dispatch
 
 import (
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"yardr.dev/yardr/internal/limits"
@@ -102,19 +100,6 @@ func (d *Dispatcher) groupLogin(g store.Group, kind, operator string) readLogin 
 func (d *Dispatcher) crewLogin(ctx context.Context, s *memberSession, kind string) readLogin {
 	l, err := limits.MemberLogin(d.Home, kind, d.operatorName(ctx), s.member, s.user)
 	return readLogin{l, err}
-}
-
-// limitsEnvScope identifies the environment overlay whose login is read: the
-// entries that carry it (limits.Login). Keep only its digest in the cache key:
-// they can be secrets. Sessions with the same overlay share one answer;
-// changing a file's login entries gives a new scope even while the old answer
-// is still fresh.
-func limitsEnvScope(env []string) string {
-	if len(env) == 0 {
-		return "ambient"
-	}
-	sum := sha256.Sum256([]byte(strings.Join(env, "\x00")))
-	return fmt.Sprintf("env:%x", sum)
 }
 
 // limitState is which of the cache's answers a read found, which its
@@ -224,7 +209,7 @@ func (d *Dispatcher) cachedLimits(ctx context.Context, kind, provider string, ag
 		}
 		return limitRead{err: &limits.NoSource{Kind: kind}, state: limitUnresolvable}
 	}
-	key, now := a.Source+"\x00"+name+"\x00"+limitsEnvScope(login.Entries), d.now()
+	key, now := a.Source+"\x00"+name+"\x00"+limits.EnvScope(login.Entries), d.now()
 	a.Env = slices.Clone(login.Entries)
 	want := limitWant{key: key, age: age, answerer: a, kind: kind, provider: provider, name: name}
 	d.limitsMu.Lock()

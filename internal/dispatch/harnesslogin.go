@@ -899,7 +899,7 @@ func (d *Dispatcher) markOnboarded(ctx context.Context, kind string) {
 // there is nothing to stop; its key is read by the sessions on the
 // operator's login alone (onLedLogin), so only those start again.
 func (d *Dispatcher) loggedIn(ctx context.Context, l *harnessLead) {
-	d.kindLoggedIn(ctx, l.kind)
+	login := d.kindLoggedIn(ctx, l)
 	delete(d.leads, l.kind)
 	if l.stop != nil {
 		l.stop()
@@ -940,9 +940,9 @@ func (d *Dispatcher) loggedIn(ctx context.Context, l *harnessLead) {
 			d.loginRests[seat.kind] = loginRest{head: head}
 		}
 	}
-	_ = d.Store.LogDispatch(ctx, l.seat.journal, "login_led", actor, map[string]any{
+	_ = d.Store.LogDispatch(ctx, l.seat.journal, "login_led", actor, withLogin(map[string]any{
 		"crew": l.seat.member, "kind": l.kind, "step": "logged_in", "proved": l.proved, "restarted": restarted,
-		"reason": fmt.Sprintf("%s is logged in: the sessions not logged in to it start again", l.kind)})
+		"reason": fmt.Sprintf("%s is logged in: the sessions not logged in to it start again", l.kind)}, login))
 	d.Log.Info("a harness was logged in through the yard's asks", "kind", l.kind, "restarted", restarted)
 }
 

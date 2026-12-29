@@ -372,7 +372,11 @@ func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLis
 			}
 		}
 	}
-	signedIn, err := providerSignedIns(ctx, st, board.Kinds)
+	inUse := map[string]bool{}
+	for _, row := range board.Kinds {
+		inUse[row.Kind] = row.InUse
+	}
+	signedIn, err := limits.SignedIns(ctx, st, st.HomeDir(), inUse)
 	if err != nil {
 		return nil, err
 	}

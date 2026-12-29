@@ -44,7 +44,7 @@ func TestLimitsWantRegisteredAsLoopLeavesStillRuns(t *testing.T) {
 		t.Fatal("no source answers for kimi")
 	}
 	want := limitWant{
-		key: a.Source + "\x00" + name + "\x00" + limitsEnvScope(nil),
+		key: a.Source + "\x00" + name + "\x00" + limits.EnvScope(nil),
 		age: time.Minute, answerer: a, kind: "kimi", name: name,
 	}
 	hooked := make(chan struct{})
@@ -208,7 +208,7 @@ func TestLimitRefreshTellsTheStoreWhatChanged(t *testing.T) {
 		t.Fatalf("no source answers for kimi (%v) or for itself (%v)", ok, selfOK)
 	}
 	want := limitWant{
-		key: a.Source + "\x00" + name + "\x00" + limitsEnvScope(nil),
+		key: a.Source + "\x00" + name + "\x00" + limits.EnvScope(nil),
 		age: time.Minute, answerer: a, kind: "kimi", name: name,
 	}
 	// The same provider read under another login, which a group's env_file
@@ -216,7 +216,7 @@ func TestLimitRefreshTellsTheStoreWhatChanged(t *testing.T) {
 	env := []string{"KIMI_LOGIN=second"}
 	other := want
 	other.answerer.Env = env
-	other.key = a.Source + "\x00" + name + "\x00" + limitsEnvScope(env)
+	other.key = a.Source + "\x00" + name + "\x00" + limits.EnvScope(env)
 	own := limitWant{key: self.Source + "\x00", age: time.Minute, answerer: self, isSource: true}
 
 	run := func(w limitWant, out string) {
@@ -502,14 +502,14 @@ func TestGroupLoginKeepsOnlyTheEntriesThatCarryIt(t *testing.T) {
 		if l.err != nil || !slices.Equal(l.Entries, c.entries) || l.Key != c.key {
 			t.Errorf("%s: entries %q, key %v, %v; want %q and %v", c.what, l.Entries, l.Key, l.err, c.entries, c.key)
 		}
-		if scope := limitsEnvScope(l.Entries); (scope == "ambient") != (len(c.entries) == 0) {
+		if scope := limits.EnvScope(l.Entries); (scope == "ambient") != (len(c.entries) == 0) {
 			t.Errorf("%s reads as %q", c.what, scope)
 		}
 	}
 	keyLogin := d.groupLogin(group("key-file-digest", ""), "claude", "jo")
 	envLogin := d.groupLogin(group("env-file-digest", "ANTHROPIC_API_KEY=k-jo=\n"), "claude", "jo")
-	if keyLogin.err != nil || envLogin.err != nil || limitsEnvScope(keyLogin.Entries) != limitsEnvScope(envLogin.Entries) {
-		t.Errorf("the same key reads as %q and %q from the key file and env_file", limitsEnvScope(keyLogin.Entries), limitsEnvScope(envLogin.Entries))
+	if keyLogin.err != nil || envLogin.err != nil || limits.EnvScope(keyLogin.Entries) != limits.EnvScope(envLogin.Entries) {
+		t.Errorf("the same key reads as %q and %q from the key file and env_file", limits.EnvScope(keyLogin.Entries), limits.EnvScope(envLogin.Entries))
 	}
 
 	// A file the read cannot take is no login: the error names the group and the

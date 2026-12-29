@@ -130,7 +130,9 @@ func (d *Dispatcher) limits(ctx context.Context, r Runner, s *store.Session, g s
 		// A blocked agent can still be at its harness's login screen: only
 		// one that works shows its harness is logged in.
 		if st == "working" && !idleNow {
-			d.loggedInElsewhere(ctx, s.Bead, harnessKind(g.Config), map[string]any{"session": s.ID})
+			kind := harnessKind(g.Config)
+			d.loggedInElsewhere(ctx, s.Bead, kind, func() readLogin { return d.groupLogin(g, kind, d.operatorName(ctx)) },
+				map[string]any{"session": s.ID})
 		}
 		if due, waits := handleTime(s.Handle, harnessResetAt); idleNow && waits {
 			// It waits for the window of its usage limit to reset, which the

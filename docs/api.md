@@ -10470,7 +10470,7 @@ POST /call/Providers
 | `kinds[].installed` | bool | whether the kind's executable is on the daemon's PATH |
 | `kinds[].fetch` | bool | whether yardr pins a file of this kind for the yard's system and architecture |
 | `kinds[].ways` | array | the sign-in ways offered first, in order: each login_recipe method's label, then API key when login_env names variables |
-| `kinds[].signed_in` | string | `key` when every login_env variable is set in the operator's key file, `login` when the kind is in use and not signed out or a latest login_led proves it, otherwise empty; a kind logged in by hand and never run has no such evidence and reads empty |
+| `kinds[].signed_in` | string | `key` when every login_env variable is set in the operator's key file, `login` when the kind is in use or a login_led says the machine's login was made, and that login is not lost since, otherwise empty (another login of the kind, lost or made, says nothing here); a kind logged in by hand and never run has no such evidence and reads empty |
 | `kinds[].in_use` | bool | whether a herdr group or crew member runs this kind |
 | `kinds[].groups` | array | the herdr groups that run this kind |
 | `kinds[].groups[].name` | string | the group name |
@@ -10516,7 +10516,7 @@ POST /call/Providers
 
 ### `ProviderStatus`
 
-Reads what the store holds of the yard's providers: the usage windows the daemon last told of each, which source answers for each harness kind, the groups that are paused and the harness kinds whose sign-in was lost. It answers from the store alone and runs no agent and no limits command, so a client may ask as often as it likes, where `Providers` runs the installed agents and takes up to 20 seconds. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller, to whom it is a method the yard does not have. The words of a limits command that failed, which `unknown` carries, name its program and end with what it printed on stderr. The listener takes it over https or from the yard's own machine. A paired device of the operator can also read it down the edge link, as it can an approval ([edge.md](edge.md#footplate-through-the-link)); the listener refuses it when the proxy in front of the yard says the request came in plain. A call that came down the link plain lets the edge read those words; one that came sealed it cannot. Every list is an array, empty where there is nothing to say.
+Reads what the store holds of the yard's providers: the usage windows the daemon last told of each, which source answers for each harness kind, the groups that are paused and the logins of a harness that were lost. It answers from the store, and where a login was lost from the env files and key files of the yard, and runs no agent and no limits command, so a client may ask as often as it likes, where `Providers` runs the installed agents and takes up to 20 seconds. It changes nothing. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller, to whom it is a method the yard does not have. The words of a limits command that failed, which `unknown` carries, name its program and end with what it printed on stderr. The listener takes it over https or from the yard's own machine. A paired device of the operator can also read it down the edge link, as it can an approval ([edge.md](edge.md#footplate-through-the-link)); the listener refuses it when the proxy in front of the yard says the request came in plain. A call that came down the link plain lets the edge read those words; one that came sealed it cannot. Every list is an array, empty where there is nothing to say.
 
 ```
 POST /call/ProviderStatus
@@ -10634,6 +10634,7 @@ POST /call/ProviderStatus
     "signed_out": [
       {
         "kind": "codex",
+        "login": "ambient",
         "at": "2026-10-08T09:30:00Z",
         "crew": "",
         "group": "reviewers"
@@ -10669,9 +10670,10 @@ POST /call/ProviderStatus
 | `paused[].group` | string | the group |
 | `paused[].kind` | string | the harness kind its agents are: the group's own, or the yard's default |
 | `paused[].paused_limit` | number, may be absent | the limit `provider off` paused the group from, which `provider on` gives it back; absent where nothing is remembered, and on gives 1 ([groups.md](groups.md#a-provider-turned-off-and-on)) |
-| `signed_out` | array | each harness kind whose sign-in was lost, by kind |
+| `signed_out` | array | each login of a harness kind still considered signed out, by kind and login |
 | `signed_out[].kind` | string | the harness kind |
-| `signed_out[].at` | time | when a session of it last stopped because its harness is not logged in |
+| `signed_out[].login` | string | the login: `ambient` for the machine's, else a digest of the entries that carry it, the word `limits[].login` has for the same login |
+| `signed_out[].at` | time | when a session on it last stopped because its harness is not logged in |
 | `signed_out[].crew` | string | the crew member whose session it was; empty for a bead's session |
 | `signed_out[].group` | string | the group whose session it was; empty for a crew member's |
 
@@ -10679,7 +10681,7 @@ POST /call/ProviderStatus
 
 `kinds` says which source and provider answer for a kind by what the yard's sources declare, as the daemon resolves one, and asks nothing: the row of `limits` with that `source` and `provider` under the login `ambient` is the kind's answer. A group whose own `provider` setting or env file reads another login is not mapped here. A kind no source declares has no source and no provider, and `unknown` says so.
 
-`signed_out` reads the latest 500 `session_harness_error` and the latest 500 `login_led` events: a kind is listed while its latest `session_harness_error` of the reason `not_logged_in` is later than its latest `login_led` of the step `logged_in` or `logged_in_elsewhere`. The yard logs the first when a login it led is made. The daemon logs the second the first time a session of the kind is seen working after the error, so a login the operator makes by hand in another terminal, followed by `yardr bead release` or `yardr crew restart`, ends it too. A daemon that starts again takes up the kinds the events still list, so a session of the kind seen working ends the listing after a restart too.
+`signed_out` reads the latest 500 `session_harness_error` and the latest 500 `login_led` events: a login of a kind is listed while its latest `session_harness_error` of the reason `not_logged_in` is later than its latest `login_led` of the step `logged_in` or `logged_in_elsewhere`. Both events name their login in `login`, so one login that is lost lists no other, and one that is made clears no other. An event with no `login` counts as `ambient`: one from before the events named it, or one of a session whose login cannot be told, since its file cannot be read or an `env_command` may print it. The yard logs the first step when a login it led is made. The daemon logs the second the first time a session on the login is seen working after the error, so a login the operator makes by hand in another terminal, followed by `yardr bead release` or `yardr crew restart`, ends it too. A daemon that starts again takes up the logins the events still list, so a session on one seen working ends the listing after a restart too. A login that no group which starts agents and no crew session runs on now is left out, as the old one is when a key in an env file is replaced: nothing could end its listing. So is `ambient` where a group or crew session runs the kind and none runs it on the machine's login, as when the operator gave an API key in its place; where nothing runs the kind at all it stays. That is read from their env files and the yard's key files as `ProviderStatus` is asked, and one whose login cannot be told counts as on `ambient`.
 
 ### `SourceStatus`
 

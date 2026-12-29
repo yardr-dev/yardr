@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -9,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"yardr.dev/yardr/internal/agents"
 	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/store"
 )
@@ -484,29 +482,17 @@ type limitNeed struct {
 // One whose login is an API key, or cannot be read, needs none, as its own reads
 // find.
 func (d *Dispatcher) limitNeeds(groups []store.Group, crew []store.CrewMember, settings map[string]string) []limitNeed {
-	def, operator := settings[store.DefaultKindSetting], settings[store.OperatorSetting]
 	var out []limitNeed
-	add := func(l limits.Login, err error, kind string, cfg map[string]any, age time.Duration) {
-		if err != nil || l.Key {
-			return
-		}
-		provider, _ := cfg["provider"].(string)
-		out = append(out, limitNeed{kind, provider, l.Entries, age})
-	}
-	for _, g := range groups {
-		if !g.StartsAgents(def) {
+	for _, u := range limits.LoginsInUse(d.Home, groups, crew, settings) {
+		if u.Login.Key || u.Login.Way == "" {
 			continue
 		}
-		kind := cmp.Or(g.Kind(def), agents.DefaultKind)
-		l, err := limits.GroupLogin(d.Home, kind, operator, g)
-		add(l, err, kind, g.Config, routeLimitsMemory)
-	}
-	for _, m := range crew {
-		kind := harnessKind(m.Config)
-		for _, user := range append([]string{""}, m.ConversationUsers()...) {
-			l, err := limits.MemberLogin(d.Home, kind, operator, m, user)
-			add(l, err, kind, m.Config, limitsMemory)
+		provider, _ := u.Config["provider"].(string)
+		age := routeLimitsMemory
+		if u.Crew {
+			age = limitsMemory
 		}
+		out = append(out, limitNeed{u.Kind, provider, u.Login.Entries, age})
 	}
 	return out
 }
@@ -536,9 +522,9 @@ func (d *Dispatcher) carriedLogins(ctx context.Context) []string {
 		d.Log.Warn("start logins: settings", "err", err)
 		return nil
 	}
-	logins := []string{limitsEnvScope(nil)}
+	logins := []string{limits.EnvScope(nil)}
 	for _, r := range d.limitNeeds(groups, crew, settings) {
-		logins = append(logins, limitsEnvScope(r.entries))
+		logins = append(logins, limits.EnvScope(r.entries))
 	}
 	slices.Sort(logins)
 	return slices.Compact(logins)
@@ -557,7 +543,7 @@ func (d *Dispatcher) warmLimitWant(ctx context.Context, r limitNeed) {
 	}
 	a.Env = slices.Clone(r.entries)
 	d.registerLimitWant(limitWant{
-		key: a.Source + "\x00" + name + "\x00" + limitsEnvScope(r.entries),
+		key: a.Source + "\x00" + name + "\x00" + limits.EnvScope(r.entries),
 		age: r.age, answerer: a, kind: r.kind, provider: r.provider, name: name,
 	}, true)
 }

@@ -897,6 +897,10 @@ login the yard did not lead: `logged_in_elsewhere`, logged on the journal of
 the first session seen working after its harness stopped on its login
 (`session_harness_error` with the reason `not_logged_in`), as when the
 operator logged the harness in by hand and started the session again.
+Both events say in `login` which login they are of, `ambient` for the
+machine's or a digest for one of a session's own, so a login that is made
+ends the loss of that one alone (`signed_out` of
+[ProviderStatus](api.md#providerstatus)).
 
 A login that `yardr harness login <kind> --json` leads without `--group`
 gets the same mark from that command itself, as soon as its login command

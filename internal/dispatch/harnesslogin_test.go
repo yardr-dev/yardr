@@ -404,10 +404,15 @@ func TestYardLeadsAPIKeyLoginThroughAsks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	d.Home = strings.TrimSuffix(keyed.File, "/"+store.HarnessDir+"/claude/op.env")
 	passUntil(t, d, "the login told as made", func() bool {
 		_, ev := kindCount(t, s, r.Journal, "login_led")
 		return ev.Data["step"] == "logged_in"
 	})
+	// It is the login of the key, as a session on the key file says it.
+	if _, ev := kindCount(t, s, r.Journal, "login_led"); ev.Data["login"] != dispatch.LimitsEnvScope([]string{"ANTHROPIC_API_KEY=" + value}) {
+		t.Errorf("the login made is told as %v, want the key's digest", ev.Data["login"])
+	}
 	f.mu.Lock()
 	f.login, f.input, f.sent = "", "", true
 	f.mu.Unlock()

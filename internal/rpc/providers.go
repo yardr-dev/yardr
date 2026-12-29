@@ -1,10 +1,8 @@
 package rpc
 
 import (
-	"context"
 	"os/exec"
 	"runtime"
-	"strings"
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
@@ -22,84 +20,6 @@ var providerGOARCH = runtime.GOARCH
 
 var providerFetch = func(h store.Harness) bool {
 	return h.Fetch.For(providerGOOS, providerGOARCH, "") != nil
-}
-
-var providerKeyFile = store.HarnessKeyFile
-
-// providerSignedIns reads shared sign-in evidence once for the board, then
-// reports each kind. The event history is the same for every row.
-func providerSignedIns(ctx context.Context, st *store.Store, kinds []ProviderKind) (map[string]string, error) {
-	settings, err := st.Settings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	operator := settings[store.OperatorSetting]
-	signedOut, err := st.SignedOutKinds(ctx, providerStatusEvents)
-	if err != nil {
-		return nil, err
-	}
-	lost := map[string]bool{}
-	for _, row := range signedOut {
-		lost[row.Kind] = true
-	}
-	errors, err := st.EventsOfKind(ctx, "session_harness_error", providerStatusEvents)
-	if err != nil {
-		return nil, err
-	}
-	leds, err := st.EventsOfKind(ctx, "login_led", providerStatusEvents)
-	if err != nil {
-		return nil, err
-	}
-	latestError := map[string]uint64{}
-	for _, event := range errors {
-		kind := eventString(event, "kind")
-		if eventString(event, "reason") == store.ReasonNotLoggedIn && event.Seq > latestError[kind] {
-			latestError[kind] = event.Seq
-		}
-	}
-	latestLogin := map[string]uint64{}
-	for _, event := range leds {
-		kind := eventString(event, "kind")
-		step := eventString(event, "step")
-		if (step == "logged_in" || step == "logged_in_elsewhere") && event.Seq > latestLogin[kind] {
-			latestLogin[kind] = event.Seq
-		}
-	}
-
-	out := make(map[string]string, len(kinds))
-	for _, row := range kinds {
-		h, _ := agents.Lookup(row.Kind)
-		if operator != "" && len(h.LoginEnv) > 0 {
-			file, err := providerKeyFile(st.HomeDir(), row.Kind, operator)
-			if err == nil {
-				env, _, err := store.ReadEnvFileEntries(file)
-				if err == nil {
-					set := map[string]string{}
-					for _, entry := range env {
-						name, value, ok := strings.Cut(entry, "=")
-						if ok {
-							set[name] = value
-						}
-					}
-					complete := true
-					for _, name := range h.LoginEnv {
-						if set[name] == "" {
-							complete = false
-							break
-						}
-					}
-					if complete {
-						out[row.Kind] = "key"
-						continue
-					}
-				}
-			}
-		}
-		if (row.InUse && !lost[row.Kind]) || latestLogin[row.Kind] > latestError[row.Kind] {
-			out[row.Kind] = "login"
-		}
-	}
-	return out, nil
 }
 
 // ProvidersBoard lists the harness kinds and where this yard uses them, and
@@ -162,7 +82,7 @@ type ProviderUse struct {
 
 // ProviderStatusBoard is what the store holds of the yard's providers: the
 // usage windows the daemon last told of each, which source answers for each
-// harness kind, the groups that are paused and the kinds whose sign-in was
+// harness kind, the groups that are paused and the logins that were
 // lost. Every list is an array, empty where there is nothing to say.
 type ProviderStatusBoard struct {
 	Limits    []ProviderLimits     `json:"limits"`
@@ -201,11 +121,12 @@ type PausedGroup struct {
 	PausedLimit int    `json:"paused_limit,omitempty"`
 }
 
-// SignedOutKind is a harness kind whose sign-in was lost: when its harness
+// SignedOutKind is a login of a harness kind that was lost: when its harness
 // last met a nudge saying it is not logged in, and which crew member or
-// group's session it was.
+// group's session it was. Login is the word ProviderLimits has for it.
 type SignedOutKind struct {
 	Kind  string    `json:"kind"`
+	Login string    `json:"login"`
 	At    time.Time `json:"at"`
 	Crew  string    `json:"crew"`
 	Group string    `json:"group"`

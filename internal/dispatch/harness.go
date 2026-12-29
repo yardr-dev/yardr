@@ -414,6 +414,10 @@ func (d *Dispatcher) harnessError(ctx context.Context, r Runner, s *store.Sessio
 	data["hint"] = "the agent's harness stopped on an error and sits idle; the line is in line, its pane's last " +
 		"lines in tail. The session is left as it is: get the agent going in its pane, or end the " +
 		"session with `yardr bead release " + s.Bead + "`"
+	var login readLogin // of a session that stopped on it
+	if reason == ReasonNotLoggedIn {
+		login = d.groupLogin(g, kind, d.operatorName(ctx))
+	}
 	tries := handleInt(s.Handle[harnessRetries])
 	var wake map[string]any
 	if reason == ReasonRateLimited {
@@ -445,8 +449,8 @@ func (d *Dispatcher) harnessError(ctx context.Context, r Runner, s *store.Sessio
 		data["hint"] = fmt.Sprintf("yardr gave the agent its first prompt again %d times, %s apart; ", tries, harnessRetryWait) +
 			data["hint"].(string)
 	}
-	d.raise(ctx, beadSession{s}, "session_harness_error", data)
-	d.noteSignedOut(kind, reason)
+	d.raise(ctx, beadSession{s}, "session_harness_error", withLogin(data, login.Login))
+	d.noteSignedOut(kind, reason, login.Login)
 	d.markHarnessError(ctx, s, reason, wake)
 }
 
@@ -615,8 +619,11 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 	kind := s.kind()
 	provider, _ := s.member.Config["provider"].(string)
 	reason, line, _ := scanHarnessError(kind, tail, stalled)
-	if reason == ReasonNotLoggedIn { // an expired login, with no screen
-		if d.crewRestartProvedLogin(ctx, s, kind) {
+	var login readLogin // of a session that stopped on it
+	// An expired login, with no screen.
+	if reason == ReasonNotLoggedIn {
+		login = d.crewLogin(ctx, s, kind)
+		if d.crewRestartProvedLogin(ctx, s, kind, login) {
 			return
 		}
 		d.markCrewLogin(ctx, s, line)
@@ -645,19 +652,24 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 				data["hint"] = fmt.Sprintf("yardr has prompted the agent again %d times in this session; ", tries) + data["hint"].(string)
 			}
 		}
-		d.raise(ctx, s, "session_harness_error", data)
-		d.noteSignedOut(kind, reason)
+		d.raise(ctx, s, "session_harness_error", withLogin(data, login.Login))
+		d.noteSignedOut(kind, reason, login.Login)
 	}
 	d.markCrewHarnessError(ctx, s, reason, wake)
 }
 
-// crewRestartProvedLogin restarts s when a proved led sign-in for kind
-// followed s's start and last working turn, avoiding a second ask.
-func (d *Dispatcher) crewRestartProvedLogin(ctx context.Context, s *memberSession, kind string) bool {
+// crewRestartProvedLogin restarts s when a proved led sign-in to login, the
+// one s runs kind on, followed s's start and last working turn, avoiding a
+// second ask. A sign-in to another login would bring s back at the same error.
+func (d *Dispatcher) crewRestartProvedLogin(ctx context.Context, s *memberSession, kind string, login readLogin) bool {
+	if login.err != nil {
+		return false
+	}
+	own := loginOf(kind, login.Login).login
 	var led store.Event
 	if leds, err := d.Store.EventsOfKind(ctx, "login_led", 500); err == nil {
 		for i := len(leds) - 1; i >= 0 && led.Seq == 0; i-- {
-			if e := leds[i]; e.Data["kind"] == kind && e.Data["step"] == "logged_in" && e.Data["proved"] == true {
+			if e := leds[i]; e.Data["kind"] == kind && e.Data["step"] == "logged_in" && e.Data["proved"] == true && store.EventLogin(e) == own {
 				led = e
 			}
 		}

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"yardr.dev/yardr/internal/limits"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
@@ -70,17 +71,24 @@ func TestLeadStillAtLogin(t *testing.T) {
 
 // A login the yard led says its kind is logged in (the step logged_in), so a
 // session of the kind that works afterwards is no login made outside the
-// yard: the kind is taken off the set of signed-out kinds, and no other is.
+// yard: the machine's login of the kind is taken off the set of signed-out
+// logins, and no other is.
 func TestLoggedInTakesItsKindOffTheSignedOutSet(t *testing.T) {
 	t.Parallel()
 	d := &Dispatcher{Store: storetest.New(t), Log: slog.Default(), loginRests: map[string]loginRest{}}
-	d.noteSignedOut("claude", ReasonNotLoggedIn)
-	d.noteSignedOut("kimi", ReasonNotLoggedIn)
+	machine := limits.Login{Way: store.LoginByProgram}
+	own := limits.Login{Way: store.LoginByEnvFile, Entries: []string{"CLAUDE_CONFIG_DIR=/logins/ada"}}
+	d.noteSignedOut("claude", ReasonNotLoggedIn, machine)
+	d.noteSignedOut("claude", ReasonNotLoggedIn, own)
+	d.noteSignedOut("kimi", ReasonNotLoggedIn, machine)
 	d.loggedIn(context.Background(), &harnessLead{kind: "claude"})
-	if d.signedOutSet().take("claude") {
+	if d.signedOutSet().take(loginOf("claude", machine)) {
 		t.Error("claude is still signed out after the yard led its login")
 	}
-	if !d.signedOutSet().take("kimi") {
+	if !d.signedOutSet().take(loginOf("claude", own)) {
+		t.Error("a login of ada's own was taken off the set by the machine's")
+	}
+	if !d.signedOutSet().take(loginOf("kimi", machine)) {
 		t.Error("kimi was taken off the set by the login of claude")
 	}
 }

@@ -162,7 +162,7 @@ func (d *Dispatcher) tellLimitsRead(ctx context.Context, w limitWant, r *limits.
 		windows = r.Windows
 	}
 	kind, data := "limits_read", map[string]any{
-		"source": w.answerer.Source, "provider": w.name, "login": limitsEnvScope(w.answerer.Env),
+		"source": w.answerer.Source, "provider": w.name, "login": limits.EnvScope(w.answerer.Env),
 		"plan": read.plan, "windows": windows, "unknown": read.unknown,
 	}
 	if w.isSource {

@@ -11,15 +11,15 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// providerStatusEvents is the window for sign-in events and the minimum
-// window for limits. A quiet provider may have been heard from only when
-// the daemon started, since it tells the store only of changes.
+// providerStatusEvents is the minimum window for limits. A quiet provider may
+// have been heard from only when the daemon started, since it tells the store
+// only of changes.
 const providerStatusEvents = 500
 
 // providerStatus answers ProviderStatus from the store alone: the sources'
 // declarations, the groups and the events the daemon and its sessions
-// logged. It runs no agent and no limits command, so a client may ask as
-// often as it likes, where Providers runs the installed agents.
+// logged, and where a login was lost the login files of what runs now. It runs no agent and no limits command, so a client may
+// ask as often as it likes, where Providers runs the installed agents.
 func providerStatus(ctx context.Context, st *store.Store) (*ProviderStatusBoard, error) {
 	var board ProviderStatusBoard
 	var err error
@@ -175,20 +175,20 @@ func providerPaused(ctx context.Context, st *store.Store) ([]PausedGroup, error)
 	return out, nil
 }
 
-// providerSignedOut is each kind whose latest session_harness_error of the
-// reason not_logged_in is later than its latest login_led that logged it in
-// (the step logged_in, a login the yard led, or logged_in_elsewhere, one made
-// outside it), by kind. The order of events is their seq, which no two share,
-// where their times may.
+// providerSignedOut is each login of a harness kind whose latest
+// session_harness_error of the reason not_logged_in is later than its latest
+// login_led that logged it in (the step logged_in, a login the yard led, or
+// logged_in_elsewhere, one made outside it), by kind and login, less those
+// nothing runs on any more (limits.SignedOut). The order of events is their
+// seq, which no two share, where their times may.
 func providerSignedOut(ctx context.Context, st *store.Store) ([]SignedOutKind, error) {
-	rows, err := st.SignedOutKinds(ctx, providerStatusEvents)
+	rows, err := limits.SignedOut(ctx, st, st.HomeDir())
 	if err != nil {
 		return nil, err
 	}
 	out := []SignedOutKind{}
 	for _, row := range rows {
-		out = append(out, SignedOutKind{Kind: row.Kind, At: row.At, Crew: row.Crew, Group: row.Group})
+		out = append(out, SignedOutKind{Kind: row.Kind, Login: row.Login, At: row.At, Crew: row.Crew, Group: row.Group})
 	}
-	slices.SortFunc(out, func(a, b SignedOutKind) int { return cmp.Compare(a.Kind, b.Kind) })
 	return out, nil
 }
