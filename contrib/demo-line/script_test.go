@@ -41,7 +41,9 @@ func TestMain(m *testing.M) {
 	// one. Naming this binary to them ends them with it, should it be killed
 	// before its cleanup runs.
 	storetest.NameTestBinary()
-	os.Exit(m.Run())
+	code := m.Run()
+	scripttest.Remove()
+	os.Exit(code)
 }
 
 // operator is the person of every yard here: the one who runs the script, and

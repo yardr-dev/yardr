@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/internal/testload"
@@ -35,7 +36,9 @@ func TestMain(m *testing.M) {
 	os.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	testload.PreferRealGit()
-	storetest.Main(m)
+	code := m.Run()
+	scripttest.Remove()
+	os.Exit(code)
 }
 
 func ids(bs []store.Bead) []string {

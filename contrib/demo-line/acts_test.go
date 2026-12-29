@@ -91,7 +91,9 @@ func (a *actsYard) play(bead, stage string) ([]string, error) {
 	}
 	cmd := exec.Command("sh", filepath.Join(a.acts, "act"))
 	cmd.Dir = a.trees[bead]
-	cmd.Env = append(scripttest.GitEnv(),
+	// GitEnv's HOME is a throwaway, where go would start a cache of its own:
+	// without these the project's tests compile the standard library from cold.
+	cmd.Env = append(append(scripttest.GitEnv(), goCaches()...),
 		"STUBLOG="+a.log, "YARDR_BIN="+a.stub, "YARDR_BEAD="+bead, "YARDR_STAGE="+stage,
 		"YARDR_HOME="+a.home, "YARDR_BASE=main", "DEMO_LINE_PACE=0")
 	out, err := cmd.CombinedOutput()

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"yardr.dev/yardr/internal/mcp"
+	"yardr.dev/yardr/internal/scripttest"
 )
 
 func TestToolTitlesAndHints(t *testing.T) {
@@ -125,7 +126,9 @@ func TestMain(m *testing.M) {
 	if *dumpGolden != "" {
 		os.Exit(dumpGoldens(*dumpGolden))
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	scripttest.Remove()
+	os.Exit(code)
 }
 
 // The router serves the contract as bytes, including the tab indentation

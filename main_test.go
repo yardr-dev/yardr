@@ -3,7 +3,11 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,22 +20,25 @@ import (
 	"unicode"
 )
 
-// repoGoFile is one non-test Go file the repository is built from: its path
-// from the root, and its lines.
+// repoGoFile is one Go file of the repository: its path from the root, and its
+// lines.
 type repoGoFile struct {
 	path  string
 	lines []string
 }
 
-// loadRepoGoFiles walks the repository's non-test Go files once for the
-// TestNoGoCodeNames* tests: three walks cost 31 s together under -race, one
-// walk matched thrice costs one. loadRepoScan below scans those lines once
-// for all four name tests, as four scans cost most of their seconds again
-// (yardr-5372). The walkers run beside the package's other slow tests
-// (t.Parallel), so the walk happens once however they interleave.
-// It skips nothing but .git; a test looks past what its own walk skipped.
-var loadRepoGoFiles = sync.OnceValues(func() ([]repoGoFile, error) {
-	var out []repoGoFile
+// repoGo is the repository's Go files: the ones it is built from, and its tests.
+type repoGo struct{ code, tests []repoGoFile }
+
+// loadRepoGo walks the repository's Go files once for every test that reads
+// them: three walks cost 31 s together under -race, one walk matched thrice
+// costs one. loadRepoScan below scans the code's lines once for all four name
+// tests, as four scans cost most of their seconds again. The walkers run
+// beside the package's other slow tests (t.Parallel), so the walk happens
+// once however they interleave. It skips nothing but .git; a test looks past
+// what its own walk skipped.
+var loadRepoGo = sync.OnceValues(func() (repoGo, error) {
+	var out repoGo
 	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -43,18 +50,29 @@ var loadRepoGoFiles = sync.OnceValues(func() ([]repoGoFile, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
 		body, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		out = append(out, repoGoFile{path: path, lines: strings.Split(string(body), "\n")})
+		f := repoGoFile{path: path, lines: strings.Split(string(body), "\n")}
+		if strings.HasSuffix(path, "_test.go") {
+			out.tests = append(out.tests, f)
+		} else {
+			out.code = append(out.code, f)
+		}
 		return nil
 	})
 	return out, err
 })
+
+// loadRepoGoFiles is the code of that walk: the Go files that are no tests.
+func loadRepoGoFiles() ([]repoGoFile, error) {
+	files, err := loadRepoGo()
+	return files.code, err
+}
 
 // scanHit is one line a name test cares about: its number (from 1), its
 // trimmed text for the failure message, and what the test's pattern found
@@ -645,6 +663,64 @@ func TestNoGoCodeNamesGitHub(t *testing.T) {
 	// Not for want of looking: the walk started at the repository's root.
 	if files < 100 {
 		t.Fatalf("%d Go files read", files)
+	}
+}
+
+// internal/scripttest keeps its launchers, its git home and its seed
+// repositories in the temp folder, and only a call of Remove takes them away.
+// A package whose tests use it and never call that leaves them behind after
+// every run, with whatever its tests wrote in the git home.
+func TestScripttestUsersCallRemove(t *testing.T) {
+	t.Parallel()
+	files, err := loadRepoGo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const imported = `"yardr.dev/yardr/internal/scripttest"`
+	// By directory: all of its test files are built into the one test binary.
+	uses, removes := map[string]bool{}, map[string]bool{}
+	fset := token.NewFileSet()
+	for _, f := range files.tests {
+		src := strings.Join(f.lines, "\n")
+		if !strings.Contains(src, imported) {
+			continue
+		}
+		// Parsed, so that a comment or a string that shows the call, as the
+		// message below does, is not taken for one.
+		file, err := parser.ParseFile(fset, f.path, src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, spec := range file.Imports {
+			if spec.Path.Value != imported {
+				continue
+			}
+			name := "scripttest"
+			if spec.Name != nil {
+				name = spec.Name.Name
+			}
+			dir := filepath.Dir(f.path)
+			uses[dir] = true
+			ast.Inspect(file, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok {
+					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Remove" {
+						if x, ok := sel.X.(*ast.Ident); ok && x.Name == name {
+							removes[dir] = true
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	for _, dir := range slices.Sorted(maps.Keys(uses)) {
+		if !removes[dir] {
+			t.Errorf("%s: its tests import internal/scripttest and none calls scripttest.Remove(): call it in the package's TestMain after m.Run", dir)
+		}
+	}
+	// Not for want of looking: dozens of packages' tests use it.
+	if len(uses) < 20 {
+		t.Fatalf("%d directories with tests that import internal/scripttest", len(uses))
 	}
 }
 

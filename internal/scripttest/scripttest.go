@@ -156,8 +156,10 @@ func Relink(t testing.TB, dir string) {
 }
 
 // Remove removes the launchers, and the git home and seed repositories a test
-// asked for (see git.go): a package's TestMain calls it after m.Run. The
-// stand-ins are in their tests' own directories and go with those.
+// asked for (see git.go): a package's TestMain calls it after m.Run, and the
+// root package's TestScripttestUsersCallRemove fails for a package whose tests
+// import this one and do not. The stand-ins are in their tests' own
+// directories and go with those.
 func Remove() {
 	if dir != "" {
 		os.RemoveAll(dir)
