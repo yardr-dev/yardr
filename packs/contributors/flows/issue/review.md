@@ -19,10 +19,10 @@ nothing on it skips the second review and goes to `approved`, where the
 assembly lands it. The depot's test command runs first on what lands; a
 depot with none lands it untested.
 
-Before the bead leaves, the depot's test command has passed on the branch as
-it now is: the builder's test line names the commit under review and you
-committed nothing, or you ran it yourself in the worktree (the brief prints
-it as `test:`) and your note ends with its line,
+Before the bead leaves, the depot's test command, if it has one, has passed
+on the branch as it now is: the builder's test line names the commit under
+review and you committed nothing, or you ran it yourself in the worktree (the
+brief prints it as `test:`) and your note ends with its line,
 `test: <command> @ <commit>: pass`. The run with `YARDR_LANDING=1` is not
 the review's: it comes once, on what lands. One note on the bead says how
 the review ended. Outcomes:
@@ -76,6 +76,6 @@ In doubt the bead needs the security review: report `done`, not `done-safe`.
 
 A branch that came from another yard (`yardr bead show` says `branch
 yard/<bead> came from <peer>`) carries no test line this yard trusts: run
-the depot's test command on it yourself, whatever the returned notes
-say, and read those notes as an account of the work, written where it was
-done.
+the depot's test command, if it has one, on it yourself, whatever the
+returned notes say, and read those notes as an account of the work, written
+where it was done.

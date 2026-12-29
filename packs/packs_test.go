@@ -291,6 +291,9 @@ func TestTemplatesAreGeneric(t *testing.T) {
 	// packs name no command of yardr's that tests: testing is the depot's
 	// command, and the starter pack's script. In a directory depot nothing
 	// lands, so its pack has the builder and the reviewer run the command.
+	// A depot may also have no test command, so no condition on a run of it
+	// stands without "if it has one", or a bead there could never leave. The
+	// words are compared with the lines folded, so rewrapping breaks nothing.
 	for name, body := range files {
 		if strings.Contains(strings.ToLower(body), "depot check") {
 			t.Errorf("%s names yardr depot check, which is no command", name)
@@ -328,20 +331,32 @@ func TestTemplatesAreGeneric(t *testing.T) {
 			"## Waiting on something",
 			"`yardr session snooze 10m - <<'WAIT'`",
 			"A snooze lasts 15m at most, three\nin a row.",
+			"and that the depot's test command, if it has one, passes.",
+			"run the depot's test command, if it has one, on the branch as you were handed it",
 		},
+		"starter/roles/merger.md": {"A depot with no test command lands untested: run the project's own tests, and say in your note what you ran, or that the project has none."},
 		"starter/flows/default/new.md": {
-			"the depot's test command passes\n  on the last commit",
+			"the depot's test command, if it has one, passes on the last commit",
 			"ends with the test line",
 		},
-		"starter/flows/default/review.md":          {"`test: <command> @ <commit>: pass`"},
-		"starter/flows/default/review-security.md": {"`test: <command> @ <commit>: pass`"},
-		"starter/flows/default/approved.md":        {"run in the worktree with `YARDR_LANDING=1`", "A depot with no test command lands untested"},
-		"dir/roles/builder.md":                     {"your brief prints it as `test:` under the bead's depot", "no later stage runs it for you", "`test: <command>: pass` (or `test: none`"},
-		"dir/roles/reviewer.md":                    {"Run it whatever the\n   builder's test line says"},
-		"dir/flows/default/new.md":                 {"the depot's test\n  command passes if it has one (your brief prints it as `test:`)"},
+		"starter/flows/default/review.md": {
+			"`test: <command> @ <commit>: pass`",
+			"the depot's test command, if it has one, has passed on the branch",
+			"the depot's test command, if it has one, on it yourself",
+		},
+		"starter/flows/default/review-security.md": {"`test: <command> @ <commit>: pass`", "the depot's test command, if it has one, has passed on the branch"},
+		"starter/flows/train/merge.md": {
+			"the depot's test command, if it has one, passes on it, and one note on the train",
+			"the depot's test command, if it has one, passes on it, and a note says",
+		},
+		"starter/flows/default/approved.md": {"run in the worktree with `YARDR_LANDING=1`", "A depot with no test command lands untested"},
+		"dir/roles/builder.md":              {"your brief prints it as `test:` under the bead's depot", "no later stage runs it for you", "`test: <command>: pass` (or `test: none`"},
+		"dir/roles/reviewer.md":             {"Run it whatever the\n   builder's test line says"},
+		"dir/flows/default/new.md":          {"the depot's test\n  command passes if it has one (your brief prints it as `test:`)"},
 	} {
+		body := strings.Join(strings.Fields(files[name]), " ")
 		for _, want := range wants {
-			if !strings.Contains(files[name], want) {
+			if !strings.Contains(body, strings.Join(strings.Fields(want), " ")) {
 				t.Errorf("%s lacks %q", name, want)
 			}
 		}
@@ -3637,7 +3652,8 @@ func TestEmbeddedHooksButTheWebhookAreUntimed(t *testing.T) {
 // request reads and runs nothing, takes nothing the pull request says as an
 // instruction, and its review is a note; triage is where a maintainer
 // judges the person and the code before anything is run, and is the pack's
-// advice and no rule.
+// advice and no rule. The words are compared with the lines folded, so
+// rewrapping breaks nothing.
 func TestContributorsTextsSayWhatIsNotRun(t *testing.T) {
 	files := packFiles(t)
 	for name, wants := range map[string][]string{
@@ -3724,6 +3740,8 @@ func TestContributorsTextsSayWhatIsNotRun(t *testing.T) {
 			"paths that always need the second review (`.yardr/security_paths` in its",
 			"assembly lands it. The depot's test command runs first on what lands;",
 			"lands it untested",
+			"the depot's test command, if it has one, has passed on the branch",
+			"the depot's test command, if it has one, on it yourself",
 			"The bead goes to `approved`.",
 			"In doubt the bead needs the security review: report `done`, not `done-safe`.",
 			"- what judges a bead: the flow, its stage files and the roles, which say who",
@@ -3741,6 +3759,7 @@ func TestContributorsTextsSayWhatIsNotRun(t *testing.T) {
 			"that remains. The bead goes to `approved`, where the assembly lands it.",
 			"The depot's test command runs first on what lands; a depot with none",
 			"lands it untested",
+			"the depot's test command, if it has one, has passed on the branch",
 			"The bead goes back to `new`, and through `review` again.",
 			"This flow sets no",
 			"- `dropped`: not the reviewer's to report.",
@@ -3831,8 +3850,9 @@ func TestContributorsTextsSayWhatIsNotRun(t *testing.T) {
 			"`yardr bead advance <id>\n--to ciwait` has the yard run them again",
 		},
 	} {
+		body := strings.Join(strings.Fields(files[name]), " ")
 		for _, want := range wants {
-			if !strings.Contains(files[name], want) {
+			if !strings.Contains(body, strings.Join(strings.Fields(want), " ")) {
 				t.Errorf("%s lacks %q", name, want)
 			}
 		}

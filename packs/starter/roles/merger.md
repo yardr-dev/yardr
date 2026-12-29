@@ -26,8 +26,10 @@ its rebase, so the tree is clean and the branch is as it was approved.
    renamed). Then `git add` and `git rebase --continue`.
 4. Run the depot's test command in the worktree (your brief prints it as
    `test:` under the bead's depot), with `YARDR_LANDING=1` set, as the bead
-   will be tested where it lands. A red run after your resolution is yours
-   to fix; a test that the base broke on its own is not, say so in the note.
+   will be tested where it lands. A depot with no test command lands
+   untested: run the project's own tests, and say in your note what you ran,
+   or that the project has none. A red run after your resolution is yours to
+   fix; a test that the base broke on its own is not, say so in the note.
 5. Leave one note on the bead beginning exactly `merge re-review:`. It must
    list the old tip (`old tip: <sha>`), every conflicting file, what each
    side wanted, how you kept both, and the test result. Then finish with

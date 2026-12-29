@@ -39,13 +39,13 @@ saying so, and the outcome is `done`.
 
 A small finding is fixed on the branch (commits subject
 "<bead id> review: <what>"), not sent back, with a regression test. Before
-the bead leaves, the depot's test command has passed on the branch as it now
-is: the last test line on the
-bead names the commit under review and you committed nothing, or you ran it
-yourself in the worktree (the brief prints it as `test:`) and your note ends
-with its line, `test: <command> @ <commit>: pass`. The run with
-`YARDR_LANDING=1` is not this stage's: it comes once, on what lands. One note
-on the bead says how the review ended. Outcomes:
+the bead leaves, the depot's test command, if it has one, has passed on the
+branch as it now is: the last test line on the bead names the commit under
+review and you committed nothing, or you ran it yourself in the worktree (the
+brief prints it as `test:`) and your note ends with its line,
+`test: <command> @ <commit>: pass`. The run with `YARDR_LANDING=1` is not
+this stage's: it comes once, on what lands. One note on the bead says how the
+review ended. Outcomes:
 
 - `done`: passed. The note says what the change opens and to whom, or that
   it touches nothing on the list, what you fixed (commits), and any risk

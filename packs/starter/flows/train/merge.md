@@ -10,9 +10,9 @@ base. The conflict is between the train as a whole and what landed on the
 base, so read its children's beads for its side. Do not push
 `yard/<train>`. The line handles any push for a pull request.
 
-Before the train leaves as `done`, the branch applies on the base again
-and the depot's test command passes on it, and one note on the train says
-what each side wanted and how both were kept.
+Before the train leaves as `done`, the branch applies on the base again and
+the depot's test command, if it has one, passes on it, and one note on the
+train says what each side wanted and how both were kept.
 
 Outcomes:
 
@@ -38,7 +38,7 @@ kind: choice
 question: Is the conflict resolved?
 context:
 - The train's branch conflicted with the base; the job is only to make it apply again, keeping both sides' intent.
-- Done means the branch applies on the base, the depot's test command passes on it, and a note says what each side wanted and how both were kept. The train goes back to open.
+- Done means the branch applies on the base, the depot's test command, if it has one, passes on it, and a note says what each side wanted and how both were kept. The train goes back to open.
 options:
 done: The train goes back to open for integration and testing before review.
 rework: The train goes back to open with your words as the note; the yardmaster files the rework as a new child.
