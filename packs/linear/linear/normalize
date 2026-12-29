@@ -30,16 +30,21 @@ def changed_keys($u):
 def changed($u):
   (changed_keys($u) | join(", ")) as $ks
   | if $ks == "" then "" else ("changed " + $ks | trunc) end;
+# slug is a state name as a hook line can say it: its words are split at
+# spaces. linear/thread finds a status by the same.
+def slug: ascii_downcase | gsub("[[:space:]]+"; "-");
 # issue_fields are fields() for the issue with what a hook line matches
 # an assignment and a state move on: who the issue is handed to, what an
-# update changed, and the type of the state it is in after the event.
-# Each is there only when the body carries it, as fields() holds.
+# update changed, and the type and name of the state it is in after the
+# event. Each is there only when the body carries it, as fields() holds.
 def issue_fields($body; $issue):
-  (((fields($issue) // {})
+  first_of($issue.state.name) as $status
+  | (((fields($issue) // {})
     + { delegate: [first_of($issue.delegateId, $issue.delegate.id)],
         assignee: [first_of($issue.assigneeId, $issue.assignee.id)],
         changed: changed_keys($body.updatedFrom),
-        state: [first_of($issue.state.type)] })
+        state: [first_of($issue.state.type)],
+        status_name: ([$status, ($status | slug)] | ordered) })
    | map_values(map(select(. != null and . != ""))) | with_entries(select(.value | length > 0)))
   | if length == 0 then null else . end;
 

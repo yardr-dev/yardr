@@ -30,7 +30,7 @@ var LinearStates = []LinearState{
 	{"s-review", "In Review", "started", 3},
 	{"s-done", "Done", "completed", 4},
 	{"s-canceled", "Canceled", "canceled", 5},
-	{"s-duplicate", "Duplicate", "canceled", 6},
+	{"s-duplicate", "Duplicate", "duplicate", 6},
 }
 
 // LinearTeam is the stand-in's one Linear team: what teams lists, and what

@@ -306,8 +306,19 @@ func TestHookAddMap(t *testing.T) {
 	if _, err := st.PutSource(ctx, "linear.yaml", string(linear), "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := add("linear", "linear", "--as", "yardmaster", "--map", line); err == nil || !strings.Contains(err.Error(), "linear: yardr sets no named status") {
-		t.Fatalf("linear status: %v", err)
+	if err := st.SetIdentity(ctx, "yardmaster", "linear", store.Identity{ID: "u-yardmaster"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	const named = "task:review=status:In Review"
+	if _, err := add("linear", "linear", "--as", "yardmaster", "--map", named); err != nil {
+		t.Fatal(err)
+	}
+	if h, err := st.GetHook(ctx, "linear"); err != nil || h.Map["task:review"] != "status:In Review" {
+		t.Fatalf("stored %+v, %v", h, err)
+	}
+	// A source whose threads take no named status refuses one.
+	if _, err := add("acme", "acme", "--as", "yardmaster", "--map", named); err == nil || !strings.Contains(err.Error(), "acme: yardr sets no named status") {
+		t.Fatalf("acme status: %v", err)
 	}
 
 	// show <name>: the definition, and what the hook has still to do.

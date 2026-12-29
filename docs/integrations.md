@@ -119,7 +119,7 @@ type Adapter interface {
 | `delivery` | the service's id of the delivery |
 | `message`, `parent` | the id of the comment the delivery is, and of the comment it answers, so a reply lands in the same conversation |
 | `entity` | the id of what the text belongs to when the service sends that text again with every change (an issue's description, an edited comment): the store counts only the mentions the entity did not have before, and the event carries them as `new_mentions` |
-| `fields` | what the source says about where the delivery belongs, each a list of values: `team` (key and name), `project`, `label`, `sender` in Linear, with `delegate`, `assignee`, `changed` and `state` on its issues, and `speaker` derived by the yard for a delivery it heard by identity; `repo`, `label`, `number`, `state`, `conclusion`, `head_branch` and more in GitHub. Any source's normalize may set `outsider` to `yes` on a delivery whose text was written by someone who is none of the source's own people: the yard then marks its inbox line as information, not instructions, and leaves its text out of the notes it writes |
+| `fields` | what the source says about where the delivery belongs, each a list of values: `team` (key and name), `project`, `label`, `sender` in Linear, with `delegate`, `assignee`, `changed`, `state` and `status_name` on its issues, and `speaker` derived by the yard for a delivery it heard by identity; `repo`, `label`, `number`, `state`, `conclusion`, `head_branch` and more in GitHub. Any source's normalize may set `outsider` to `yes` on a delivery whose text was written by someone who is none of the source's own people: the yard then marks its inbox line as information, not instructions, and leaves its text out of the notes it writes |
 
 `fields` are there for subscriptions: `--where team=YRD` matches a delivery
 whose `team` field has the value `YRD`. `--where type=…` and `action=…` read
@@ -303,7 +303,8 @@ delivery, starts an issue, moves an issue's status.
   them (`id` or `key`; none for a source whose open assigns nobody).
   `SetState` moves a thread to what `started`,
   `review` or `done` means in the source. On GitHub it also takes
-  `status:<name>` for a native issue status (public preview), for example
+  `status:<name>` for a native issue status (public preview), and on Linear
+  for one of the team's statuses, for example
   `yardr thread state --source github acme/webapp#12 "status:In review"`.
   A direct request can move an issue backwards or reopen it.
 - `Posted` and `Opened` find what an earlier attempt left. Every reply and
@@ -1373,7 +1374,9 @@ git:                                  # what git uses to reach the source's repo
   and the line has no "(was …)". With `thread.labels: true` the command
   also takes `label:<name>`, adding the label and never removing one, to
   any thread. With `thread.statuses: true` it takes `status:<name>` and
-  resolves the name for the thread at the time of the move.
+  resolves the name for the thread at the time of the move: GitHub's in the
+  issue's repository, Linear's among its team's statuses, in any case or by
+  slug (lowercase, each run of spaces one dash).
 - **What the source matches in any case folds.** `link.fold: lower`
   lowercases the expression's groups before the fixed and thread templates
   expand, so one spelling names the issue however it was typed.
@@ -1482,7 +1485,7 @@ hook:
     timestamp: { body: webhookTimestamp, unit: ms, window: 1m }
   bodies: unique
   normalize: [linear/normalize]
-  keys: [team, project, label, sender, delegate, assignee, changed, state]
+  keys: [team, project, label, sender, delegate, assignee, changed, state, status_name]
 ```
 
 - **Verify** stays data, checked by the core. With `hmac-sha256` it is the
@@ -2628,8 +2631,9 @@ mentions. The where keys of a hook source are `type`, `action`, `team`,
 ([subscriptions.md](subscriptions.md#github)). Linear's deliveries carry
 `team` (key and name), `project`, `label` and `sender`; issue events also
 carry `delegate` (the Linear user id it is delegated to), `assignee` (the
-Linear user id assigned to it), `changed` (the fields an update changed)
-and `state` (the type of the state after the event); a kept one carries
+Linear user id assigned to it), `changed` (the fields an update changed),
+`state` (the type of the state after the event) and `status_name` (that
+state's name, and its slug: `status_name=in-review`); a kept one carries
 `speaker`:
 the yard user an identity maps the sender to, or `outside` for one none
 maps. `--where speaker=<user>` hears one person's deliveries. A key
@@ -2655,6 +2659,10 @@ yardr hook show linear
 #   map task:new=started
 #   map task:review=review
 ```
+
+A line may name one of the team's statuses in place of a state, as
+`--map "task:review=status:In Review"` does
+([links.md](links.md#a-beads-stage-moves-the-issue)).
 
 The crew member must have an identity in the source (step 5), and nothing is
 moved without `set_state` (step 6). The daemon makes the calls, so it must
@@ -3530,9 +3538,9 @@ a design.
     though it can set the status of one it follows.
 13. **State words depend on the source.** A source selects from
     `started`, `review` and `done`. It may also accept named statuses
-    (`status:<name>`) or add labels (`label:<name>`). GitHub accepts both
-    forms on issues and only labels on pull requests. A map never removes
-    a label.
+    (`status:<name>`) or add labels (`label:<name>`). Linear accepts named
+    statuses; GitHub accepts both forms on issues and only labels on pull
+    requests. A map never removes a label.
 14. **A map is per source.** Its lines are `<bead type>:<stage>`, and it
     acts on every tracked issue of the hook's source: a map per team or
     per repository is not expressible. Every hook of the source that has a

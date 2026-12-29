@@ -1,6 +1,7 @@
 package hooks_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -209,9 +210,18 @@ func runReopenStory(t *testing.T) []goldenStep {
 
 // runForwardStory is a stage map's move: Done asked to started stays,
 // reported as not moved with no second call, and Todo asked to done
-// moves.
+// moves. A status:<name> word names one of the team's own statuses by its
+// name or slug, which is moved to by the same rule; one the team has not
+// is refused for good.
 func runForwardStory(t *testing.T) []goldenStep {
 	t.Helper()
+	// A name written with a run of spaces, and one that is the slug of
+	// another, which a word that is its name takes before the slug.
+	old := linearstandin.LinearStates
+	linearstandin.LinearStates = append(slices.Clone(old),
+		linearstandin.LinearState{ID: "s-qa", Name: "Ready  for QA", Type: "started", Position: 3.5},
+		linearstandin.LinearState{ID: "s-slug", Name: "in-review", Type: "started", Position: 3.7})
+	t.Cleanup(func() { linearstandin.LinearStates = old })
 	g := newLinearGolden(t)
 	ctx := context.Background()
 	const cred = "lin_api_test"
@@ -230,6 +240,36 @@ func runForwardStory(t *testing.T) []goldenStep {
 	}
 	steps = append(steps, goldenStep{Name: "forward-moves", Calls: g.calls(),
 		Result: map[string]any{"forwarded": fw, "status": g.s.Status("linear", "YRD-1")}})
+
+	for _, c := range []struct {
+		name, thread, status string
+		refused              bool
+	}{
+		{"status-name", "uuid-2", "IN REVIEW", false},
+		{"status-past", "uuid-2", "in-progress", false},
+		{"status-slug", "uuid-2", "ready-for-qa", false},
+		{"status-name-before-slug", "uuid-2", "In-Review", false},
+		{"status-past-done", "uuid-9", "In Review", false},
+		{"status-closing", "uuid-2", "Duplicate", false},
+		{"status-behind-duplicate", "uuid-2", "Canceled", false},
+		{"status-unknown", "uuid-2", "Missing", true},
+	} {
+		fw, err := g.dec.Forward(ctx, c.thread, "status:"+c.status, cred)
+		if (err != nil) != c.refused || hooks.Final(err) != c.refused {
+			t.Fatalf("%s: want final refusal %t, got %v", c.name, c.refused, err)
+		}
+		var result any = fw
+		if err != nil {
+			result = err.Error()
+		}
+		steps = append(steps, goldenStep{Name: c.name, Calls: g.calls(), Result: result})
+	}
+	// A request by hand is exact, so it goes back where a map could not.
+	st, err := g.dec.SetState(ctx, "uuid-2", "status:todo", cred)
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps = append(steps, goldenStep{Name: "status-exact", Calls: g.calls(), Result: st})
 	return steps
 }
 
@@ -421,6 +461,7 @@ var linearGoldenBodies = []string{
 	"linear_issue_create.json",
 	"linear_issue_delegate_set.json",
 	"linear_issue_delegated.json",
+	"linear_issue_review_move.json",
 	"linear_issue_update.json",
 }
 
@@ -512,13 +553,17 @@ func TestLinearPackHookLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	h = *hp
-	data := func(name string) map[string]any {
+	from := func(body []byte) map[string]any {
 		t.Helper()
-		e, err := ad.Normalize(http.Header{"Linear-Delivery": {"d-1"}}, fixture(t, name))
+		e, err := ad.Normalize(http.Header{"Linear-Delivery": {"d-1"}}, body)
 		if err != nil {
-			t.Fatalf("%s: normalize: %v", name, err)
+			t.Fatalf("normalize: %v", err)
 		}
 		return map[string]any{"type": e.Type, "action": e.Action, "fields": e.Fields}
+	}
+	data := func(name string) map[string]any {
+		t.Helper()
+		return from(fixture(t, name))
 	}
 	for _, c := range []struct {
 		name string
@@ -555,6 +600,31 @@ func TestLinearPackHookLines(t *testing.T) {
 	} {
 		if got := h.Said(c.data, "review", "report") != nil; got != c.want {
 			t.Errorf("%s: approved matched = %v, want %v", c.name, got, c.want)
+		}
+	}
+
+	// state= cannot tell two statuses of one type apart, and a line's words
+	// are split at spaces: a name is matched by its slug.
+	named, err := store.ParseSay("event=issue action=update changed=stateId status_name=in-review -> approved: the Linear issue is in review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Says = []store.Say{named}
+	if _, err := st.PutHook(ctx, h, "me"); err != nil {
+		t.Fatalf("a line on status_name: %v", err)
+	}
+	review := fixture(t, "linear_issue_review_move.json")
+	for _, c := range []struct {
+		status string
+		want   bool
+	}{
+		{"In Review", true},
+		{"In  Review", true},
+		{"In Progress", false},
+	} {
+		body := bytes.Replace(review, []byte(`"name": "In Review"`), []byte(`"name": "`+c.status+`"`), 1)
+		if got := h.Said(from(body), "review", "report") != nil; got != c.want {
+			t.Errorf("an issue moved to %q: matched = %v, want %v", c.status, got, c.want)
 		}
 	}
 }

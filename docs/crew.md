@@ -1532,10 +1532,12 @@ reason someone gave is not rewritten), and a pull request is refused: the
 same call would close it unmerged.
 
 GitHub also takes `status:<name>` for a native issue status (public
-preview). Unlike a [stage map](links.md#a-beads-stage-moves-the-issue),
-a direct request can move an issue backwards or reopen it. Use `done` to
-close it. The word `label:<name>` adds a label to an issue or a pull
-request. yardr never removes one.
+preview), and Linear for one of the team's statuses, by its name in any case
+or its slug (`status:in-review`). Unlike a [stage
+map](links.md#a-beads-stage-moves-the-issue), a direct request can move an
+issue backwards or reopen it. On GitHub use `done` to close it. The word
+`label:<name>` adds a label to a GitHub issue or pull request. yardr never
+removes one.
 
 ```sh
 yardr thread state --source github acme/webapp#12 "status:In review"

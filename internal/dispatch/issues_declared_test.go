@@ -125,6 +125,15 @@ func TestIssueMoveLinearDeclared(t *testing.T) {
 	want(t, "the issue", y.lin.Status("linear", "YRD-1"), "In Progress")
 	want(t, "events", y.said(t, "yard-9"), []string{"started: In Progress (was Todo)"})
 	want(t, "calls", y.lin.Calls(), []string{"linear read YRD-1", "linear set YRD-1 In Progress"})
+	// A map that names a status moves the issue to it, and never back.
+	_, err = y.api.PutHook(ctx, store.Hook{Name: "linear", Source: "linear", SecretFile: "/s", As: "yardmaster",
+		Map: map[string]string{"task:new": "status:In Progress", "task:review": "status:In Review"}}, "me")
+	must(t, err)
+	y.to(t, "yard-9", "review")
+	y.to(t, "yard-9", "new")
+	want(t, "the issue", y.lin.Status("linear", "YRD-1"), "In Review")
+	want(t, "events", y.said(t, "yard-9"), []string{"started: In Progress (was Todo)",
+		"status:In Review: In Review (was In Progress)", "status:In Progress skipped: already_past"})
 	// The daemon called the state command with the crew member's
 	// credential: anything else the stand-in refuses, and nothing moves.
 	y.lin.Add(linearstandin.Issue{Source: "linear", ID: "uuid-2", Key: "YRD-2", Title: "Links", Status: "Backlog"})

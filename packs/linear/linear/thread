@@ -212,25 +212,41 @@ opened)  # posted's sibling for an open whose answer was lost: the key is the is
     jq -c .errors <<<"$resp" >&2; exit 1
   fi ;;
 
-state)   # started, review or done: each team has its own statuses, so pick one by type
+state)   # each team has its own statuses: a word picks one by type, status:<name> by name
   cur=$(gql 'query($id: String!) { issue(id: $id) { state { id name type position }
                team { states { nodes { id name type position } } } } }' "$(jq -c '{id: .thread}' <<<"$in")")
+  # A name is matched in any case, else by the slug that linear/normalize
+  # gives a hook line: lowercase, each run of spaces one dash.
   want=$(jq -c --arg s "$(arg state)" '
+    def slug: ascii_downcase | gsub("[[:space:]]+"; "-");
     .issue.team.states.nodes | sort_by(.position) as $all
     | if   $s == "started" then [$all[] | select(.type == "started")][0]
       elif $s == "review"  then ([$all[] | select(.type == "started" and (.name | test("review"; "i")))][0]
                                   // [$all[] | select(.type == "started")][0])
       elif $s == "done"    then [$all[] | select(.type == "completed")][0]
+      elif $s | startswith("status:") then
+        ($s | ltrimstr("status:") | ascii_downcase) as $n
+        | [$all[] | select((.name | ascii_downcase) == $n)][0] // [$all[] | select((.name | slug) == $n)][0]
       else null end' <<<"$cur")
-  [ "$want" != null ] || { echo "this team has no status for $(arg state)" >&2; exit 1; }
+  if [ "$want" = null ]; then
+    state=$(arg state)
+    case "$state" in
+    status:*) # the team will not have it on a retry either, so refuse for good
+      has=$(jq -r '[.issue.team.states.nodes | sort_by(.position)[].name] | join(", ")' <<<"$cur")
+      echo "this team has no status ${state#status:}: want $has" >&2; exit 3 ;;
+    esac
+    echo "this team has no status for $state" >&2; exit 1
+  fi
   was=$(jq -r .issue.state.name <<<"$cur")
   if [ "$(arg forward)" = true ]; then
     # a stage map's move, which never moves backwards: an issue at or past
-    # the status stays where it is; one canceled, or in a status of an
-    # unknown type, is past every status
-    rank='{"triage":0,"backlog":1,"unstarted":2,"started":3,"completed":4,"canceled":5}'
+    # the status stays where it is. Statuses are ordered by type and then by
+    # position, canceled and duplicate counting as one type; an issue in a
+    # status of an unknown type is past every status.
+    rank='{"triage":0,"backlog":1,"unstarted":2,"started":3,"completed":4,"canceled":5,"duplicate":5}'
     if jq -e --argjson w "$want" --argjson r "$rank" \
-         '.issue.state as $c | ($r[$c.type] // 5) > $r[$w.type] or ($c.type == $w.type and $c.position >= $w.position)' \
+         '.issue.state as $c | ($r[$c.type] // 6) as $at | $r[$w.type] as $to
+          | $at > $to or ($at == $to and $c.position >= $w.position)' \
          <<<"$cur" >/dev/null; then
       jq -c '{status: .issue.state.name, moved: false}' <<<"$cur"; exit 0
     fi

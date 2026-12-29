@@ -72,8 +72,11 @@ hook:
   # matches. delegate and assignee are the Linear user ids the issue is
   # handed to, changed the fields an update changed, and state the type
   # of the state the issue is in after the event, so a hook line can
-  # match an assignment and a move to Done.
-  keys: [team, project, label, sender, delegate, assignee, changed, state]
+  # match an assignment and a move to Done. status_name is that state's
+  # name, which tells two states of one type apart: as Linear has it and,
+  # since a line's words are split at spaces, as a slug (lowercase, each
+  # run of spaces one dash), as in status_name=in-review.
+  keys: [team, project, label, sender, delegate, assignee, changed, state, status_name]
 
 # ---- who is heard ---------------------------------------------------------
 # A delivery is kept with its speaker named where the sender is a user of
@@ -96,8 +99,9 @@ hear:
 # lists the thread's messages oldest first, open starts an issue in the
 # team in, opened finds what an open left ({} for none: posted's sibling
 # for open), and state moves to what the word means: exactly, or never
-# backwards with forward (a stage map's move). The shapes are in
-# docs/integrations.md.
+# backwards with forward (a stage map's move). The word is one of states,
+# or status:<name> for one of the team's own statuses, by its name or slug.
+# The shapes are in docs/integrations.md.
 #
 # files says replies take files. Each is uploaded to Linear's storage, by
 # fileUpload (the file's type, its own name and its size; Linear answers a
@@ -131,6 +135,7 @@ thread:
   opened: [linear/thread, opened]     # in  {in, key}                        out {id, title, url} or {}
   state:  [linear/thread, state]      # in  {thread, state, forward?}        out {status, moved, was?}
   states: [started, review, done]     # the words it has a status for
+  statuses: true                      # status:<name> sets one of the team's statuses
   files: true                         # replies take files: reply's in gains files: [paths]
 
 # ---- its issues as a bead's link ------------------------------------------

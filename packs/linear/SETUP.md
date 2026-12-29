@@ -153,6 +153,12 @@ what a stage means in Linear, not this connector.
        --map task:new=started --map task:review=review --map task:merged=done
    # moves tracked linear issues as <name>: task:new=started …
    ```
+   A line may name one of the team's statuses in place of a state, by its
+   name or its slug (lowercase, each run of spaces one dash), as
+   `--map "task:review=status:In Review"` does; a map never moves an issue
+   backwards. The other way, a hook's `--says` and `--makes` lines and a
+   subscription's `--where` match a status by name, as
+   `status_name=in-review` does.
 
 ## The OAuth application
 

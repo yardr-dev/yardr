@@ -145,11 +145,15 @@ labels and never removes one: a bead sent back from review to new leaves
 gets the new one. A label has no place in the order below, so it is added
 wherever the issue stands. A Linear hook refuses the word.
 
-**A status, on GitHub.** Use `status:<name>` to set a native issue status
-(GitHub public preview). In the `contributors.issue` flow, accepting an
-issue at triage moves its bead to `backlog`. This map shows Todo on acceptance,
-In progress when building starts and In review when the change reaches review.
-The usual `done` closes the issue on merge.
+**A status by name.** A line may name one of the source's own statuses with
+`status:<name>` in place of a state, so that a flow can show more than
+started, review and done. A GitHub hook takes it for a native issue status
+(GitHub public preview), a Linear hook for one of the team's statuses.
+
+**On GitHub,** in the `contributors.issue` flow, accepting an issue at triage
+moves its bead to `backlog`. This map shows Todo on acceptance, In progress
+when building starts and In review when the change reaches review. The usual
+`done` closes the issue on merge.
 
 ```sh
 yardr hook add github --source github --secret-file ~/.yardr/github.secret --as yardmaster \
@@ -165,7 +169,26 @@ Issues write access. A repository without statuses, an unknown name, a
 pull request or a denied write skips the move with a reason. An unknown
 name also lists the choices. GitHub closes an issue for Done, Not planned
 or Duplicate, so the connector refuses those names. Use `done` to close
-as completed. A Linear hook refuses `status:<name>` at `hook add`.
+as completed.
+
+**On Linear** the connector looks up the name among the team's statuses on
+each move: in any case, else by its slug, the name in lowercase with each run
+of spaces as one dash, so `status:in-review` is In Review. Any status may be
+named, a closing one such as Canceled too. An unknown name skips the move
+with a reason that lists the team's statuses.
+
+```sh
+yardr hook add linear --source linear --secret-file ~/.yardr/linear.secret --as yardmaster \
+    --map "task:new=status:In Progress" \
+    --map "task:review=status:In Review" \
+    --map task:merged=done
+```
+
+A Linear status can be matched by name too, by a hook's `--says` and
+`--makes` lines and a subscription's `--where`. An issue delivery's
+`status_name` field holds the name and its slug, and since a line's words are
+split at spaces, a name of more than one word is written as the slug:
+`status_name=in-review`.
 
 **When.** A bead of that type enters a mapped stage, whatever moved it: an
 outcome, `bead advance`, the move into an end stage that closes it, or
@@ -197,10 +220,14 @@ in Linear, closed as not planned on GitHub. An open GitHub issue stands at
 `started`, a closed one is never reopened, and a pull request is never
 opened or closed. A map can only add labels to a pull request.
 
-For `status:<name>`, the order is the repository's display order. An open
-issue with no status comes before every status. A map leaves a closed issue
-alone even if it has no status. By hand, `yardr thread state` sets the
-requested status exactly, so it can move an issue back or reopen it.
+For `status:<name>` on GitHub, the order is the repository's display order.
+An open issue with no status comes before every status. A map leaves a closed
+issue alone even if it has no status. On Linear, statuses are ordered by type
+(triage, backlog, unstarted, started, completed, then canceled and duplicate
+together) and within a type in the team's order, so a map can move an issue
+on to Canceled but never back from Done to In Review. By hand, `yardr thread
+state` sets the requested status exactly, so it can move an issue back or
+reopen it.
 
 **After the event, and once.** The move is written with the bead's event, in
 the same write, and made by the daemon afterwards, outside it. When the
@@ -216,7 +243,7 @@ the hook had still to do, and `hook_removed` says how many.
 | event | when | data |
 |---|---|---|
 | `thread_state` | the issue was moved, or labeled | `hook`, `crew` (acted as), `source`, `url`, `thread`, `title`, `stage` (entered), `state` (the word), `status` (set; `labeled <name>` for a label), `was` (none for a label), `instead` (`started`, when review had no status of its own), `cause` (the seq of the bead's event) |
-| `thread_state_skipped` | it was not | the same without `was` and `instead`, `status` being the one found, and `reason` with `detail` in words: `no_grant` (the crew member lacks `set_state` for the source, or is gone), `already_past` (the issue already has the label, or for `status:<name>` it is closed, at or past the requested status, or its status cannot be placed), `failed` (the source failed for good: given up after `attempts` tries, or something no retry changes, such as a pull request, or a link to a thread that is neither an issue nor a pull request, which is skipped at once with nothing sent) |
+| `thread_state_skipped` | it was not | the same without `was` and `instead`, `status` being the one found, and `reason` with `detail` in words: `no_grant` (the crew member lacks `set_state` for the source, or is gone), `already_past` (the issue already has the label, or for `status:<name>` it is at or past the requested status, its status cannot be placed, or on GitHub it is closed), `failed` (the source failed for good: given up after `attempts` tries, or something no retry changes, such as a pull request, or a link to a thread that is neither an issue nor a pull request, which is skipped at once with nothing sent) |
 
 **No echo.** The source reports the change by webhook, including GitHub's
 `issues` event with action `status_changed`. That delivery does

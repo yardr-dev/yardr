@@ -35,5 +35,136 @@
       },
       "status": "Done"
     }
+  },
+  {
+    "name": "status-name",
+    "calls": [
+      "linear read YRD-2",
+      "linear set YRD-2 In Review"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-2"
+      },
+      "status": "In Review",
+      "was": "Backlog",
+      "changed": true,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-past",
+    "calls": [
+      "linear read YRD-2"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-2"
+      },
+      "status": "In Review",
+      "was": "In Review",
+      "changed": false,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-slug",
+    "calls": [
+      "linear read YRD-2",
+      "linear set YRD-2 Ready  for QA"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-2"
+      },
+      "status": "Ready  for QA",
+      "was": "In Review",
+      "changed": true,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-name-before-slug",
+    "calls": [
+      "linear read YRD-2",
+      "linear set YRD-2 in-review"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-2"
+      },
+      "status": "in-review",
+      "was": "Ready  for QA",
+      "changed": true,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-past-done",
+    "calls": [
+      "linear read YRD-9"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-9"
+      },
+      "status": "Done",
+      "was": "Done",
+      "changed": false,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-closing",
+    "calls": [
+      "linear read YRD-2",
+      "linear set YRD-2 Duplicate"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-2"
+      },
+      "status": "Duplicate",
+      "was": "in-review",
+      "changed": true,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-behind-duplicate",
+    "calls": [
+      "linear read YRD-2"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-2"
+      },
+      "status": "Duplicate",
+      "was": "Duplicate",
+      "changed": false,
+      "stood": ""
+    }
+  },
+  {
+    "name": "status-unknown",
+    "calls": [
+      "linear read YRD-2"
+    ],
+    "result": "thread.state of source linear: exit status 3; its stderr ended: this team has no status Missing: want Backlog, Todo, In Progress, In Review, Ready  for QA, in-review, Done, Canceled, Duplicate"
+  },
+  {
+    "name": "status-exact",
+    "calls": [
+      "linear read YRD-2",
+      "linear set YRD-2 Todo"
+    ],
+    "result": {
+      "thread": {
+        "id": "uuid-2"
+      },
+      "status": "Todo",
+      "was": "Duplicate",
+      "changed": true
+    }
   }
 ]
