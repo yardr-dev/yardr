@@ -231,8 +231,13 @@ func TestModelListsAreReadByTheirState(t *testing.T) {
 	was := step("the program changed", "zai/d ", 5)
 
 	y.edit(older)
-	y.tool("opencode", "echo loading >&2; echo '  no network  ' >&2; echo >&2; exit 1")
+	// The tool is held again, or the answer could already say that it failed.
+	if err := os.Remove(gate); err != nil {
+		t.Fatal(err)
+	}
+	y.tool("opencode", "while [ ! -e '"+gate+"' ]; do sleep 0.01; done; echo loading >&2; echo '  no network  ' >&2; echo >&2; exit 1")
 	step("older, before a read that fails", "zai/d ", behind)
+	y.file(gate)
 	y.settle()
 	if l := step("after a read that failed", "zai/d no network", behind); !l.ReadAt.Equal(was.ReadAt.Add(-modelsFresh)) {
 		t.Errorf("the rows are of %s, want the time they were read, %s", l.ReadAt, was.ReadAt.Add(-modelsFresh))
