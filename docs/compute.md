@@ -21,6 +21,19 @@ to the first to ask. A lighter job waits behind a heavier one even if
 the lighter job would fit. New landings can keep a build waiting.
 Running commands keep their tickets until they finish.
 
+When nobody in the line has moved for 30 minutes and the first in line
+is a session of a yard, that yard's daemon logs `compute_stood` on the
+session's bead. The 30 minutes start when the first waiter asked, or at
+the latest grant if that came later, including a ticket that finished
+before the next read. The event gives
+the session, its stage, how long it has waited, its weight, and each
+holder's bead, weight and minutes. A person who is not the operator is
+told all of it but the holders. The kind is of the class
+[`attention`](subscriptions.md#the-class-attention), so the yardmaster
+hears of it. It comes once for each ticket and ends nothing, since the
+queue cannot tell a hung command from a long one and the command's owner
+can. A command run outside a session gets no event, even first in line.
+
 Inside a session, `yardr compute` asks the running server for the
 [group's class](groups.md#compute-tickets) and the bead's priority.
 Without a session or an answering server, it asks as `build` with

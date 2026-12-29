@@ -285,9 +285,9 @@ type Dispatcher struct {
 	// A changed backup_dir is a new target and must be tried at once.
 	backupDownDir string
 
-	// telemetryTold and releaseCheckTold are the last local faults of
-	// their passes that were said, so each is said once until it is gone.
-	telemetryTold, releaseCheckTold string
+	// telemetryTold and releaseCheckTold are the last local faults of their passes that were said, so each
+	// is said once until it is gone; computeTold is the last compute ticket told of (computewait.go).
+	telemetryTold, releaseCheckTold, computeTold string
 
 	// timerDue is when the earliest timer left is due, as of the last pass
 	// (see timers); nil with none.
@@ -356,10 +356,10 @@ type Dispatcher struct {
 	retryAfter, mailedAt map[string]time.Time
 	reported             map[string]map[string]string // bead -> kind -> last unroutable reason, to log once per kind
 	stays                map[string]stay              // bead -> its stay in a manual group's stage (waits.go)
-	// quietChecked is when the hooks were last judged quiet (hookquiet.go).
-	quietChecked time.Time
-	unknown      map[string]string  // session -> last liveness error logged
-	down         map[string]*outage // group -> its runtime's current outage
+	// quietChecked and computeAsked are when hookquiet.go and computewait.go last looked.
+	quietChecked, computeAsked time.Time
+	unknown                    map[string]string  // session -> last liveness error logged
+	down                       map[string]*outage // group -> its runtime's current outage
 	// paused is group -> model -> the live session that stalled with it, or
 	// waits with it for a usage limit's window, as of this pass: route starts
 	// no further session with that model (see holdBack).

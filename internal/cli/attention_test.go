@@ -79,8 +79,9 @@ func TestSubscribeMatrixShowsTheClassAsOneRow(t *testing.T) {
 	}
 	// folded and fold_refused are of the class: a siding that folds, or
 	// that is ready and cannot, moves beads no one asked to move, or moves
-	// none where someone must step in (yardr-vsmk).
-	for _, k := range []string{"folded", "fold_refused"} {
+	// none where someone must step in (yardr-vsmk). compute_stood is of it:
+	// nothing else says a compute line stands still.
+	for _, k := range []string{"folded", "fold_refused", "compute_stood"} {
 		if !slices.Contains(want, k) {
 			t.Errorf("%s is not of the class attention: %v", k, store.AttentionKinds)
 		}
@@ -147,7 +148,7 @@ func TestDoctorNotesACopiedDefaultOn(t *testing.T) {
 	}
 	early, today := state.CopiedOn[0], state.CopiedOn[1]
 	for _, want := range []string{"crew member early has a copy of an earlier default --on",
-		"It does not hear stranded, session_idle, session_aged, session_stalled, session_harness_error, session_harness_dialog, session_model_mismatch, session_prompt_gave_up, move_refused, make_refused, flap_held, held, nudge_held, backup_failed, note_untold, install_failed, rolled_back, hook_quiet, quiet_failed, base_diverged, rounds_reached, folded, fold_refused, peer_link_asked. ",
+		"It does not hear stranded, session_idle, session_aged, session_stalled, session_harness_error, session_harness_dialog, session_model_mismatch, session_prompt_gave_up, move_refused, make_refused, flap_held, held, nudge_held, backup_failed, note_untold, install_failed, rolled_back, hook_quiet, quiet_failed, base_diverged, rounds_reached, folded, fold_refused, peer_link_asked, compute_stood. ",
 		" crew set early --on attention,peer_bead_arrived"} {
 		if !strings.Contains(early, want) {
 			t.Errorf("the note for early lacks %q:\n%s", want, early)

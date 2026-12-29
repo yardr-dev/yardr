@@ -258,6 +258,7 @@ func (d *Dispatcher) reap(ctx context.Context, groups map[string]store.Group) (m
 			d.end(ctx, s, "died", "runner reports the work is gone")
 		}
 	}
+	d.computeStood(ctx, sessions)
 	return active, nil
 }
 

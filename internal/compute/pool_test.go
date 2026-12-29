@@ -151,11 +151,32 @@ func TestQueue(t *testing.T) {
 			t.Fatalf("%s queued %s, want %s", session, got, want)
 		}
 	}
+	// The line has stood since the first in it asked or since the latest
+	// grant, including one from a ticket that has finished, and reading it
+	// takes none of the machine.
+	stands := func(first *owner, want time.Duration) {
+		t.Helper()
+		p.read = func(context.Context, string) (Reading, error) {
+			t.Error("Standing read the machine")
+			return Reading{}, nil
+		}
+		defer func() { p.read = idle }()
+		got, err := p.Standing(t.Context(), now)
+		check(t, err)
+		var id string
+		if first != nil {
+			id = first.ID
+		}
+		if got.First.ID != id || got.For != want {
+			t.Fatalf("%q first for %s, want %q for %s", got.First.ID, got.For, id, want)
+		}
+	}
 	// Four waits overlap from the heavy ticket's ask to now. The
 	// count change in the log belongs to the same session.
 	queued("session", 4*time.Second)
 	now = now.Add(time.Minute)
 	queued("other", time.Minute)
+	stands(urgent, time.Minute) // it asked after the grant
 	order := []*owner{urgent, landing, review, heavy, light}
 	s, err := p.Status(t.Context())
 	check(t, err)
@@ -180,6 +201,12 @@ func TestQueue(t *testing.T) {
 		turn(o, 0)
 		now = now.Add(2 * time.Minute)
 		queued("other", 2*time.Minute)
+		// The grant started the line anew for the next in it, if any.
+		if i+1 < len(order) {
+			stands(order[i+1], 2*time.Minute)
+		} else {
+			stands(nil, 0)
+		}
 		l = list(t, p)
 		if len(l.Held) != 1 || l.At-l.Held[0].Granted != int64(2*time.Minute) || filepath.Base(o.path) != fmt.Sprintf("%020d-%s", l.Held[0].Granted, o.ID) {
 			t.Fatal(l)
@@ -194,6 +221,25 @@ func TestQueue(t *testing.T) {
 		t.Fatal(rows)
 	}
 
+	// A ticket that is granted and finishes before the next read still moves
+	// the line, even while another holder keeps the next waiter from going.
+	steady := ask("build", false, 1)
+	turn(steady, 0)
+	blocker := ask("build", false, 2)
+	turn(blocker, 0)
+	first := ask("build", false, 1)
+	turn(first, 1)
+	next := ask("build", false, 2)
+	turn(next, 2)
+	check(t, steady.finish(p))
+	turn(first, 0)
+	grant := time.Unix(0, first.Granted)
+	check(t, first.finish(p))
+	now = grant.Add(2 * time.Minute)
+	stands(next, 2*time.Minute)
+	check(t, next.finish(p))
+	check(t, blocker.finish(p))
+
 	id, release, err := p.TakeAll(t.Context(), "quiet run")
 	check(t, err)
 	l = list(t, p)
@@ -202,6 +248,10 @@ func TestQueue(t *testing.T) {
 	}
 	light = ask("build", false, 1)
 	turn(light, 1)
+	// Turned off, the queue has no line, though light has yet to notice.
+	check(t, p.Set(t.Context(), "off", "ada", ""))
+	stands(nil, 0)
+	check(t, p.Set(t.Context(), "3", "ada", ""))
 	check(t, release())
 	turn(light, 0)
 	check(t, light.finish(p))

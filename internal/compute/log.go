@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -121,6 +122,47 @@ func (p *Pool) Queued(ctx context.Context, session string, now time.Time) (time.
 		}
 	}
 	return time.Duration(total), nil
+}
+
+// Standing is the line as it stands: the waiter first in it, who holds the
+// tickets, and how long nothing has moved it.
+type Standing struct {
+	First Ticket
+	Held  []Ticket
+	For   time.Duration
+}
+
+// Standing reads the line at now. It is the zero value with nobody waiting or
+// with the queue turned off. The line has stood since the first waiter asked,
+// or since the latest grant if that came later: a grant is what moves it, the
+// one a changed count lets through included. Completed grants stay in the log,
+// so a ticket that finishes before the next read still starts the line anew.
+// Like history it takes no reading of the machine.
+func (p *Pool) Standing(ctx context.Context, now time.Time) (Standing, error) {
+	l, history, err := p.history(ctx)
+	if err != nil || len(l.Waiting) == 0 {
+		return Standing{}, err
+	}
+	// count would take a reading of the machine, and off is all that is asked.
+	setting, err := os.ReadFile(filepath.Join(p.dir, "tickets"))
+	if errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err != nil || strings.TrimSpace(string(setting)) == "off" {
+		return Standing{}, err
+	}
+	since := l.Waiting[0].Asked
+	for _, t := range l.Held {
+		since = max(since, t.Granted)
+	}
+	rows, err := readLog(bufio.NewScanner(bytes.NewReader(history)), 0)
+	if err != nil {
+		return Standing{}, err
+	}
+	for _, row := range rows {
+		since = max(since, row.Granted)
+	}
+	return Standing{First: l.Waiting[0], Held: l.Held, For: max(0, now.Sub(time.Unix(0, since)))}, nil
 }
 
 // Most scans need only the oldest line. Replace the log under log.lock

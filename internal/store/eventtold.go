@@ -109,6 +109,7 @@ var eventDataTold = map[string][]string{
 	"workspace_removed":        {"session"},
 	"human_notified":           {"group", "session", "stage"},
 	"nudge_held":               {"crew", "user", "session", "waited"},
+	"compute_stood":            {"session", "stage", "waited", "weight"},
 	"login_led":                {"ask", "crew", "kind", "method", "proved", "restarted", "step"},
 	"blocked_dialog_answered":  {"ask", "by", "crew", "pick", "pressed", "user", "why"},
 	"train_branched":           {"branch", "child", "commit", "from"},

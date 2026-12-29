@@ -621,9 +621,11 @@ outcome's limit allows and was sent to the stage the limit names:
 waiting beads into one carrier: [groups.md](groups.md#a-siding)),
 `fold_refused` (a ready siding cannot fold: its beads weigh more than the
 group's `fold_max`, or its stage has no next stage to fold to, or a terminal
-one) and
+one),
 `peer_link_asked` (another yard linked this one by its address and waits for
-your half: [peers.md](peers.md#by-address)).
+your half: [peers.md](peers.md#by-address)) and
+`compute_stood` (nobody in the line of `yardr compute` has moved for 30
+minutes: [compute.md](compute.md)).
 The list is yardr's, one for the yard and
 every release's own: no command changes it. `waited` is not of the class,
 and is subscribed to by name (`yardr subscribe yardmaster yardr --where
