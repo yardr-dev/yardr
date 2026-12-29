@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -372,7 +373,7 @@ func (a *app) examine(ctx context.Context, cfg *config.Config, try, set bool, er
 	if rep.State.Parties, err = partyNotes(ctx, st, crew, groups, yardrAt(cfg.Home)); err != nil {
 		return nil, err
 	}
-	if rep.State.Config, err = configNotes(ctx, st, keptCatalogue(cfg.Home), crew, groups, yardrAt(cfg.Home)); err != nil {
+	if rep.State.Config, err = configNotes(ctx, st, cfg.Home, keptCatalogue(cfg.Home), crew, groups, yardrAt(cfg.Home)); err != nil {
 		return nil, err
 	}
 	if rep.State.StalePacks, err = stalePackNotes(ctx, st, cfg); err != nil {
@@ -946,11 +947,11 @@ func upgradeFailedLine(home string) (docLine, bool) {
 // everything the store would refuse were it written now (a group's or a
 // crew member's config key nothing reads, a value its reader takes as not
 // set, a setting nothing reads), each with how it is removed, the routes
-// that narrow a stage no subscription is at stake in (narrowedRouteNotes),
-// and a group's arguments that fell behind the permission preset they were
-// set from (presetDriftNotes). Notes, not faults: the store took them when
-// it checked nothing, and the yard runs as it did.
-func configNotes(ctx context.Context, st store.API, cat store.Catalogue, crew []store.CrewMember, groups []store.Group, yardr string) ([]string, error) {
+// that narrow a stage no subscription is at stake in (narrowedRouteNotes) or
+// ask a group on a key for windows (keyedConditionNotes), and a group's
+// arguments behind their preset (presetDriftNotes). Notes, not faults: the
+// store took them when it checked nothing, and the yard runs as it did.
+func configNotes(ctx context.Context, st store.API, home string, cat store.Catalogue, crew []store.CrewMember, groups []store.Group, yardr string) ([]string, error) {
 	var notes []string
 	all, err := st.Settings(ctx)
 	if err != nil {
@@ -976,7 +977,7 @@ func configNotes(ctx context.Context, st store.API, cat store.Catalogue, crew []
 	}
 	// In match order, as route list prints them.
 	dispatch.SortRoutes(routes)
-	notes = append(notes, narrowedRouteNotes(routes, groups, operator, yardr)...)
+	notes = slices.Concat(notes, narrowedRouteNotes(routes, groups, operator, yardr), keyedConditionNotes(home, routes, groups, operator, all[store.DefaultKindSetting]))
 	for _, k := range sortedKeys(all) {
 		if _, ok := store.SettingOf(k); !ok {
 			notes = append(notes, fmt.Sprintf("setting %s is stored and nothing reads it (there is: %s). Remove it: %s settings set %s \"\"",
@@ -1015,14 +1016,10 @@ func narrowedRouteNotes(routes []store.Route, groups []store.Group, operator, ya
 		if r.Originator != nil {
 			whose = *r.Originator + "'s"
 		}
-		where := "stage " + r.Stage
-		if match := routeMatch(r); match != "" {
-			where += ", " + match
-		}
 		restated := shellLine(append(routeAddArgs(r), "--originator", store.OriginatorAny))
 		notes = append(notes, fmt.Sprintf("route %s (%s) takes only %s beads to %s group %s, which starts no agents and bills no subscription, so narrowing it saves nothing and strands everyone else's beads at %s unless another route takes them. "+
 			"Change it: %s route add %s, then %s route rm %s",
-			r.ID, where, whose, runner, r.Worker(), r.Stage, yardr, restated, yardr, r.ID))
+			r.ID, routeWhere(r), whose, runner, r.Worker(), r.Stage, yardr, restated, yardr, r.ID))
 	}
 	return notes
 }

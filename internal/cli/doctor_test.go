@@ -811,6 +811,91 @@ func shellWords(line string) []string {
 	return words
 }
 
+// A key is billed by use and has no windows, so a condition on a window of its
+// provider holds whatever the key spends. Doctor notes each group of a route
+// or seat that has one, whichever file gives the key, and says nothing of the
+// key itself.
+func TestDoctorNotesAConditionOnAGroupOnAnAPIKey(t *testing.T) {
+	t.Parallel()
+	st := userYard(t)
+	const ownKey, operatorKey = "sk-ant-of-the-group", "sk-ant-of-the-operator"
+	ownFile := envFile(t, "ANTHROPIC_API_KEY="+ownKey+"\n", 0o600)
+	group := func(name string, more ...string) {
+		t.Helper()
+		mustAs(t, st, "jo", append([]string{"group", "add", name, "--runner", "herdr", "--set", "kind=claude"}, more...)...)
+	}
+	group("builders")
+	group("keyed", "--set", "env_file="+ownFile)
+	group("ghosts", "--set", "env_file="+filepath.Join(t.TempDir(), "gone.env"))
+	route := func(args ...string) string {
+		t.Helper()
+		return strings.TrimSpace(mustAs(t, st, "jo", append([]string{"route", "add"}, args...)...))
+	}
+	weekly := route("--stage", "new", "--label", "release", "--group", "builders@Weekly<80")
+	chained := route("--stage", "verify", "--group", "keyed@Weekly<80", "--else", "builders@5h<90", "--else", "wait")
+	mixed := route("--stage", "build", "--group", "builders@Weekly<80,machine.mem<90")
+	route("--stage", "sign", "--group", "builders@machine.load<80")
+	route("--stage", "land", "--group", "builders")
+	route("--stage", "publish", "--group", "ghosts@Weekly<80")
+	mustAs(t, st, "jo", "seat", "add", "makers", "builders@Weekly<80")
+
+	note := func(subject, comparisons, group string) string {
+		return subject + " asks " + comparisons + " of group " + group + ", whose sessions run on an API key: " +
+			"a key has no windows, so this always holds, and nothing in the yard limits what the key spends. Set a limit with the provider"
+	}
+	check := func(when string, want ...string) {
+		t.Helper()
+		rep, _ := doctorJSON(t, st)
+		got := rep.State.Config
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("doctor's config notes %s:\n%s\nwant:\n%s", when, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+
+	// builders is on the machine's login, ghosts' file cannot be read, and
+	// only keyed has a key, from its own env_file.
+	ownNote := note("route "+chained+" (stage verify)", "Weekly<80", "keyed")
+	check("with a key in one group's env_file", ownNote)
+
+	// The yard's key file of the operator signs in every group of theirs.
+	keyFile, err := store.HarnessKeyFile(yardEnv(t, st)["YARDR_HOME"], "claude", "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(keyFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, []byte("ANTHROPIC_API_KEY="+operatorKey+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		ownNote,
+		note("route "+chained+" (stage verify)", "5h<90", "builders"),
+		note("route "+weekly+" (stage new, label release)", "Weekly<80", "builders"),
+		note("route "+mixed+" (stage build)", "Weekly<80", "builders"),
+		note("seat makers", "Weekly<80", "builders"),
+	}
+	check("with the operator's key file", want...)
+
+	out, _ := as(t, st, "jo", "doctor")
+	for _, n := range want {
+		if !strings.Contains(out, "note   config") || !strings.Contains(out, n) {
+			t.Errorf("doctor has no note %q:\n%s", n, out)
+		}
+	}
+	if strings.Contains(out, "FAULT  config") {
+		t.Errorf("doctor makes a fault of a condition on a key:\n%s", out)
+	}
+	asJSON, _ := as(t, st, "jo", "doctor", "--json")
+	for _, key := range []string{ownKey, operatorKey} {
+		if strings.Contains(out, key) || strings.Contains(asJSON, key) {
+			t.Errorf("doctor prints the key %s:\n%s\n%s", key, out, asJSON)
+		}
+	}
+}
+
 // A program the yard needs and the machine lacks is a fault with where to
 // get it: a harness a group names, like git and herdr themselves.
 func TestDoctorMissingDependency(t *testing.T) {

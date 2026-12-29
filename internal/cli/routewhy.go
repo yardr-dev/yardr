@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 
 // What a person is told of a route's quota conditions (store.Route.Choose)
 // outside the dispatcher: why a bead went to its group or waits (bead
-// show), and the two conditions that cannot work as they read (route add,
+// show), and the conditions that cannot work as they read (route add,
 // doctor). None of it asks a provider: only the daemon runs the limits
 // command for a route.
 
@@ -258,6 +259,15 @@ func routeMatch(r store.Route) string {
 		parts = append(parts, "originator "+*r.Originator)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// routeWhere is where r takes beads, as doctor's notes say it: its stage, and
+// what of a bead it matches.
+func routeWhere(r store.Route) string {
+	if match := routeMatch(r); match != "" {
+		return "stage " + r.Stage + ", " + match
+	}
+	return "stage " + r.Stage
 }
 
 // waitView is what the group wait is computed from: the routes in match
@@ -569,6 +579,54 @@ func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group
 				out = append(out, fmt.Sprintf("route %s (stage %s) puts the condition %s on group %s, and no source named %s says limits of itself: "+
 					"the comparison fails whatever is used (a limits key with no kinds)", r.ID, r.Stage, rg.When, rg.Name, l.Source))
 			}
+		}
+	}
+	return out
+}
+
+// keyedConditionNotes are doctor's notes on conditions that hold nothing back.
+// A key is billed by use and has no windows, so a comparison on the provider's
+// windows holds for a group whose sessions run on one, and the route reads as
+// a guard on what they spend while it is none. A comparison on a source, as in
+// machine.load<80, gates on a key as on any login, and is not named. home and
+// operator say which key file the yard gives a group's sessions.
+func keyedConditionNotes(home string, routes []store.Route, groups []store.Group, operator, def string) []string {
+	byName := map[string]store.Group{}
+	for _, g := range groups {
+		byName[g.Name] = g
+	}
+	var out []string
+	for _, r := range routes {
+		subject := "route " + r.ID + " (" + routeWhere(r) + ")"
+		if r.Role != "" {
+			// A seat's row takes no stage, and is named by its role.
+			subject = r.Word()
+			if match := routeMatch(r); match != "" {
+				subject += " (" + match + ")"
+			}
+		}
+		for _, rg := range r.Groups() {
+			g, ok := byName[rg.Name]
+			if rg.When == "" || !ok || !g.StartsAgents(def) {
+				continue
+			}
+			var onProvider []string
+			for _, part := range strings.Split(rg.When, ",") {
+				// Each comparison is a condition by itself.
+				if parsed, err := store.ParseQuota(part); err == nil && parsed[0].Source == "" {
+					onProvider = append(onProvider, strings.TrimSpace(part))
+				}
+			}
+			if len(onProvider) == 0 {
+				continue
+			}
+			// A login that cannot be read gets no note: the session's start says why.
+			login, err := limits.GroupLogin(home, cmp.Or(g.Kind(def), agents.DefaultKind), operator, g)
+			if err != nil || !login.Key {
+				continue
+			}
+			out = append(out, fmt.Sprintf("%s asks %s of group %s, whose sessions run on an API key: a key has no windows, so this always holds, "+
+				"and nothing in the yard limits what the key spends. Set a limit with the provider", subject, strings.Join(onProvider, ","), rg.Name))
 		}
 	}
 	return out
