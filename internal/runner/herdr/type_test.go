@@ -145,22 +145,26 @@ func (p *typedPane) write(s string) {
 }
 
 // ran is the shell's word that it has read all that was typed: its line is
-// emptied and a command run on it. The mark is made while that command still
-// runs, with the terminal in line mode, where the kernel holds what is typed
-// next and the ^U of the next call erases it before the shell's editor sees it.
-// So a shell that edits lines is waited for until it has left line mode for its
-// next prompt; dash has no editor and never leaves line mode.
+// emptied and a command run on it. A shell takes the foreground before it
+// leaves line mode for its prompt, so the probe waits for that prompt both
+// before it types and after the shell runs the mark.
 func (p *typedPane) ran() {
 	p.t.Helper()
+	waitPrompt := func() {
+		p.until("the shell's prompt", func() bool {
+			set, err := unix.IoctlGetTermios(int(p.master.Fd()), ttySettings)
+			return err == nil && set.Lflag&unix.ICANON == 0
+		})
+	}
+	if p.edits {
+		waitPrompt()
+	}
 	mark := filepath.Join(p.dir, "mark")
 	p.write("\x15: >" + mark + "\r")
 	p.until("the shell to read on", func() bool { _, err := os.Stat(mark); return err == nil })
 	mustT(p.t, os.Remove(mark))
 	if p.edits {
-		p.until("the shell's next prompt", func() bool {
-			set, err := unix.IoctlGetTermios(int(p.master.Fd()), ttySettings)
-			return err == nil && set.Lflag&unix.ICANON == 0
-		})
+		waitPrompt()
 	}
 }
 
@@ -361,7 +365,9 @@ func refusedAs(err error) string {
 
 // The program ends by force after the yard's checks and before the terminal has
 // the Enter: once with the text read, and once in line mode with the text
-// unread. The shell runs nothing of the line either way.
+// unread. The shell runs nothing of the line either way. A program that has
+// ended, or that another has replaced, is refused as ended though its terminal
+// is in line mode too.
 func TestTypeWhenTheProgramEnds(t *testing.T) {
 	t.Parallel()
 	t.Run("text read", func(t *testing.T) {
@@ -399,12 +405,40 @@ func TestTypeWhenTheProgramEnds(t *testing.T) {
 			t.Errorf("Type = %v, wrote %q; want the Enter refused in line mode", err, p.wrote)
 		}
 		p.before = nil
+		if err := p.typed(typing("1.2", key("enter"))); refusedAs(err) != "program_ended" || len(p.wrote) != 1 {
+			t.Errorf("another program than the one named: Type = %v, wrote %q; want program_ended", err, p.wrote)
+		}
 		_ = syscall.Kill(pid, syscall.SIGTERM)
 		p.until("the shell in front", func() bool { return p.front() == p.shell })
 		p.write("\x1b[13u") // and had the look come too early, the Enter would do nothing
 		p.ran()
 		if made() {
 			t.Error("the shell ran a line")
+		}
+	})
+	// A shell that edits lines is in front a moment before it leaves line mode
+	// for its prompt. dash never leaves it, so its pane holds that moment.
+	t.Run("ended, in line mode", func(t *testing.T) {
+		t.Parallel()
+		dash := typeShellArgs(t)["dash"]
+		if dash == nil {
+			t.Skip("no dash here")
+		}
+		p := newTypedPane(t, dash...)
+		pid, _, name := p.program()
+		reads := 0
+		p.reading = func() {
+			if reads++; reads == 2 { // the checks are made twice, for the hold
+				_ = syscall.Kill(pid, syscall.SIGTERM)
+				p.until("the shell in front", func() bool { return p.front() == p.shell })
+			}
+		}
+		// The first call finds line mode at its last look, ahead of the text, and
+		// the second, with the program gone before it began, at its first.
+		for _, look := range []string{"the last look", "the first look"} {
+			if err := p.typed(typing(name, text("a"))); refusedAs(err) != "program_ended" || len(p.wrote) != 0 {
+				t.Errorf("line mode at %s: Type = %v, wrote %q; want program_ended and nothing", look, err, p.wrote)
+			}
 		}
 	})
 }

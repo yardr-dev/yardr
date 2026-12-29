@@ -90,7 +90,7 @@ func (h *Herdr) Program(ctx context.Context, handle map[string]any) (string, err
 // showed. The first check that fails drops the rest. hold keeps the yard's own
 // typing off the session; it is called before the first thing typed at the
 // harness's input.
-func (h *Herdr) Type(ctx context.Context, handle map[string]any, t store.Typing, hold func() error) error {
+func (h *Herdr) Type(ctx context.Context, handle map[string]any, t store.Typing, hold func() error) (err error) {
 	sends, err := typedSends(t)
 	if err != nil {
 		return err
@@ -104,6 +104,17 @@ func (h *Herdr) Type(ctx context.Context, handle map[string]any, t store.Typing,
 	pane, _ := handle["pane"].(string)
 	kind, _ := handle[harnessKind].(string)
 	defer dropPane(ctx, pane)
+	// A shell takes the front before it leaves line mode for its prompt, so either
+	// look at the terminal can find line mode where the program has already
+	// ended. That is what Type says then, not that the program does not read.
+	defer func() {
+		if errors.Is(err, errLineMode) {
+			now, perr := h.Program(ctx, handle)
+			if errors.Is(perr, errProgramGone) || perr == nil && now != t.Program {
+				err = errProgramGone
+			}
+		}
+	}()
 	for held := false; len(sends) > 0; {
 		if err := tty.readUp(ctx); err != nil {
 			return err
