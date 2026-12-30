@@ -111,7 +111,7 @@ func TestBeadAskRunGroupAdd(t *testing.T) {
 	}
 
 	// A file that cannot be read, or is no text, is refused before anything
-	// is stored, and --run-role is a crew add's.
+	// is stored, and --run-file is no group add's.
 	invalid := filepath.Join(home, "roles", "invalid.md")
 	if err := os.WriteFile(invalid, []byte{0xff}, 0o600); err != nil {
 		t.Fatal(err)
@@ -127,8 +127,8 @@ func TestBeadAskRunGroupAdd(t *testing.T) {
 		}
 	}
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add the cooks?", "--context", "the yard needs cooks",
-		"--run", "group add cooks --runner herdr --set kind=claude --set prompt="+file, "--run-role", file); err == nil || !strings.Contains(err.Error(), "--run-role is the role file the run ask crew add") {
-		t.Errorf("group add with --run-role = %v, want it refused", err)
+		"--run", "group add cooks --runner herdr --set kind=claude --set prompt="+file, "--run-file", file); err == nil || !strings.Contains(err.Error(), "it goes with --run flow set <name>") {
+		t.Errorf("group add with --run-file = %v, want it refused", err)
 	}
 	// An exec group carries no file: the command rides argv whole.
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add the poster?", "--context", "the yard needs a poster",

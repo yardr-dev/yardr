@@ -27,7 +27,7 @@ the plain file <home>/flows/<flow>/<stage>.md (a stage whose name holds a
 slash has its file a directory deeper). The text is put in whole, in one
 step, at the mode of the file it replaces, and a stage the flow does not have
 is refused. Only the operator sets it; a crew member proposes it as a card,
-yardr bead ask <id> - --run-flow <file>, with R: flow set-stage <flow> <stage>
+yardr bead ask <id> - --run-file <file>, with R: flow set-stage <flow> <stage>
 on stdin.
 
 --digest holds the write to the file as you read it, so that a change made

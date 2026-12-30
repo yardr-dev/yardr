@@ -1103,7 +1103,7 @@ func TestHookTableReplacement(t *testing.T) {
 			t.Errorf("the card says:\n%s\nwant %q", does, want)
 		}
 	}
-	if want := "yardr bead ask <bead> - with Q: <question> and R: yardr hook add linear --source linear --as yardmaster --map task:new=started and S: and M: lines of the table that stands now (yardr hook show linear shows it) on stdin"; run.Back != want || run.BackBy != "only the operator" {
+	if want := "yardr bead ask <bead> - with Q: <question> and R: yardr hook add linear --source linear --as yardmaster --map task:new=started on stdin, beside --run-file <file> with the S: and M: lines of the table that stands now (yardr hook show linear shows it)"; run.Back != want || run.BackBy != "only the operator" {
 		t.Errorf("the card is taken back by %q, %q; want %q", run.Back, run.BackBy, want)
 	}
 	if len(got.Ask.Weight) != 1 || got.Ask.Weight[0].Class != WeightTrust || !StrongWeight(got.Ask.Weight) {

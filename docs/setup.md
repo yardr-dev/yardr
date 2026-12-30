@@ -130,7 +130,7 @@ The steps, as the yardmaster takes them:
    before sets none, so there the yardmaster asks what tests the project
    instead. To change it, or to set one where the import set none on a depot
    the yard holds already, it proposes the change as a card (`depot test
-   <depot>` with `--run-test`; `yardr bead ask --help`). On a depot the yard
+   <depot>` with `--run-file`; `yardr bead ask --help`). On a depot the yard
    has not, the test command is the operator's to type: `yardr depot add
    <depot> <path> --base <base> --test '<command>'`, with the path and base
    `yardr depot list` shows, since an add without a flag drops what the flag

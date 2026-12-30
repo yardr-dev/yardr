@@ -342,8 +342,8 @@ func (a *app) depotFieldCmds() []*cobra.Command {
 		Long: `Sets the depot's test command, the one a bead's prime prints and a script
 group gets as YARDR_TEST. yardr never runs it itself. Clearing it is yardr
 depot add with the depot whole. It is the operator's to change: anyone else
-proposes it on a card, R: depot test <depot> and T: <command> on the stdin of
-yardr bead ask <bead> -.`,
+proposes it on a card: yardr bead ask <bead> - --run-file <file>, the file
+holding the command, with R: depot test <depot> on stdin.`,
 		Example: `  yardr depot test web 'sh .yardr/test'`,
 		Args:    cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {

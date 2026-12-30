@@ -142,7 +142,7 @@ func TestOnlyTheOperatorMay(t *testing.T) {
 		"change a depot's path": func(a string) error {
 			return api.PutDepot(ctx, store.Depot{Name: "yard", Path: "/srv/other", Base: "origin/main"}, a)
 		},
-		"change a depot's test command: propose it on a card (R: depot test yard and T: <command>)": func(a string) error {
+		"change a depot's test command: propose it on a card (R: depot test yard and --run-file <file>)": func(a string) error {
 			return api.PutDepot(ctx, store.Depot{Name: "yard", Path: "/srv/yard", Base: "origin/main", Test: "make test"}, a)
 		},
 		"change a depot's base": func(a string) error {
@@ -975,7 +975,7 @@ func TestPutDepotPathTestBaseChangesAreTheOperators(t *testing.T) {
 		}
 		return api, own, ctx
 	}
-	const testChange = "change a depot's test command: propose it on a card (R: depot test yard and T: <command>)"
+	const testChange = "change a depot's test command: propose it on a card (R: depot test yard and --run-file <file>)"
 	changes := map[string]store.Depot{
 		"change a depot's path": {Name: "yard", Path: "/srv/other", Base: "origin/main"},
 		testChange:              {Name: "yard", Path: "/srv/yard", Base: "origin/main", Test: "make test"},

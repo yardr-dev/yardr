@@ -44,7 +44,7 @@ func crewRoleHolds(t *testing.T, path, text string) {
 	}
 }
 
-// bead ask --run "crew add ..." carries its role text from --run-role,
+// bead ask --run "crew add ..." carries its role text from --run-file,
 // or from the file prompt= names, beside the ask: prime shows the
 // weighty card whole, a file changed after the ask changes nothing, and
 // the weighed approval adds the member with exactly those bytes, in a
@@ -60,7 +60,7 @@ func TestBeadAskRunCrewAdd(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := y.as(t, "yardmaster", "ask", b.ID, "Add the porter?",
-		"--context", "the yard needs a porter", "--run", "crew add porter kind=claude model=opus preset=bypass", "--run-role", roleFile)
+		"--context", "the yard needs a porter", "--run", "crew add porter kind=claude model=opus preset=bypass", "--run-file", roleFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestBeadAskRunCrewAdd(t *testing.T) {
 	// The bytes as asked, not the changed file.
 	crewRoleHolds(t, roleAt, role)
 
-	// prompt= names the file the same way, without --run-role, and a model
+	// prompt= names the file the same way, without --run-file, and a model
 	// carries its window in brackets as it does at a terminal.
 	const role2 = "You are the clerk.\n\nFile what arrives.\n"
 	role2File := filepath.Join(t.TempDir(), "clerk.md")
@@ -140,7 +140,7 @@ func TestBeadAskRunCrewAdd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add the cook?", "--context", "the yard needs a cook",
-		"--run", "crew add cook kind=claude", "--run-role", invalidRole); err == nil || !strings.Contains(err.Error(), "not valid UTF-8") {
+		"--run", "crew add cook kind=claude", "--run-file", invalidRole); err == nil || !strings.Contains(err.Error(), "not valid UTF-8") {
 		t.Errorf("crew add with an invalid UTF-8 role file = %v, want it refused before JSON encoding", err)
 	}
 	longRole := filepath.Join(t.TempDir(), "long.md")
@@ -148,7 +148,7 @@ func TestBeadAskRunCrewAdd(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Add the cook?", "--context", "the yard needs a cook",
-		"--run", "crew add cook kind=claude preset=auto", "--run-role", longRole); err == nil ||
+		"--run", "crew add cook kind=claude preset=auto", "--run-file", longRole); err == nil ||
 		!strings.Contains(err.Error(), "past the 8192 a card holds") || !strings.Contains(err.Error(), "carry a shorter one, in plain text, that names a file for the rest") {
 		t.Errorf("crew add with a role past the card bound = %v, want the bound and what to carry instead", err)
 	}

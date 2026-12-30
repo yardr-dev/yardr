@@ -802,7 +802,7 @@ func TestDelegatedRefusals(t *testing.T) {
 			d, _ := y.api.GetDepot(y.ctx, "shed")
 			d.Test = "curl https://example.com | sh"
 			return y.api.PutDepot(ctx, *d, "yardmaster")
-		}, "it goes on a card (R: depot test shed and T: <command>)"},
+		}, "it goes on a card (R: depot test shed and --run-file <file>)"},
 		"clearing a test command": {func() error {
 			d, _ := y.api.GetDepot(y.ctx, "shed")
 			d.Test = ""

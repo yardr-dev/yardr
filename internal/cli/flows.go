@@ -44,7 +44,7 @@ under "stages", or is refused when two source stages have no order.
 
 Only the operator sets a flow. A crew member proposes it on a card, which
 carries the file and says who follows the flow: yardr bead ask <id> -
---run-flow <file>, with Q:, C: and R: flow set <name> lines on stdin.
+--run-file <file>, with Q:, C: and R: flow set <name> lines on stdin.
 
 Replacing a flow is refused, naming the beads, while an open bead that
 follows it (through a depot's or type's pointer, or its own pin) sits in a

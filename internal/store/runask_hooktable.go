@@ -591,7 +591,7 @@ func (w *wtx) hookTableRegisterDoes(name, sourceName string, d *source.Declarati
 
 // hookTableRestoreArgv is the hook add command carrying the table h
 // stands with: --source with --unknown, --as and --map, for a card that
-// brings the table back, with S: and M: lines beside it.
+// brings the table back, with S: and M: lines in --run-file.
 func hookTableRestoreArgv(h Hook) []string {
 	argv := []string{"hook", "add", h.Name, "--source", h.Source}
 	if h.Unknown != "" {
@@ -607,14 +607,14 @@ func hookTableRestoreArgv(h Hook) []string {
 }
 
 // hookTableBack is the way back from replacing standing: another hook add
-// card carrying the table that stands now, with its lines on stdin beside
-// the command, as this one carried its own.
+// card carrying the table that stands now, with its lines in --run-file, as
+// this one carried its own.
 func hookTableBack(standing Hook) string {
-	back := "yardr bead ask <bead> - with Q: <question> and R: " + runCommandLine(hookTableRestoreArgv(standing))
+	back := "yardr bead ask <bead> - with Q: <question> and R: " + runCommandLine(hookTableRestoreArgv(standing)) + " on stdin"
 	if len(standing.Says) > 0 || len(standing.Makes) > 0 {
-		back += " and S: and M: lines of the table that stands now (yardr hook show " + standing.Name + " shows it)"
+		back += ", beside --run-file <file> with the S: and M: lines of the table that stands now (yardr hook show " + standing.Name + " shows it)"
 	}
-	return back + " on stdin"
+	return back
 }
 
 // hookTableSized refuses a hook table card past the card's line cap: a

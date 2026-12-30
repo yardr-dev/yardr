@@ -858,12 +858,12 @@ flow's stage files in the yard instead, [save the depot's flow in the
 yard](#saving-a-depots-flow-in-the-yard).
 
 A crew member or a user proposes the same change as a card, which the
-operator approves: `yardr bead ask <id> - --run-flow <file>`, with the command
+operator approves: `yardr bead ask <id> - --run-file <file>`, with the command
 on an `R:` line of stdin (`R: flow set-stage <flow> <stage>
 [--digest <sha256|none>]`). The text goes beside the command, from the file as
-it is when the ask is made, and never as `F:` lines, which trim and drop the
-blank lines a stage file has. The card is weighty `code`, always: it shows the
-text that stands and the text proposed, each whole, and a warning where the
+it is when the ask is made, blank lines and all. The card is weighty `code`,
+always: it shows the text that stands and the text proposed, each whole, and a
+warning where the
 proposed text breaks its `## Ask` section. It refuses at the ask a text past
 32 KiB or with a control character other than a tab or a newline (those are
 set in a terminal), a file that is not what `--digest` says, and a file that

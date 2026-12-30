@@ -56,7 +56,7 @@ alone besides, but for what the yardmaster runs for them on their mail
 (below): the store refuses each from anyone else, a crew member's
 pane included, and no `crew set` run ask proposes one but a prompt and a
 permission preset that never asks, below. A new member is the other
-exception: from a crew pane, `yardr bead ask <id> - --run-role <file>`
+exception: from a crew pane, `yardr bead ask <id> - --run-file <file>`
 with an `R: crew add <name> kind=<kind> model=<model> preset=<preset>
 dir=<dir>` line on stdin proposes one on a weighty (`code`) card
 that shows the kind, model, named permission preset (never free `args`),

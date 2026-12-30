@@ -3,7 +3,7 @@
 // operator's approval. A stage file is what whoever works a bead in the
 // stage is shown to do there, in every depot that follows the flow, so the
 // card is weighty code, always. It carries the text beside the command
-// (--run-flow, as a flow set card carries its flow), shows what stands and
+// (--run-file, as a flow set card carries its flow), shows what stands and
 // what is proposed, each whole, and holds the approval to the file as it
 // stood when the card was written: a digest of it in Seen, and in the
 // command's --digest where the asker named one. A flow of a depot's
@@ -43,7 +43,7 @@ func init() {
 // parseFlowSetStage reads the words of flow set-stage <flow> <stage>
 // [--digest <sha256|none>]: the flow, the stage and the digest the write is
 // held to, as one stored form (the digest in lower case, after the stage as
-// two words). The text itself goes beside argv, in the ask's --run-flow,
+// two words). The text itself goes beside argv, in the ask's --run-file,
 // since --run quotes nothing of it.
 func parseFlowSetStage(rest []string) ([]string, error) {
 	args, values, err := runWords(flowSetStageUse, "flow set-stage", rest, map[string]bool{"--digest": true})
@@ -101,7 +101,7 @@ func (w *wtx) flowSetStageProposal(run AskRun, asking bool) (flowSetStageSpec, e
 	spec := flowSetStageSpec{flow: flow, stage: stage, expect: expect, want: run.Flow}
 	switch {
 	case strings.TrimSpace(run.Flow) == "":
-		return spec, fmt.Errorf("flow set-stage %s %s carries no text: the stage file goes beside --run, in --run-flow <file>; --run takes the flow, the stage and the digest alone", flow, stage)
+		return spec, fmt.Errorf("flow set-stage %s %s carries no text: the stage file goes beside --run, in --run-file <file>; --run takes the flow, the stage and the digest alone", flow, stage)
 	case len(run.Flow) > MaxRunFlow:
 		return spec, fmt.Errorf("flow set-stage %s %s: the text it carries is %d bytes: a card shows it whole and holds at most %d, so make it shorter, and have it name a file of the depot's repository that says the rest", flow, stage, len(run.Flow), MaxRunFlow)
 	}

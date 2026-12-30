@@ -115,7 +115,7 @@ func TestBeadAskRunSetsThePromptAndPreset(t *testing.T) {
 	}
 
 	// A file that cannot be read, or is no text, is refused before anything
-	// is stored, and --run-role is a crew add's.
+	// is stored, and --run-file is no group set's.
 	invalid := filepath.Join(home, "roles", "invalid.md")
 	if err := os.WriteFile(invalid, []byte{0xff}, 0o600); err != nil {
 		t.Fatal(err)
@@ -130,8 +130,8 @@ func TestBeadAskRunSetsThePromptAndPreset(t *testing.T) {
 		}
 	}
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Change it?", "--context", "it needs changing",
-		"--run", "group set cooks prompt="+file, "--run-role", file); err == nil || !strings.Contains(err.Error(), "--run-role is the role file the run ask crew add") {
-		t.Errorf("group set with --run-role = %v, want it refused", err)
+		"--run", "group set cooks prompt="+file, "--run-file", file); err == nil || !strings.Contains(err.Error(), "it goes with --run flow set <name>") {
+		t.Errorf("group set with --run-file = %v, want it refused", err)
 	}
 	// A command with a preset alone carries no file.
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Change it?", "--context", "it needs changing", "--run", "group set cooks preset=bypass"); err == nil ||

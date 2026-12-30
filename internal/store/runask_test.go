@@ -1064,7 +1064,7 @@ func TestDepotTestAskCard(t *testing.T) {
 		Argv:        []string{"depot", "test", "web"},
 		Description: "Change a depot's test command",
 		Does:        []string{"the test command of the depot web becomes " + proposed + " (now: " + old + ")."},
-		Back:        `yardr bead ask <bead> - with Q: <question>, R: depot test web and T: <the old command above> on stdin`,
+		Back:        `yardr bead ask <bead> - --run-file <file holding the old command above> with Q: <question> and R: depot test web on stdin`,
 		BackBy:      "only the operator",
 		Seen:        map[string]string{"depot web": seen(old)},
 		Test:        proposed,

@@ -25,7 +25,7 @@ import (
 )
 
 // depotAddUse is how a refusal names the depot add a run ask takes. The
-// test command rides beside argv, in the ask's --run-test, as a depot
+// test command rides beside argv, in the ask's --run-file, as a depot
 // test's does, since it needs the characters --run quotes nothing of.
 const depotAddUse = "yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir"
 
@@ -150,7 +150,7 @@ func depotAddTest(name string, run AskRun) (string, error) {
 	}
 	switch {
 	case strings.TrimSpace(proposed) == "":
-		return "", fmt.Errorf("depot add %s carries no test command: the command goes beside --run, in --run-test <command> (T: on stdin), and the depot is added with none where it names none", name)
+		return "", fmt.Errorf("depot add %s carries no test command: the command goes beside --run, in --run-file <file>, and the depot is added with none where it names none", name)
 	case len(proposed) > MaxRunDepotTest:
 		return "", fmt.Errorf("depot add %s: the test command it carries is %d bytes: a card shows it whole and holds at most %d, so %s", name, len(proposed), MaxRunDepotTest, depotTestScript)
 	case claimPlain(proposed) != proposed:

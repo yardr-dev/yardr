@@ -52,7 +52,7 @@ func init() {
 }
 
 // parseFlowSet reads the words of flow set <name>: the name alone. The
-// flow itself goes beside argv, in the ask's --run-flow, since it
+// flow itself goes beside argv, in the ask's --run-file, since it
 // needs the characters --run quotes nothing of.
 func parseFlowSet(rest []string) ([]string, error) {
 	if len(rest) != 1 {
@@ -92,7 +92,7 @@ func (w *wtx) flowPackManaged(name string) (pack, depot string, err error) {
 func (w *wtx) flowSetProposal(run AskRun) (flowSetSpec, error) {
 	name := run.Argv[2]
 	if strings.TrimSpace(run.Flow) == "" {
-		return flowSetSpec{}, fmt.Errorf("flow set %s carries no flow: the flow goes beside --run, in --run-flow <file> (F: lines on stdin); --run takes the name alone", name)
+		return flowSetSpec{}, fmt.Errorf("flow set %s carries no flow: the flow goes beside --run, in --run-file <file>; --run takes the name alone", name)
 	}
 	if len(run.Flow) > MaxRunFlow {
 		return flowSetSpec{}, fmt.Errorf("flow set %s: the flow it carries is %d bytes: a card shows it whole and holds at most %d, so make it shorter, or keep it in the depot's repository as .yardr/flows/%s.flow", name, len(run.Flow), MaxRunFlow, name)

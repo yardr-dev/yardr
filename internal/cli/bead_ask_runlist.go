@@ -141,8 +141,8 @@ const askRunList = `  peer add <name> <invite>
       its signing secret given on the hook's own secret card
       (--secret-hook) into the file the yard owns for it, a
       replacement keeping the file it stands with; --says and --makes
-      lines ride beside --run (--run-says and --run-makes, S: and M:
-      on stdin), and the card shows each table now and after, whole;
+      lines ride beside --run in the file --run-file names, as S: and M:
+      lines, and the card shows each table now and after, whole;
       for a source that hears by identity, --unknown names what an
       unmapped sender is (unknown without it); --secret-file is no part
       of this card
@@ -221,7 +221,7 @@ const askRunList = `  peer add <name> <invite>
       a new crew member on the kind the yard knows, with its model, the
       kind's named permission preset (never free args) and a directory
       under the yard's home or a depot; its role text goes beside --run,
-      in --run-role <file> or as prompt=<file> whose text the ask
+      in --run-file <file> or as prompt=<file> whose text the ask
       carries, the card shows it whole (weighty, code), and approving
       writes those exact bytes to a read-only file of the yard's own,
       roles/<name>.<digest>.md, and starts the member with its prompt
@@ -308,8 +308,8 @@ const askRunList = `  peer add <name> <invite>
       everything the yard needs that is not running is started, and what
       runs is left alone; safe to repeat, so an approval is never stale
   depot test <depot>
-      the depot's test command becomes the command --run-test carries
-      beside the ask: the card shows the depot, the command now and the
+      the depot's test command becomes the command the file --run-file
+      names holds: the card shows the depot, the command now and the
       proposed one whole, and approving sets exactly that; clearing one
       goes on a general card, as depot add with the depot whole and no --test
   depot base <depot> <branch>
@@ -320,7 +320,7 @@ const askRunList = `  peer add <name> <invite>
       a first git depot, cloned into the yard's depots directory when
       approved and carried out by the server: the card shows the name,
       the kind, the fetch whole, the base and the test command the
-      --run-test beside it carries whole or none (none is added now and
+      --run-file beside it holds whole or none (none is added now and
       named later on a depot test card), and what credential the clone
       answers with; a fetch on a push source's host answers with that
       source's token through its helper, and one with no token standing
@@ -332,26 +332,25 @@ const askRunList = `  peer add <name> <invite>
       re-clone and a removal go on a general card
   flow set <name>
       a store flow's stages, carried whole beside the command from the
-      file --run-flow names or as F: lines in order, its stage order
-      first: the card shows what stands and what would stand whole, the
-      stages added, removed and reordered, and the flow that stands as
-      its take-back (weighty, code, a reorder alone included); a flow a
-      line brought is carried the same way, its card saying that yardr
-      pack apply never overwrites an existing flow; a removal naming
-      the beads it would strand is refused at the ask and again at
-      approval; the yardmaster files it from the operator's own mail
-      only
+      file --run-file names, its stage order first: the card shows what
+      stands and what would stand whole, the stages added, removed and
+      reordered, and the flow that stands as its take-back (weighty,
+      code, a reorder alone included); a flow a line brought is carried
+      the same way, its card saying that yardr pack apply never
+      overwrites an existing flow; a removal naming the beads it would
+      strand is refused at the ask and again at approval; the yardmaster
+      files it from the operator's own mail only
   flow set-stage <flow> <stage> [--digest <sha256|none>]
       a store flow's stage file, <home>/flows/<flow>/<stage>.md, created
-      or replaced with the text the file --run-flow names carries beside
-      the command (not F: lines): the card shows the text that stands and
-      the text proposed, each whole, and a warning where its ## Ask
-      section is broken; approving writes exactly that text, whole, at the
-      mode of the file it replaces, and only where the file is as the card
-      saw it (--digest names the file's SHA-256, or none where none
-      stands, and a file that moved since is refused at the ask and again
-      at approval); a flow a line brought is carried the same way, its
-      card saying that yardr pack apply never overwrites an existing
-      stage file; a flow of a depot's repository is refused, naming the
-      file to change on its branch (weighty, code)
+      or replaced with the text the file --run-file names carries beside
+      the command: the card shows the text that stands and the text
+      proposed, each whole, and a warning where its ## Ask section is
+      broken; approving writes exactly that text, whole, at the mode of
+      the file it replaces, and only where the file is as the card saw
+      it (--digest names the file's SHA-256, or none where none stands,
+      and a file that moved since is refused at the ask and again at
+      approval); a flow a line brought is carried the same way, its card
+      saying that yardr pack apply never overwrites an existing stage
+      file; a flow of a depot's repository is refused, naming the file
+      to change on its branch (weighty, code)
 `

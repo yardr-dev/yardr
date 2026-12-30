@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -928,7 +929,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"--run-flow", "F: a line of a flow set's flow", "flow set <name>", "flow set-stage <flow> <stage>"} {
+	for _, want := range []string{"--run-file", "flow set <name>", "flow set-stage <flow> <stage>"} {
 		if !strings.Contains(askHelp.Long, want) {
 			t.Errorf("yardr bead ask --help does not name %q", want)
 		}
@@ -2053,10 +2054,10 @@ func TestBeadAskHookSetup(t *testing.T) {
 	}
 }
 
-// A hook add ask carries its says and makes lines beside --run, as flags
-// or as S: and M: lines on stdin: the card shows the table the ask
-// proposes. Lines of no shape, and lines beside any other command, are
-// refused with nothing stored.
+// A hook add ask carries its says and makes lines beside --run, as S: and M:
+// lines in the file --run-file names, also beside an ask on stdin: the card
+// shows the table the ask proposes. Lines of no shape, and a table beside a
+// command that takes none, are refused with nothing stored.
 func TestBeadAskHookTable(t *testing.T) {
 	t.Parallel()
 	key := airyKey(t)
@@ -2079,11 +2080,12 @@ func TestBeadAskHookTable(t *testing.T) {
 	if err := y.st.SetIdentity(ctx, "yardmaster", "linear", store.Identity{ID: "u-yardmaster"}, "jo"); err != nil {
 		t.Fatal(err)
 	}
+	table := filepath.Join(t.TempDir(), "table")
+	writeFile(t, table, "S: action=opened event=issues -> done\nM: action=opened event=issues -> task:new\n")
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Carry the table?",
 		"--context", "the hook should say and make",
 		"--run", "hook add linear --source linear --as yardmaster --map task:new=started",
-		"--run-says", "action=opened event=issues -> done",
-		"--run-makes", "action=opened event=issues -> task:new"); err != nil {
+		"--run-file", table); err != nil {
 		t.Fatal(err)
 	}
 	askStdin := func(stdin string, args ...string) (string, error) {
@@ -2094,7 +2096,7 @@ func TestBeadAskHookTable(t *testing.T) {
 		c.SetIn(strings.NewReader(stdin))
 		return run(t, c, append([]string{"ask"}, args...)...)
 	}
-	if _, err := askStdin("Q: Carry the table again?\nC: the hook should say and make\nR: hook add linear --source linear --as yardmaster --map task:new=started\nS: action=opened event=issues -> done\nM: action=opened event=issues -> task:new\n", b.ID, "-"); err != nil {
+	if _, err := askStdin("Q: Carry the table again?\nC: the hook should say and make\nR: hook add linear --source linear --as yardmaster --map task:new=started\n", b.ID, "-", "--run-file", table); err != nil {
 		t.Fatalf("the ask on stdin: %v", err)
 	}
 	notes, err := y.st.Notes(ctx, b.ID)
@@ -2122,10 +2124,12 @@ func TestBeadAskHookTable(t *testing.T) {
 			}
 		}
 	}
+	shapeless := filepath.Join(t.TempDir(), "shapeless")
+	writeFile(t, shapeless, "S: nonsense\n")
 	for _, args := range [][]string{
-		{"ask", b.ID, "Shapeless", "--context", "x", "--run", "hook add linear --source linear", "--run-says", "nonsense"},
-		{"ask", b.ID, "Beside another command", "--context", "x", "--run", "settings set max_sessions 20", "--run-says", "action=opened event=issues -> done"},
-		{"ask", b.ID, "Alone", "--context", "x", "--run-makes", "action=opened event=issues -> task:new"},
+		{"ask", b.ID, "Shapeless", "--context", "x", "--run", "hook add linear --source linear", "--run-file", shapeless},
+		{"ask", b.ID, "Beside another command", "--context", "x", "--run", "settings set max_sessions 20", "--run-file", table},
+		{"ask", b.ID, "Alone", "--context", "x", "--run-file", table},
 	} {
 		if _, err := y.as(t, "yardmaster", args...); err == nil {
 			t.Errorf("bead %v was taken", args)
@@ -2133,6 +2137,116 @@ func TestBeadAskHookTable(t *testing.T) {
 	}
 	if notes, err := y.st.Notes(ctx, b.ID); err != nil || len(notes) != 2 {
 		t.Fatalf("a refused ask left %d notes, %v", len(notes), err)
+	}
+}
+
+// Every command that takes a text beside --run takes it from --run-file, and
+// the ask stored is, compared whole, the one its field of AskRun gives. A file
+// the card could not show, a table line that is neither S: nor M:, and a
+// command with no text of its own are refused where the ask is made.
+func TestBeadAskRunFile(t *testing.T) {
+	t.Parallel()
+	y, b := runYardCLI(t, "yard", airyKey(t))
+	ctx := context.Background()
+	if err := y.st.PutDepot(ctx, store.Depot{Name: "web", Base: "origin/main", Test: "make test"}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	// The flow web is what the depot follows, for the states a hook's lines
+	// name; the flow code is the one the flow commands write.
+	for name, lines := range map[string]string{
+		"web":  "new -> review on done | new on failed\nreview -> merged on done | new on changes\nmerged terminal\n",
+		"code": "in -> review\nreview -> done\ndone terminal\n",
+	} {
+		f, err := store.ParseFlow(lines)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Name = name
+		if _, err := y.st.PutFlow(ctx, *f, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := y.st.SetFlowPointer(ctx, "web", "", "web", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	file := func(name, text string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		writeFile(t, path, text)
+		return path
+	}
+	const flow, stage, role = "in -> work\nwork -> done\ndone terminal\n", "# Review\n\n  Read the diff.\n", "You carry the bags.\n"
+	for _, c := range []struct {
+		command, text string
+		want          store.AskRun
+	}{
+		{"flow set code", flow, store.AskRun{Flow: flow}},
+		{"flow set-stage code review", stage, store.AskRun{Flow: stage}},
+		{"crew add porter kind=claude", role, store.AskRun{Role: role}},
+		{"depot test web", "go test ./...\n", store.AskRun{Test: "go test ./..."}},
+		{"depot add shed --clone file:///repos/shed.git", "sh .yardr/test\r\n", store.AskRun{Test: "sh .yardr/test"}},
+		{"hook add linear --source linear", "S: action=opened event=issues -> done\n\n  M: action=opened event=issues -> task:new \n",
+			store.AskRun{HookTable: &store.AskHookTable{Says: []string{"action=opened event=issues -> done"}, Makes: []string{"action=opened event=issues -> task:new"}}}},
+	} {
+		want := c.want
+		want.Argv = []string{c.command}
+		direct, err := y.st.AddAsk(ctx, b.ID, store.Ask{Question: "Run it?", To: "jo", Context: []string{"why"}, Run: &want}, "yardmaster")
+		if err != nil {
+			t.Fatalf("%s: %v", c.command, err)
+		}
+		if _, err := y.as(t, "yardmaster", "ask", b.ID, "Run it again?", "--context", "why", "--run", c.command, "--run-file", file("text", c.text)); err != nil {
+			t.Fatalf("%s from a file: %v", c.command, err)
+		}
+		notes, err := y.st.Notes(ctx, b.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := askedRun(ctx, y.st, b.ID, direct)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := askedRun(ctx, y.st, b.ID, notes[len(notes)-1].Seq)
+		if err != nil || !reflect.DeepEqual(got, a) {
+			t.Errorf("%s: --run-file stores %+v, %v, want %+v", c.command, got, err, a)
+		}
+	}
+
+	before, err := y.st.Notes(ctx, b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := file("good", flow)
+	long := file("long", strings.Repeat("a", store.MaxRunFlow+1))
+	longRole := file("longrole", strings.Repeat("a", store.MaxRunCrewRole+1))
+	invalid := file("invalid", "a\xffb\n")
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no --run", []string{"--run-file", good}, "it goes with --run flow set <name>"},
+		{"a command with no text", []string{"--run", "settings set max_sessions 20", "--run-file", good}, "it goes with --run flow set <name>"},
+		{"a general card", []string{"--run-word", "up", "--run-file", good}, "it goes with --run flow set <name>"},
+		{"no file named", []string{"--run", "flow set code", "--run-file", ""}, "--run-file needs a file"},
+		{"a missing file", []string{"--run", "flow set code", "--run-file", filepath.Join(dir, "none")}, "no such file"},
+		{"a directory", []string{"--run", "depot test web", "--run-file", dir}, "the test command is not a regular file"},
+		{"a flow too long", []string{"--run", "flow set code", "--run-file", long}, "past the 32768 a card holds"},
+		{"a role too long", []string{"--run", "crew add porter kind=claude", "--run-file", longRole}, fmt.Sprintf("past the %d a card holds", store.MaxRunCrewRole)},
+		{"a table too long", []string{"--run", "hook add linear --source linear", "--run-file", long}, "long is 32769 bytes, past the 32768 a card holds"},
+		{"a flow that is no text", []string{"--run", "flow set code", "--run-file", invalid}, "is not valid UTF-8 text"},
+		{"a command that is no text", []string{"--run", "depot test web", "--run-file", invalid}, "is not valid UTF-8 text"},
+		{"a table line of no kind", []string{"--run", "hook add linear --source linear", "--run-file", file("table", "S: action=opened -> done\n\nX: more\n")}, "line 3: \"X: more\": want S: <says> or M: <makes>"},
+		{"a blank table", []string{"--run", "hook add linear --source linear", "--run-file", file("blank", " \n\n")}, "is blank: it holds no text"},
+		{"a blank test command of a depot add", []string{"--run", "depot add shed --clone file:///repos/shed.git", "--run-file", file("newline", "\n")}, "is blank: it holds no text"},
+	} {
+		_, err := y.as(t, "yardmaster", append([]string{"ask", b.ID, "Run it?", "--context", "why"}, c.args...)...)
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: ask = %v, want it refused with %q", c.name, err, c.want)
+		}
+	}
+	if after, err := y.st.Notes(ctx, b.ID); err != nil || len(after) != len(before) {
+		t.Errorf("a refused ask wrote a note: %d notes, then %d, %v", len(before), len(after), err)
 	}
 }
 
@@ -2350,8 +2464,8 @@ func TestBeadAskRunSourceAdd(t *testing.T) {
 	}
 }
 
-// bead ask --run "depot test <depot>" carries --run-test beside the ask,
-// since --run quotes nothing; prime shows the card with the depot, the
+// bead ask --run "depot test <depot>" carries the command in --run-file beside
+// the ask, since --run quotes nothing; prime shows the card with the depot, the
 // command now and the proposed one whole, and the weighed approval sets
 // exactly that. A change between ask and approval makes it stale, and a
 // crew member's depot add --test stays refused.
@@ -2364,8 +2478,14 @@ func TestBeadAskRunDepotTest(t *testing.T) {
 		t.Fatal(err)
 	}
 	const proposed = `go test ./... && go vet ./... | tee 'out.log'`
+	command := func(line string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "test.sh")
+		writeFile(t, file, line+"\n")
+		return file
+	}
 	out, err := y.as(t, "yardmaster", "ask", b.ID, "Change the test command?",
-		"--context", "the depot learned to vet itself", "--run", "depot test web", "--run-test", proposed)
+		"--context", "the depot learned to vet itself", "--run", "depot test web", "--run-file", command(proposed))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2404,7 +2524,7 @@ func TestBeadAskRunDepotTest(t *testing.T) {
 
 	// A change between ask and approval makes it stale; nothing runs.
 	if _, err := y.as(t, "yardmaster", "ask", b.ID, "Change it again?",
-		"--context", "why", "--run", "depot test web", "--run-test", "just test"); err != nil {
+		"--context", "why", "--run", "depot test web", "--run-file", command("just test")); err != nil {
 		t.Fatal(err)
 	}
 	if err := y.st.PutDepot(ctx, store.Depot{Name: "web", Path: "/srv/web", Base: "origin/main", Test: "make test"}, "jo"); err != nil {
@@ -2422,7 +2542,7 @@ func TestBeadAskRunDepotTest(t *testing.T) {
 	// the name, the fetch, the base and the test whole, and the weighed
 	// approval records a carrying out the server clones from.
 	out, err = y.as(t, "yardmaster", "ask", b.ID, "Add the shed depot?",
-		"--context", "the team has no shell", "--run", "depot add shed --clone file:///repos/shed.git", "--run-test", "sh .yardr/test")
+		"--context", "the team has no shell", "--run", "depot add shed --clone file:///repos/shed.git", "--run-file", command("sh .yardr/test"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2450,16 +2570,15 @@ func TestBeadAskRunDepotTest(t *testing.T) {
 		t.Fatal("the approval recorded the depot itself: the clone is the server's carrying out")
 	}
 
-	// --run-test goes with --run "depot test <depot>", and that ask
-	// carries its command in it.
+	// --run-file goes with --run, and depot test carries its command in it.
 	for _, c := range []struct {
 		name string
 		args []string
 		want string
 	}{
-		{"no --run", []string{"ask", b.ID, "x", "--context", "why", "--run-test", "make test"}, "--run-test is the command"},
-		{"another --run", []string{"ask", b.ID, "x", "--context", "why", "--run", "peer allow airy --mail-limit 300", "--run-test", "make test"}, "--run-test is the command"},
-		{"no --run-test", []string{"ask", b.ID, "x", "--context", "why", "--run", "depot test web"}, "carries its command beside the ask"},
+		{"no --run", []string{"ask", b.ID, "x", "--context", "why", "--run-file", command("make test")}, "it goes with --run flow set <name>"},
+		{"another --run", []string{"ask", b.ID, "x", "--context", "why", "--run", "peer allow airy --mail-limit 300", "--run-file", command("make test")}, "it goes with --run flow set <name>"},
+		{"no --run-file", []string{"ask", b.ID, "x", "--context", "why", "--run", "depot test web"}, "carries no command: the command goes beside --run, in --run-file <file>"},
 	} {
 		if _, err := y.as(t, "yardmaster", c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s = %v, want %q", c.name, err, c.want)
@@ -2475,7 +2594,7 @@ func TestBeadAskRunDepotTest(t *testing.T) {
 	y.a.actor = "yardmaster"
 	defer func() { y.a.actor = "jo" }()
 	if _, err := run(t, y.a.depotCmd(), "add", "docs", dir, "--kind", "dir", "--test", "other"); err == nil ||
-		!strings.Contains(err.Error(), "only the operator (jo) may change a depot's test command: propose it on a card (R: depot test docs and T: <command>); this is yardmaster") {
+		!strings.Contains(err.Error(), "only the operator (jo) may change a depot's test command: propose it on a card (R: depot test docs and --run-file <file>); this is yardmaster") {
 		t.Fatalf("depot add --test as yardmaster = %v", err)
 	}
 	// And a new depot in a terminal is the operator's too, by card or
@@ -2568,7 +2687,7 @@ func TestPackApplyAbsDir(t *testing.T) {
 		{"yardr linear apply x", "yardr linear apply x"},
 		{"depot add line", "depot add line"},
 	} {
-		got, err := askRunCarried(t.Context(), nil, c.in, nil, "", false, "", false, nil, nil, "", false, nil)
+		got, err := askRunCarried(t.Context(), nil, c.in, nil, "")
 		if err != nil || len(got.Argv) != 1 || got.Argv[0] != c.want {
 			t.Errorf("askRunCarried(%q) = %+v, %v, want %q", c.in, got, err, c.want)
 		}
@@ -2580,7 +2699,7 @@ func TestPackApplyAbsDir(t *testing.T) {
 		{[]string{"yardr", "connector", "list"}, []string{"yardr", "pack", "list"}},
 		{[]string{"depot", "add", "line"}, []string{"depot", "add", "line"}},
 	} {
-		got, err := askRunCarried(t.Context(), nil, "", c.in, "", false, "", false, nil, nil, "", false, nil)
+		got, err := askRunCarried(t.Context(), nil, "", c.in, "")
 		if err != nil || !slices.Equal(got.General, c.want) {
 			t.Errorf("askRunCarried words %v = %+v, %v, want %v", c.in, got, err, c.want)
 		}

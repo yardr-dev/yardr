@@ -24,19 +24,12 @@ func TestParseAskStdin(t *testing.T) {
 		{"blank lines and indentation are skipped", "\n  Move them now?\n\n    C:\\yard and http://old.example are context, since only a letter, a colon and a space is a label.\n",
 			askStdin{question: "Move them now?", context: []string{"C:\\yard and http://old.example are context, since only a letter, a colon and a space is a label."}}},
 		{"a question alone", "Move them now?", askStdin{question: "Move them now?"}},
-		{"every label", "Q: Move them now?\nC: 64 links still point at the old source.\nC: The move was tested on a copy.\nO: Move them now: all 64 links move tonight\nO: After Friday: keep the old source\nW: the test passed\nR: depot test web\nT: go test ./...\n",
+		{"every label", "Q: Move them now?\nC: 64 links still point at the old source.\nC: The move was tested on a copy.\nO: Move them now: all 64 links move tonight\nO: After Friday: keep the old source\nW: the test passed\nR: group set movers\nE: scripts/move --all\n",
 			askStdin{question: "Move them now?", context: []string{"64 links still point at the old source.", "The move was tested on a copy."},
 				options: []string{"Move them now: all 64 links move tonight", "After Friday: keep the old source"},
-				why:     "the test passed", run: "depot test web", runTest: "go test ./..."}},
+				why:     "the test passed", run: "group set movers", runCmd: "scripts/move --all"}},
 		{"labels in any order", "C: why.\nW: because\nQ: Go?\n", askStdin{question: "Go?", context: []string{"why."}, why: "because"}},
 		{"a label's text keeps its colons", "Q: Rename 'depot'? Yes: no\nO: Keep: it\n", askStdin{question: "Rename 'depot'? Yes: no", options: []string{"Keep: it"}}},
-		{"says and makes lines in order", "Q: Replace the hook?\nC: why.\nR: hook add linear --source linear\nS: action=opened event=issues -> done\nS: action=closed event=issues -> changes\nM: action=opened event=issues -> task:new\n",
-			askStdin{question: "Replace the hook?", context: []string{"why."}, run: "hook add linear --source linear",
-				says:  []string{"action=opened event=issues -> done", "action=closed event=issues -> changes"},
-				makes: []string{"action=opened event=issues -> task:new"}}},
-		{"flow lines in order", "Q: Set the flow?\nC: the line changes\nR: flow set code\nF: in -> work\nF: work -> done\nF: done terminal\n",
-			askStdin{question: "Set the flow?", context: []string{"the line changes"}, run: "flow set code",
-				flowLines: []string{"in -> work", "work -> done", "done terminal"}}},
 		{"general words in order", "Q: Run it?\nC: why.\nG: bead\nG: create\nG: hello there\n",
 			askStdin{question: "Run it?", context: []string{"why."}, general: []string{"bead", "create", "hello there"}}},
 		{"shell line and directory", "Q: Set aside stray edits?\nC: The builder says its harness refused git stash.\nD: /home/ada/.yardr/worktrees/webapp/yardr-ab12\nX: git stash push --include-untracked -m 'yardr-ab12: stray edits'\n",
@@ -48,19 +41,6 @@ func TestParseAskStdin(t *testing.T) {
 			t.Errorf("%s: parseAskStdin(%q) = %+v, %v, want %+v", tc.name, tc.in, got, err, tc.want)
 		}
 	}
-	flowAsk, err := parseAskStdin("Q: Set the flow?\nC: the line changes\nR: flow set code\nF: in -> work\nF: work -> done\nF: done terminal\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	run, err := askRunCarried(t.Context(), nil, flowAsk.run, nil, "", false, "", false, nil, nil, "", false, flowAsk.flowLines)
-	if err != nil || run.Flow != "in -> work\nwork -> done\ndone terminal" {
-		t.Errorf("flow lines carried as %+v, %v, want their ordered lines", run, err)
-	}
-	if _, err := askRunCarried(t.Context(), nil, flowAsk.run, nil, "", false, "", false, nil, nil, "code.flow", true, flowAsk.flowLines); err == nil ||
-		!strings.Contains(err.Error(), "one of the two") {
-		t.Errorf("a flow file and F: lines together = %v, want one of the two", err)
-	}
-
 	// A refusal names what is wrong and where; the ones about the form also
 	// name the labels, so that a person who read no help is told what to
 	// write.
@@ -80,12 +60,12 @@ func TestParseAskStdin(t *testing.T) {
 		{"two questions", "Q: Go?\nC: why.\nQ: Or not?", "the label Q: on lines 1 and 3", false},
 		{"two whys", "Q: Go?\nW: a\nW: b", "the label W: on lines 2 and 3", false},
 		{"two commands", "Q: Go?\nR: a\nR: b", "the label R: on lines 2 and 3", false},
-		{"two tests", "Q: Go?\nR: depot test web\nT: a\nT: b", "the label T: on lines 3 and 4", false},
+		{"two cmds", "Q: Go?\nR: group set a\nE: a\nE: b", "the label E: on lines 3 and 4", false},
 		{"no question", "C: why.\nO: Go: it goes", "no Q: line", true},
-		{"a test with no command", "Q: Go?\nC: why.\nT: go test ./...", "T: with no R: after it", false},
-		{"a says line with no command", "Q: Go?\nC: why.\nS: action=opened event=issues -> done\n", "S: with no R: after it", false},
-		{"a makes line with no command", "Q: Go?\nC: why.\nM: action=opened event=issues -> task:new\n", "M: with no R: after it", false},
-		{"a flow line with no command", "Q: Go?\nC: why.\nF: in -> work\n", "F: with no R: after it", false},
+		{"a test command on stdin", "Q: Go?\nR: depot test web\nT: go test ./...", "stdin line 3 has the label T:, which is none of them", true},
+		{"a says line on stdin", "Q: Go?\nR: hook add a --source a\nS: action=opened -> done", "stdin line 3 has the label S:, which is none of them", true},
+		{"a makes line on stdin", "Q: Go?\nR: hook add a --source a\nM: action=opened -> task:new", "stdin line 3 has the label M:, which is none of them", true},
+		{"a flow line on stdin", "Q: Go?\nR: flow set code\nF: in -> work", "stdin line 3 has the label F:, which is none of them", true},
 		{"a cmd with no command", "Q: Go?\nC: why.\nE: a b\n", "E: with no R: after it", false},
 		{"a command and its words", "Q: Go?\nR: up\nG: bead\n", "R: and G:", false},
 		{"two shell lines", "Q: Go?\nC: why.\nD: /yard\nX: pwd\nX: ls\n", "the label X: on lines 4 and 5", false},
@@ -97,16 +77,14 @@ func TestParseAskStdin(t *testing.T) {
 		{"shell pair with R:", "Q: Go?\nC: why.\nR: up\nD: /yard/work\nX: git stash\n", "R: and X: and D:", false},
 		{"shell line with G:", "Q: Go?\nC: why.\nG: bead\nX: git stash\n", "G: and X:", false},
 		{"shell directory with G:", "Q: Go?\nC: why.\nG: bead\nD: /yard/work\n", "G: and D:", false},
-		{"shell line with T:", "Q: Go?\nC: why.\nT: go test ./...\nX: git stash\n", "T: and X:", false},
-		{"shell directory with T:", "Q: Go?\nC: why.\nT: go test ./...\nD: /yard/work\n", "T: and D:", false},
 	} {
 		_, err := parseAskStdin(tc.in)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: parseAskStdin(%q) = %v, want %q", tc.name, tc.in, err, tc.want)
 			continue
 		}
-		if tc.labels && !strings.Contains(err.Error(), "Q: the question, C: a line of context") {
-			t.Errorf("%s: %v names no labels", tc.name, err)
+		if tc.labels && (!strings.Contains(err.Error(), "Q: the question, C: a line of context") || !strings.Contains(err.Error(), "a longer text goes in --run-file")) {
+			t.Errorf("%s: %v names no labels, or no --run-file", tc.name, err)
 		}
 	}
 }
@@ -185,15 +163,6 @@ func testBeadAskStdin(t *testing.T) {
 	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Dir: "/yard"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ask("Q: Set the flow?\nC: the line changes\nR: flow set code\nF: in -> work\nF: work -> done\nF: done terminal\n", id, "-"); err != nil {
-		t.Fatalf("a flow set ask on stdin: %v", err)
-	}
-	got = notes()
-	flowAskRun, err := askedRun(ctx, st, id, got[len(got)-1].Seq)
-	if err != nil || flowAskRun.Flow != "in -> work\nwork -> done\ndone terminal" {
-		t.Fatalf("the flow set ask carries %+v, %v", flowAskRun, err)
-	}
-
 	// --several and a list for --recommend go beside -, as --recommend does:
 	// the one W: line is the why of every option it names.
 	out, err = ask("Q: Which findings get fixed?\nC: The review found three.\nO: The race: fixed here\nO: The stale comment: left alone\nO: The slow test: fixed here\nW: both sit in the changed code\n",
@@ -227,28 +196,22 @@ func testBeadAskStdin(t *testing.T) {
 	if err := os.WriteFile(flowPath, []byte(flowText), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ask("", id, "Set the flow from a file?", "--context", "the line changes", "--run", "flow set code", "--run-flow", flowPath); err != nil {
+	if _, err := ask("", id, "Set the flow from a file?", "--context", "the line changes", "--run", "flow set code", "--run-file", flowPath); err != nil {
 		t.Fatalf("a flow set ask from a file: %v", err)
 	}
 	got = notes()
-	flowAskRun, err = askedRun(ctx, st, id, got[len(got)-1].Seq)
+	flowAskRun, err := askedRun(ctx, st, id, got[len(got)-1].Seq)
 	if err != nil || flowAskRun.Flow != flowText {
 		t.Fatalf("the flow set file ask carries %+v, %v", flowAskRun, err)
 	}
 
-	// A file is no prose, so --run-flow goes beside an ask on stdin as --run-role
-	// does; F: lines are the other way to carry a flow, and the two are refused
-	// together.
-	if _, err := ask("Q: Set the flow from a file?\nC: the line changes\nR: flow set code\n", id, "-", "--run-flow", flowPath); err != nil {
-		t.Fatalf("a flow set ask on stdin beside --run-flow: %v", err)
+	// A file is no prose, so --run-file goes beside an ask on stdin.
+	if _, err := ask("Q: Set the flow from a file?\nC: the line changes\nR: flow set code\n", id, "-", "--run-file", flowPath); err != nil {
+		t.Fatalf("a flow set ask on stdin beside --run-file: %v", err)
 	}
 	got = notes()
 	if flowAskRun, err = askedRun(ctx, st, id, got[len(got)-1].Seq); err != nil || flowAskRun.Flow != flowText {
-		t.Fatalf("the flow set ask on stdin beside --run-flow carries %+v, %v", flowAskRun, err)
-	}
-	if _, err := ask("Q: Set the flow?\nC: the line changes\nR: flow set code\nF: in -> done\n", id, "-", "--run-flow", flowPath); err == nil ||
-		!strings.Contains(err.Error(), "--run-flow reads a flow file and --run-flow-line gives its lines: one of the two") {
-		t.Errorf("a file and F: lines = %v", err)
+		t.Fatalf("the flow set ask on stdin beside --run-file carries %+v, %v", flowAskRun, err)
 	}
 
 	// Flags that name no prose go beside it, as ever.
@@ -259,7 +222,7 @@ func testBeadAskStdin(t *testing.T) {
 	// With -, no text is a flag's: each is refused, in words, and nothing is
 	// stored.
 	before := len(notes())
-	for _, flag := range [][]string{{"--context", "why."}, {"--option", "Go: it goes"}, {"--why", "because"}, {"--run", "settings set max_sessions 20"}, {"--run-word", "bead"}, {"--run-shell", "git stash"}, {"--run-dir", "/yard/work"}, {"--run-test", "go test ./..."}, {"--run-cmd", "a b"}, {"--run-says", "action=opened event=issues -> done"}, {"--run-makes", "action=opened event=issues -> task:new"}} {
+	for _, flag := range [][]string{{"--context", "why."}, {"--option", "Go: it goes"}, {"--why", "because"}, {"--run", "settings set max_sessions 20"}, {"--run-word", "bead"}, {"--run-shell", "git stash"}, {"--run-dir", "/yard/work"}, {"--run-cmd", "a b"}} {
 		if _, err := ask("Go?\nwhy.\n", append([]string{id, "-"}, flag...)...); err == nil ||
 			!strings.Contains(err.Error(), "with -, put every text on stdin: "+flag[0]+" is given beside it") {
 			t.Errorf("- with %s = %v", flag[0], err)
@@ -270,7 +233,7 @@ func testBeadAskStdin(t *testing.T) {
 		{"a mix of forms", "Go?\nC: why.\n", "stdin line 2 starts with the label C:"},
 		{"an unknown label", "Q: Go?\nC: why.\nZ: more.\n", "stdin line 3 has the label Z:"},
 		{"a label with no words", "Q: Go?\nC: why.\nW:\n", "stdin line 3 is W: with no words after it"},
-		{"a test with no command", "Q: Go?\nC: why.\nT: go test ./...\n", "T: with no R:"},
+		{"a letter taken out", "Q: Go?\nC: why.\nT: go test ./...\n", "stdin line 3 has the label T:"},
 		{"a cmd with no command", "Q: Go?\nC: why.\nE: a b\n", "E: with no R:"},
 		{"no context", "Go?\n", "an ask needs context"},
 	} {
@@ -392,11 +355,11 @@ func testBeadAskStdin(t *testing.T) {
 // the help with their stdin labels and settings.
 func TestBeadAskRunWord(t *testing.T) {
 	t.Parallel()
-	got, err := askRunCarried(t.Context(), nil, "", []string{"group", "set", "builders", "args=--do it"}, "", false, "", false, nil, nil, "", false, nil)
+	got, err := askRunCarried(t.Context(), nil, "", []string{"group", "set", "builders", "args=--do it"}, "")
 	if err != nil || got.Argv != nil || len(got.General) != 4 || got.General[3] != "args=--do it" {
 		t.Errorf("askRunCarried words = %+v, %v, want them in order as General alone", got, err)
 	}
-	if _, err := askRunCarried(t.Context(), nil, "up", []string{"up"}, "", false, "", false, nil, nil, "", false, nil); err == nil ||
+	if _, err := askRunCarried(t.Context(), nil, "up", []string{"up"}, ""); err == nil ||
 		!strings.Contains(err.Error(), "one of the two") {
 		t.Errorf("askRunCarried with both forms = %v, want one of the two", err)
 	}
@@ -415,8 +378,7 @@ func TestBeadAskRunWord(t *testing.T) {
 		want string
 	}{
 		{[]string{"ask", "yardr-x", "Run it?", "--context", "c", "--run", "up", "--run-word", "up"}, "one of the two"},
-		{[]string{"ask", "yardr-x", "Run it?", "--context", "c", "--run-word", "up", "--run-test", "go test ./..."}, "go beside --run"},
-		{[]string{"ask", "yardr-x", "Run it?", "--context", "c", "--run-word", "up", "--run-says", "a -> b"}, "go beside --run"},
+		{[]string{"ask", "yardr-x", "Run it?", "--context", "c", "--run-word", "up", "--run-file", "/tmp/a.flow"}, "it goes with --run flow set <name>"},
 	} {
 		if _, err := run(t, a.beadCmd(), tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("bead ask %v = %v, want %q", tc.args, err, tc.want)
@@ -441,12 +403,8 @@ func TestBeadAskRunWord(t *testing.T) {
 	}{
 		{[]string{"--run", "up"}, "one of the two"},
 		{[]string{"--run-word", "up"}, "one of the two"},
-		{[]string{"--run-test", "go test ./..."}, "go beside --run"},
-		{[]string{"--run-role", "/tmp/role.md"}, "go beside --run"},
-		{[]string{"--run-says", "a -> b"}, "go beside --run"},
-		{[]string{"--run-makes", "a -> task:new"}, "go beside --run"},
-		{[]string{"--run-flow", "/tmp/a.flow"}, "go beside --run"},
-		{[]string{"--run-flow-line", "in -> done"}, "go beside --run"},
+		{[]string{"--run-cmd", "scripts/assemble --squash"}, "go beside --run"},
+		{[]string{"--run-file", "/tmp/a.flow"}, "go beside --run"},
 		{[]string{"--depot-push", "webapp"}, "one of the two"},
 		{[]string{"--depot-push-off", "webapp"}, "one of the two"},
 		{[]string{"--secret", "crm"}, "one of the two"},

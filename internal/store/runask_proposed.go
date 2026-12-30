@@ -84,7 +84,7 @@ func (a Ask) proposed() *RunAsked {
 // runFiles is each text run carries beside argv, in the order a card
 // draws them: each source's declaration then its command files, the
 // role, the flow, the test command, the cmd, the hook table as the S: and M:
-// lines bead ask reads on stdin, and the address.
+// lines bead ask reads from --run-file, and the address.
 func runFiles(run AskRun) []RunFile {
 	var files []RunFile
 	add := func(name, text string) {

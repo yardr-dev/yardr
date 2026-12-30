@@ -167,7 +167,7 @@ func TestShippedRolePointersResolve(t *testing.T) {
 			"`--bind builders=<kind>[:<model>] --bind reviewers=<kind>`",
 			"`--members backlog= --members decisions=<them>`",
 			"`--crew yardmaster=<the yardmaster's own name>`",
-			"`depot test <depot>` with `--run-test`",
+			"`depot test <depot>` with `--run-file`",
 			"`yardr depot add <depot> <path> --base <base> --test '<command>'`",
 			"a depot with none lands untested",
 			"`yardr bead create - -b - --depot <depot> <<'BEAD'`",

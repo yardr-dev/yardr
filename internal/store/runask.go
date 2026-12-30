@@ -129,23 +129,22 @@ type AskRun struct {
 	// field on the card each, kept as Carried is. No other row keeps it.
 	Ask []string `json:"ask,omitempty"`
 	// Test is the test command a depot test or depot add row carries
-	// beside argv, in the ask's --run-test. No other row keeps it.
+	// beside argv, from the ask's --run-file. No other row keeps it.
 	Test string `json:"test,omitempty"`
 	Cmd  string `json:"cmd,omitempty"` // a group set or group add's whole cmd, beside argv (--run-cmd)
-	// Flow is the whole flow a flow set row carries beside argv, in the
-	// ask's --run-flow, as the line format writes it, or the text of the
-	// stage file a flow set-stage row carries there. No other row keeps it.
+	// Flow is the whole flow a flow set row carries beside argv, as the line
+	// format writes it, or the text of the stage file a flow set-stage row
+	// carries, both from the ask's --run-file. No other row keeps it.
 	Flow string `json:"flow,omitempty"`
 	// Role is the prompt text a crew add, group add, group set or crew set
-	// row carries beside argv (the ask's --run-role, or the file prompt=
+	// row carries beside argv (the ask's --run-file, or the file prompt=
 	// names), shown on the card in Does. The approval writes it to a file
 	// the yard names by its digest (runask_promptfile.go). No other row
 	// keeps it.
 	Role string `json:"role,omitempty"`
 	// HookTable is the says and makes lines a hook add row carries beside argv, in the order given: a line needs spaces, -> and
 	// free-text notes, none of which a --run word holds, so they go
-	// beside it as a depot test's command does (--run-says and
-	// --run-makes, S: and M: on stdin). The card shows them whole
+	// beside it, in the ask's --run-file. The card shows them whole
 	// against the table that stands, and the approval installs exactly
 	// these lines. No other row keeps it: askedRun throws a writer's
 	// HookTable away with its Does and Seen.

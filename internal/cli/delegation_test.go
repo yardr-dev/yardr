@@ -93,7 +93,7 @@ func TestDelegatedRunFromTheCLI(t *testing.T) {
 	mustAs(t, st, "jo", "depot", "add", "docs", t.TempDir(), "--kind", "dir")
 	mustAs(t, st, "jo", "depot", "test", "docs", "make test")
 	refusedAs(t, st, "yardmaster", "unknown flag: --for", "depot", "test", "docs", "sh .yardr/test", "--for", "jo", "--mail", mail)
-	refusedAs(t, st, "yardmaster", "propose it on a card (R: depot test docs and T: <command>)", "depot", "test", "docs", "sh .yardr/test")
+	refusedAs(t, st, "yardmaster", "propose it on a card (R: depot test docs and --run-file <file>)", "depot", "test", "docs", "sh .yardr/test")
 	if d, err := st.GetDepot(ctx, "docs"); err != nil || d.Test != "make test" {
 		t.Errorf("docs = %+v, %v; want the operator's test command", d, err)
 	}

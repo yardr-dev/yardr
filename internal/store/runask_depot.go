@@ -14,7 +14,7 @@ import (
 )
 
 // parseDepotTest reads the words of depot test <depot>: the depot alone.
-// The command goes beside argv, in the ask's --run-test, since it needs
+// The command goes beside argv, in the ask's --run-file, since it needs
 // the characters --run quotes nothing of.
 func parseDepotTest(rest []string) ([]string, error) {
 	const use = "yardr depot test <depot>"
@@ -51,7 +51,7 @@ func depotTestCarried(run AskRun) (string, error) {
 	proposed := run.Test
 	switch {
 	case strings.TrimSpace(proposed) == "":
-		return "", fmt.Errorf("depot test %s carries no command: the command goes beside --run, in --run-test <command> (T: on stdin); --run takes the depot alone", name)
+		return "", fmt.Errorf("depot test %s carries no command: the command goes beside --run, in --run-file <file>; --run takes the depot alone", name)
 	case len(proposed) > MaxRunDepotTest:
 		return "", fmt.Errorf("depot test %s: the command it carries is %d bytes: a card shows it whole and holds at most %d, so %s", name, len(proposed), MaxRunDepotTest, depotTestScript)
 	case claimPlain(proposed) != proposed:
@@ -62,7 +62,9 @@ func depotTestCarried(run AskRun) (string, error) {
 
 // depotTestCardWords is the words of the card that changes the test command of
 // the depot name, for a refusal that sends an asker to it.
-func depotTestCardWords(name string) string { return "R: depot test " + name + " and T: <command>" }
+func depotTestCardWords(name string) string {
+	return "R: depot test " + name + " and --run-file <file>"
+}
 
 // depotTestCard is the card of depot test <depot>: the depot, its test
 // command now and the proposed one, each whole and verbatim. Asking
@@ -90,7 +92,7 @@ func (w *wtx) depotTestCard(run AskRun, asking bool) (AskRun, error) {
 	}
 	back := fmt.Sprintf("yardr depot add %s with the depot whole and no --test, on a general card (G:), clears it", name)
 	if d.Test != "" {
-		back = fmt.Sprintf("yardr bead ask <bead> - with Q: <question>, R: depot test %s and T: <the old command above> on stdin", name)
+		back = fmt.Sprintf("yardr bead ask <bead> - --run-file <file holding the old command above> with Q: <question> and R: depot test %s on stdin", name)
 	}
 	return AskRun{
 		Argv:   run.Argv,

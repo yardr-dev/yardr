@@ -151,7 +151,7 @@ func TestRunAskHookRm(t *testing.T) {
 	// One set to do more comes back on a hook add card carrying its table,
 	// with the file the yard owns for it or, given its secret again, with one
 	// of the operator's.
-	want := "a hook add card carrying the table that stood brings it back: yardr bead ask <bead> - with Q: <question> and R: yardr hook add tab --source linear and S: and M: lines of that table (the hook_added event holds what stood) on stdin (its signing secret is given again on the hook's own secret card)"
+	want := "a hook add card carrying the table that stood brings it back: yardr bead ask <bead> - with Q: <question> and R: yardr hook add tab --source linear on stdin, beside --run-file <file> with the S: and M: lines of that table, which the hook_added event holds (its signing secret is given again on the hook's own secret card)"
 	for _, file := range []string{HookSecretFile(y.home, "tab"), filepath.Join(y.home, "elsewhere.secret")} {
 		if _, err := y.PutHook(y.ctx, Hook{Name: "tab", Source: "linear", SecretFile: file,
 			Says: []Say{{Where: map[string]string{"stage": "review"}, Outcome: "done"}}}, "mckean"); err != nil {

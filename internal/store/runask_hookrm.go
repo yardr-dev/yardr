@@ -135,11 +135,10 @@ func (w *wtx) hookRmBack(h Hook) string {
 	}
 	back := runCommandLine(hookTableRestoreArgv(h))
 	if h.As != "" || len(h.Map)+len(h.Says)+len(h.Makes) > 0 {
-		back = "a hook add card carrying the table that stood brings it back: yardr bead ask <bead> - with Q: <question> and R: " + back
+		back = "a hook add card carrying the table that stood brings it back: yardr bead ask <bead> - with Q: <question> and R: " + back + " on stdin"
 		if len(h.Says) > 0 || len(h.Makes) > 0 {
-			back += " and S: and M: lines of that table (the hook_added event holds what stood)"
+			back += ", beside --run-file <file> with the S: and M: lines of that table, which the hook_added event holds"
 		}
-		back += " on stdin"
 	}
 	if d.Hook.RegistersSecret() {
 		if _, err := w.hookPublicURL(h.Name); err != nil {

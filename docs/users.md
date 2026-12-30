@@ -530,8 +530,8 @@ same command, refuses the whole run.
 Four more are never run on a mail, since each puts in force what the mail does
 not show, and each has its card:
 
-- a depot's test command: `R: depot test <depot>` with the command on a `T:`
-  line;
+- a depot's test command: `R: depot test <depot>` with the command in a file
+  named by `--run-file`;
 - a base other than the twin of the one that stands: `R: depot base <depot>
   <branch>`;
 - a line or connector by its URL: `R: line apply <url> --sha256 <digest>`, or

@@ -1,7 +1,7 @@
-// How a bead ask carries a --run command's bytes beside argv: whether the
-// command is a depot test ask, whose command --run-test carries, the role
-// file a crew add ask carries, the prompt file a group add, group set or
-// crew set ask carries, and the declaration file a source add ask carries.
+// How a bead ask carries a --run command's bytes beside argv: the file
+// --run-file names, for the commands that take a text, the prompt file a
+// group add, group set or crew set ask carries, and the declaration file a
+// source add ask carries.
 package cli
 
 import (
@@ -53,8 +53,8 @@ func checkShellAskFlags(c *cobra.Command) error {
 		return fmt.Errorf("--run-word gives a general card's words and %s files a shell card: one of the two", which)
 	case c.Flags().Changed("secret") || c.Flags().Changed("secret-login") || c.Flags().Changed("secret-hook") || c.Flags().Changed("secret-group"):
 		return fmt.Errorf("%s files a shell card and a secret flag asks for a value: one of the two", which)
-	case c.Flags().Changed("run-test") || c.Flags().Changed("run-cmd") || c.Flags().Changed("run-role") || c.Flags().Changed("run-says") || c.Flags().Changed("run-makes") || c.Flags().Changed("run-flow") || c.Flags().Changed("run-flow-line"):
-		return fmt.Errorf("%s files a shell card: --run-test, --run-cmd, --run-role, --run-says, --run-makes, --run-flow and --run-flow-line go beside --run, not beside it", which)
+	case c.Flags().Changed("run-cmd") || c.Flags().Changed("run-file"):
+		return fmt.Errorf("%s files a shell card: --run-cmd and --run-file go beside --run, not beside it", which)
 	case shell && !dir:
 		return fmt.Errorf("--run-shell needs --run-dir <dir>: the absolute directory the line runs in (D: on stdin)")
 	case dir && !shell:
@@ -66,18 +66,16 @@ func checkShellAskFlags(c *cobra.Command) error {
 // askRunCarried is the run ask --run names, as it is sent: the command as
 // typed, in one string, for the yard to split and parse, and what that
 // command carries beside it, each read once here so the store holds the
-// bytes the card shows. test and role are the values of --run-test and
-// --run-role, and testSet and roleSet say whether they were given; says
-// and makes are the values of --run-says and --run-makes. Words given
-// (the --run-word values, in order) make a general run ask instead: the
-// verbatim words whole, with nothing read beside them, and the two
+// bytes the card shows. file is what --run-file names, "" for none. Words
+// given (the --run-word values, in order) make a general run ask instead:
+// the verbatim words whole, with nothing read beside them, and the two
 // forms together are refused. A leading line or connector word (after an
 // optional yardr) is turned into pack for both --run and --run-word, so the
 // store matches its pack rows, never-list and alone rules and the card shows
 // yardr pack. A pack apply of a relative directory is sent absolute, against
 // the directory the ask is typed in, since a relative path means nothing to
 // the yard's server.
-func askRunCarried(ctx context.Context, st store.API, command string, words []string, test string, testSet bool, role string, roleSet bool, says, makes []string, flow string, flowSet bool, flowLines []string) (*store.AskRun, error) {
+func askRunCarried(ctx context.Context, st store.API, command string, words []string, file string) (*store.AskRun, error) {
 	if len(words) > 0 {
 		if command != "" {
 			return nil, fmt.Errorf("--run proposes a command of the list and --run-word gives a general card's words: one of the two")
@@ -97,25 +95,44 @@ func askRunCarried(ctx context.Context, st store.API, command string, words []st
 		return nil, err
 	}
 	run.Carried = carried
-	// Depot test carries its command from --run-test, beside the ask: --run
-	// quotes nothing, so it never goes there.
-	if depotTestCommand(command) {
-		if !testSet {
-			return nil, fmt.Errorf("the run ask depot test <depot> carries its command beside the ask, in --run-test <command> (T: on stdin)")
+	// Crew add takes its role from the file prompt= names where --run-file
+	// names none, so the card shows the text either way.
+	if file == "" && crewAddCommand(command) && plainRunLine(command) {
+		file = crewPromptFile(command)
+	}
+	// What --run-file holds is the command's: where it goes in the ask, the
+	// most a card shows of it and what a refusal calls it. A command that
+	// takes none is refused with the flag, and one that needs a text and has
+	// none is refused by the store.
+	if file != "" {
+		var data []byte
+		switch {
+		case flowSetCommand(command):
+			data, err = readCardText(file, store.MaxRunFlow, "flow", "make it shorter, or keep it in the depot's repository as .yardr/flows/<flow>.flow")
+			run.Flow = string(data)
+		case flowSetStageCommand(command):
+			data, err = readCardText(file, store.MaxRunFlow, "stage file", "make it shorter, and have it name a file of the depot's repository that says the rest")
+			run.Flow = string(data)
+		case crewAddCommand(command):
+			data, err = readCrewRoleFile(file, store.PromptPlain)
+			run.Role = string(data)
+		case depotTestCommand(command), depotAddCommand(command):
+			data, err = readCardText(file, store.MaxRunFlow, "test command", "")
+			// The line break that ends a file is no part of the command.
+			run.Test = strings.TrimRight(string(data), "\r\n")
+		case hookAddCommand(command):
+			if data, err = readCardText(file, store.MaxRunFlow, "hook table", ""); err == nil {
+				run.HookTable, err = hookTableCarried(file, string(data))
+			}
 		}
-		run.Test = test
-	}
-	// Depot add carries its test command from --run-test too, where it
-	// names one: the depot is added with none where it names none.
-	if depotAddCommand(command) && testSet {
-		run.Test = test
-	}
-	// Crew add carries its role text from --run-role, or from the file
-	// prompt= names: read once here, beside the ask, so the store holds the
-	// bytes the card shows and a file changed after the ask changes nothing.
-	if crewAddCommand(command) {
-		if run.Role, err = crewAddRole(command, role, roleSet); err != nil {
+		if err != nil {
 			return nil, err
+		}
+		// Depot add and hook add file a card with no text where they name
+		// none, so a blank file, which is a mistake about the file meant,
+		// would file one in silence.
+		if strings.TrimSpace(string(data)) == "" {
+			return nil, fmt.Errorf("%s is blank: it holds no text for the ask to carry", store.OneLine(file))
 		}
 	}
 	// Group add carries the text of the prompt file its --set prompt=
@@ -133,32 +150,14 @@ func askRunCarried(ctx context.Context, st store.API, command string, words []st
 			return nil, err
 		}
 	}
-	// Hook add carries its says and makes lines beside the command: a
-	// line needs spaces, -> and free-text notes, none of which a --run
-	// word holds. Each is shape-read here, and the card holds it to the
-	// yard's records.
-	if hookAddCommand(command) {
-		if run.HookTable, err = hookTableCarried(says, makes); err != nil {
-			return nil, err
-		}
-	}
-	// Flow set carries its flow beside the command, from the file
-	// --run-flow names or from the F: lines in order: a flow line needs
-	// spaces and ->, none of which a --run word holds.
-	if flowSetCommand(command) {
-		if run.Flow, err = flowSetCarried(flow, flowSet, flowLines); err != nil {
-			return nil, err
-		}
-	}
-	// Flow set-stage carries a stage file's text the same way, from the
-	// file alone: F: lines are trimmed and lose their blank lines, which
-	// a stage file's text does not.
-	if flowSetStageCommand(command) {
-		if run.Flow, err = flowSetStageCarried(flow, flowSet); err != nil {
-			return nil, err
-		}
-	}
 	return run, nil
+}
+
+// runFileCommand reports whether the run ask of command takes a text from
+// --run-file: the commands of askRunCarried's switch.
+func runFileCommand(command string) bool {
+	return flowSetCommand(command) || flowSetStageCommand(command) || crewAddCommand(command) ||
+		depotTestCommand(command) || depotAddCommand(command) || hookAddCommand(command)
 }
 
 // flowSetStageCommand reports whether command is the run ask flow set-stage
@@ -173,21 +172,6 @@ func flowSetStageCommand(command string) bool {
 	return len(words) >= 4 && words[0] == "flow" && words[1] == "set-stage"
 }
 
-// flowSetStageCarried reads what a run ask of flow set-stage carries: the
-// file --run-flow names, read once, so the store holds the bytes the card
-// shows. One longer than a card shows is refused here, saying what to do
-// with it.
-func flowSetStageCarried(file string, fileSet bool) (string, error) {
-	if !fileSet {
-		return "", fmt.Errorf("the run ask flow set-stage <flow> <stage> carries its text beside the ask, in --run-flow <file>")
-	}
-	data, err := readCardText(file, store.MaxRunFlow, "stage file", "make it shorter, and have it name a file of the depot's repository that says the rest")
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
 // flowSetCommand reports whether command is the run ask flow set
 // <name>: those words, with or without the leading yardr. The store
 // parses it; this only says the ask may carry a flow beside it.
@@ -197,41 +181,6 @@ func flowSetCommand(command string) bool {
 		words = words[1:]
 	}
 	return len(words) == 3 && words[0] == "flow" && words[1] == "set"
-}
-
-// flowSetCarried reads what a run ask of flow set <name> carries: the
-// F: lines joined in order, or the file --run-flow names, read once,
-// so the store holds the bytes the card shows. It answers "" for a
-// command that carries neither, which the store then refuses for
-// carrying no flow; the two forms together are refused.
-func flowSetCarried(flow string, flowSet bool, flowLines []string) (string, error) {
-	switch {
-	case len(flowLines) > 0 && flowSet:
-		return "", fmt.Errorf("the run ask flow set <name> carries its flow in --run-flow <file> or in F: lines: one of the two")
-	case len(flowLines) > 0:
-		return strings.Join(flowLines, "\n"), nil
-	case !flowSet:
-		return "", fmt.Errorf("the run ask flow set <name> carries its flow beside the ask, in --run-flow <file> (F: on stdin)")
-	}
-	data, err := readFlowFile(flow)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
-func readFlowFile(file string) ([]byte, error) {
-	if file == "" {
-		return nil, fmt.Errorf("--run-flow needs a flow file: the file whose text the flow set ask carries")
-	}
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %s", store.OneLine(file), store.OneLine(err.Error()))
-	}
-	if len(data) > store.MaxRunFlow {
-		return nil, fmt.Errorf("%s exceeds %d bytes: a run ask carries at most that, so make it shorter, or keep it in the depot's repository as .yardr/flows/<flow>.flow", store.OneLine(file), store.MaxRunFlow)
-	}
-	return data, nil
 }
 
 // hookAddCommand reports whether command is the run ask hook add <name>
@@ -245,26 +194,33 @@ func hookAddCommand(command string) bool {
 	return len(words) >= 3 && words[0] == "hook" && words[1] == "add"
 }
 
-// hookTableCarried reads what a run ask of hook add ... carries: the
-// --run-says and --run-makes lines, each in the order given. A line of
-// no shape is refused here, in the parser's words, and nothing is
-// stored; what the yard's records refuse is the card's. It answers nil
-// where the ask carries no line, so a safe-shape ask carries nothing.
-func hookTableCarried(says, makes []string) (*store.AskHookTable, error) {
-	if len(says) == 0 && len(makes) == 0 {
-		return nil, nil
-	}
-	for _, line := range says {
-		if _, err := store.ParseSay(line); err != nil {
-			return nil, fmt.Errorf("--run-says %w", err)
+// hookTableCarried reads the table a hook add ask carries from the text of
+// file: a line "S: <says>" or "M: <makes>" each, as the card shows the
+// table. A line of no shape is refused here with its number, and nothing is
+// stored; what the yard's records refuse is the card's.
+func hookTableCarried(file, text string) (*store.AskHookTable, error) {
+	var table store.AskHookTable
+	for i, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line == "" {
+			continue
+		}
+		label, value, _ := askLabel(line)
+		var err error
+		switch label {
+		case 'S':
+			table.Says = append(table.Says, value)
+			_, err = store.ParseSay(value)
+		case 'M':
+			table.Makes = append(table.Makes, value)
+			_, err = store.ParseMake(value)
+		default:
+			err = fmt.Errorf("%q: want S: <says> or M: <makes>", line)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s line %d: %w", store.OneLine(file), i+1, err)
 		}
 	}
-	for _, line := range makes {
-		if _, err := store.ParseMake(line); err != nil {
-			return nil, fmt.Errorf("--run-makes %w", err)
-		}
-	}
-	return &store.AskHookTable{Says: says, Makes: makes}, nil
+	return &table, nil
 }
 
 // normalizePackWords clones words and turns a leading "line" or "connector"
@@ -474,33 +430,6 @@ func crewAddCommand(command string) bool {
 	return len(words) >= 3 && words[0] == "crew" && words[1] == "add"
 }
 
-// crewAddRole reads what a run ask of crew add ... carries: the role
-// file --run-role names, or the file prompt= names in the command,
-// once, so the store holds the bytes the card shows. It answers "" for
-// any other command, and for a crew add that names neither, which the
-// store then refuses for carrying no role text. A file that cannot be
-// read is refused here, and nothing is stored.
-func crewAddRole(command, runRole string, runRoleSet bool) (string, error) {
-	if !plainRunLine(command) || !crewAddCommand(command) {
-		return "", nil
-	}
-	file := runRole
-	if !runRoleSet {
-		file = crewPromptFile(command)
-		if file == "" {
-			return "", nil
-		}
-	}
-	if file == "" {
-		return "", fmt.Errorf("--run-role needs a role file: the file whose text the crew add ask carries")
-	}
-	data, err := readCrewRoleFile(file, store.PromptPlain)
-	if err != nil {
-		return "", err
-	}
-	return string(data), nil
-}
-
 // crewPromptFile is the file prompt= names in a crew add command, as
 // typed: a bare prompt=<file>, or the terminal's --set prompt=<file>.
 // "" where the command names none.
@@ -585,8 +514,8 @@ func depotAddCommand(command string) bool {
 
 // depotTestCommand reports whether command is the run ask depot test
 // <depot>: exactly those three words, with or without the leading yardr. The
-// store parses it; this only says the ask carries --run-test beside it,
-// so no character gate goes here: a command the store refuses is refused
+// store parses it; this only says the ask may carry a test command beside
+// it, so no character gate goes here: a command the store refuses is refused
 // there, carried or not.
 func depotTestCommand(command string) bool {
 	words := strings.Fields(command)

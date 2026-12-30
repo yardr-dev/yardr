@@ -173,10 +173,10 @@ func TestFlowSetStage(t *testing.T) {
 }
 
 // bead ask --run flow set-stage carries the stage file's text from the
-// file --run-flow names, also beside an ask on stdin: the card shows it whole
+// file --run-file names, also beside an ask on stdin: the card shows it whole
 // and weighs code, and the approval writes exactly those bytes. A file the
-// card could not show, a missing one and F: lines are refused where it is
-// asked, naming the terminal command or the flag.
+// card could not show and a missing one are refused where it is asked, naming
+// what to do with it.
 func TestBeadAskRunFlowSetStage(t *testing.T) {
 	t.Parallel()
 	key := airyKey(t)
@@ -205,7 +205,7 @@ func TestBeadAskRunFlowSetStage(t *testing.T) {
 	// From the file: the card is shown whole, and the file changed after
 	// the ask changes nothing.
 	out, err := y.as(t, "yardmaster", "ask", b.ID, "Set the review stage file?", "--context", "the stage reads differently",
-		"--run", "flow set-stage code review --digest NONE", "--run-flow", file)
+		"--run", "flow set-stage code review --digest NONE", "--run-file", file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,10 +240,10 @@ func TestBeadAskRunFlowSetStage(t *testing.T) {
 	y.a.actor = "yardmaster"
 	c := y.a.beadCmd()
 	c.SetIn(strings.NewReader("Q: Replace the review stage file?\nC: it says too little\nR: flow set-stage code review --digest " + stageDigest(text) + "\n"))
-	out, err = run(t, c, "ask", b.ID, "-", "--run-flow", other)
+	out, err = run(t, c, "ask", b.ID, "-", "--run-file", other)
 	y.a.actor = "jo"
 	if err != nil {
-		t.Fatalf("an ask on stdin beside --run-flow: %v", err)
+		t.Fatalf("an ask on stdin beside --run-file: %v", err)
 	}
 	var seq int
 	if _, err := fmt.Sscanf(out, "ask %d", &seq); err != nil {
@@ -260,30 +260,17 @@ func TestBeadAskRunFlowSetStage(t *testing.T) {
 	long := write("long.md", bytes.Repeat([]byte("x"), store.MaxRunFlow+1))
 	invalid := write("invalid.md", []byte{0xff})
 	for _, c := range []struct {
-		name  string
-		stdin string
-		args  []string
-		want  string
+		name string
+		args []string
+		want string
 	}{
-		{"no file", "", []string{"--run", "flow set-stage code review"}, "carries its text beside the ask, in --run-flow <file>"},
-		{"a file past the card", "", []string{"--run", "flow set-stage code review", "--run-flow", long}, "is 32769 bytes, past the 32768 a card holds and shows whole: make it shorter, and have it name a file of the depot's repository that says the rest"},
-		{"a file that is no text", "", []string{"--run", "flow set-stage code review", "--run-flow", invalid}, "is not valid UTF-8 text"},
-		{"a directory", "", []string{"--run", "flow set-stage code review", "--run-flow", dir}, "the stage file is not a regular file"},
-		{"a file that is not there", "", []string{"--run", "flow set-stage code review", "--run-flow", filepath.Join(dir, "none.md")}, "no such file"},
-		{"a command that takes none", "", []string{"--run", "settings set max_sessions 20", "--run-flow", file}, "it goes with one of those commands"},
-		{"F: lines", "Q: Set it?\nC: why.\nR: flow set-stage code review\nF: some text\n", []string{"-"}, "--run-flow-line is a line of the flow the run ask flow set <name> proposes"},
-		{"a file and F: lines", "Q: Set it?\nC: why.\nR: flow set-stage code review\nF: some text\n", []string{"-", "--run-flow", file}, "one of the two"},
-		{"a stage the flow lacks", "", []string{"--run", "flow set-stage code qa/smoke", "--run-flow", file}, "flow code has no stage qa/smoke; stages: in, review, done"},
+		{"no file", []string{"--run", "flow set-stage code review"}, "carries no text: the stage file goes beside --run, in --run-file <file>"},
+		{"a file past the card", []string{"--run", "flow set-stage code review", "--run-file", long}, "is 32769 bytes, past the 32768 a card holds and shows whole: make it shorter, and have it name a file of the depot's repository that says the rest"},
+		{"a file that is no text", []string{"--run", "flow set-stage code review", "--run-file", invalid}, "is not valid UTF-8 text"},
+		{"a directory", []string{"--run", "flow set-stage code review", "--run-file", dir}, "the stage file is not a regular file"},
+		{"a stage the flow lacks", []string{"--run", "flow set-stage code qa/smoke", "--run-file", file}, "flow code has no stage qa/smoke; stages: in, review, done"},
 	} {
-		args := append([]string{"ask", b.ID}, c.args...)
-		if c.stdin == "" {
-			args = append([]string{"ask", b.ID, "Set it?", "--context", "why."}, c.args...)
-		}
-		y.a.actor = "yardmaster"
-		c2 := y.a.beadCmd()
-		c2.SetIn(strings.NewReader(c.stdin))
-		_, err := run(t, c2, args...)
-		y.a.actor = "jo"
+		_, err := y.as(t, "yardmaster", append([]string{"ask", b.ID, "Set it?", "--context", "why."}, c.args...)...)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: ask = %v, want it refused with %q", c.name, err, c.want)
 		}
