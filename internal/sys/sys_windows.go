@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -55,6 +56,24 @@ func CreateTemp(dir, pattern string) (*os.File, error) {
 // Open opens the file at path for reading; see CreateTemp.
 func Open(path string) (*os.File, error) {
 	return openShared(path, windows.GENERIC_READ, windows.OPEN_EXISTING)
+}
+
+// OpenLog opens the file at path, made where there is none, for a command to
+// write its output to the end of. Go's O_APPEND asks Windows for the right to
+// append alone, and the sh of Git for Windows takes a stdout with no right to
+// write for one it cannot write to. So this handle may write, and stands at
+// the end: two commands that share a log at one time would write over each
+// other.
+func OpenLog(path string) (*os.File, error) {
+	f, err := openShared(path, windows.GENERIC_WRITE, windows.OPEN_ALWAYS)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := f.Seek(0, io.SeekEnd); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 func openShared(path string, access, create uint32) (*os.File, error) {

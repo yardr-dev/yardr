@@ -315,7 +315,7 @@ adds a depot or changes an existing depot's path, base or test command.`,
 			}
 			if out, err := exec.Command("git", "-C", path, "rev-parse", "--show-toplevel").Output(); err != nil {
 				return fmt.Errorf("%s is not a git checkout; --kind dir registers it as a plain directory", path)
-			} else if top, real := strings.TrimSpace(string(out)), resolve(path); top != real {
+			} else if top := strings.TrimSpace(string(out)); !sameDir(top, path) {
 				return fmt.Errorf("%s is inside the repository at %s; register the top level (or --kind dir)", path, top)
 			}
 			if base, err = addBase(c.Context(), path, base); err != nil {
@@ -1571,6 +1571,18 @@ func resolve(p string) string {
 		return r
 	}
 	return p
+}
+
+// sameDir reports whether a and b are one directory, however each is spelled:
+// git answers with slashes on Windows, where a path of yardr's has backslashes
+// and may name a directory by its short name.
+func sameDir(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
 }
 
 func or(v, def string) string {

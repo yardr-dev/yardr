@@ -1,3 +1,4 @@
 # Git for Windows checks files out with CRLF by default, and a shell reads the
-# CR as part of a command.
+# CR as part of a command. cmd reads a file without it wrong now and then.
 *.sh text eol=lf
+*.cmd text eol=crlf

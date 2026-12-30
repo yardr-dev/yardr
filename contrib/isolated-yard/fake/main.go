@@ -30,6 +30,7 @@ import (
 const rule = "────────────────────────────────────────────────────────────"
 
 func main() {
+	drawScreen()
 	exe, _ := os.Executable()
 	cwd, _ := os.Getwd()
 	logf := func(format string, args ...any) {
@@ -296,7 +297,7 @@ func runFile(run, out string) (int, error) {
 		// the yard that takes a first prompt runs the file.
 		who := fmt.Sprintf("pid=%d session=%s", os.Getpid(), os.Getenv("YARDR_SESSION"))
 		fmt.Fprintf(f, "%s $ %s\n", who, line)
-		cmd := exec.Command("/bin/sh", "-c", line)
+		cmd := exec.Command("sh", "-c", line)
 		cmd.Stdout, cmd.Stderr = f, f
 		status := 0
 		if err := cmd.Run(); err != nil {

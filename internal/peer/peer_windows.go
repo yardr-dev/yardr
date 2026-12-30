@@ -93,6 +93,23 @@ func processes() (map[int]proc, error) {
 	}
 }
 
+// Parents is the parent of every process that has one, by pid. A process keeps
+// the pid of a parent that is gone, so one younger than its child is another
+// process that got the pid.
+func Parents() (map[int]int, error) {
+	ps, err := processes()
+	if err != nil {
+		return nil, err
+	}
+	parents := map[int]int{}
+	for pid, p := range ps {
+		if above, ok := ps[p.ppid]; ok && p.ppid != pid && above.created <= p.created {
+			parents[pid] = p.ppid
+		}
+	}
+	return parents, nil
+}
+
 // open opens the process pid. OpenProcess takes a pid that is up to three
 // above a process's for that process's, so the pid is checked.
 func open(pid int, access uint32) (windows.Handle, error) {

@@ -447,7 +447,7 @@ func depotNameFor(dir string) string {
 func (g *guide) depotPage(ctx context.Context, _ setupStep) (bool, error) {
 	path := ""
 	if wd, err := os.Getwd(); err == nil {
-		if top, err := git(ctx, wd, "rev-parse", "--show-toplevel"); err == nil && top == resolve(wd) {
+		if top, err := git(ctx, wd, "rev-parse", "--show-toplevel"); err == nil && sameDir(top, wd) {
 			path = wd
 		}
 	}

@@ -31,8 +31,9 @@ if command -v cygpath >/dev/null 2>&1; then
   windows=1
   exe=.exe
   top=$(cygpath -m "$top")
-  # git is beside Git's sh and not with it.
-  path=/mingw64/bin:/usr/bin:$(cygpath -S)
+  # git is beside Git's sh and not with it, in a directory that has changed
+  # its name between versions.
+  path=$(dirname "$(command -v git)"):/usr/bin:$(cygpath -S)
 fi
 mkdir "$posix/bin" "$posix/user" "$posix/tmp" "$posix/files" "$posix/repo" || exit 2
 bin=$posix/bin/yardr$exe

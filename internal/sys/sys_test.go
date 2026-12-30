@@ -167,6 +167,27 @@ func TestKillGroup(t *testing.T) {
 	}
 }
 
+// What a command of sh prints goes to the end of the log it is given.
+func TestOpenLog(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log")
+	for _, word := range []string{"one", "two"} {
+		f, err := OpenLog(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-c", "echo "+word+"; echo "+word+" >&2")
+		cmd.Stdout, cmd.Stderr = f, f
+		err = cmd.Run()
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "one\none\ntwo\ntwo\n" {
+		t.Errorf("the log holds %q, %v", b, err)
+	}
+}
+
 // A process with a StopContext is asked to stop, and gets to finish.
 func TestStop(t *testing.T) {
 	cmd := as("stop")

@@ -32,6 +32,21 @@ func TestDepotAddDetectsKind(t *testing.T) {
 	if err != nil || !strings.Contains(out, "(git, base main)") {
 		t.Fatalf("add a checkout: %q, %v", out, err)
 	}
+	// The same directory by another name is still the checkout's top, and one
+	// below it is not.
+	link, below := filepath.Join(t.TempDir(), "link"), filepath.Join(repo, "below")
+	if err := os.Symlink(repo, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(below, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = run(t, a.depotCmd(), "add", "linked", link, "--base", "main"); err != nil || !strings.Contains(out, "(git, base main)") {
+		t.Fatalf("add a checkout through a link: %q, %v", out, err)
+	}
+	if _, err = run(t, a.depotCmd(), "add", "below", below, "--kind", "git"); err == nil || !strings.Contains(err.Error(), "is inside the repository at") {
+		t.Fatalf("add a directory below a checkout's top: %v", err)
+	}
 	docs := t.TempDir()
 	if out, err = run(t, a.depotCmd(), "add", "docs", docs); err != nil || !strings.Contains(out, "(dir: no git, no base)") {
 		t.Fatalf("add a plain directory: %q, %v", out, err)

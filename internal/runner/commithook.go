@@ -259,9 +259,10 @@ agent=$group
 # trailer.* config: separators and key aliases could otherwise leave a
 # harness trailer behind or rename one of the yard's two. Run outside the
 # worktree with global and system config disabled; Git invokes hooks from
-# the worktree, so make the message path absolute first.
+# the worktree, so make the message path absolute first. Git for Windows
+# names an absolute one by its drive.
 case "$msg" in
-	/*) ;;
+	/* | [A-Za-z]:/*) ;;
 	*) msg=$(pwd)/$msg ;;
 esac
 trailer_git() {

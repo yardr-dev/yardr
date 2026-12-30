@@ -38,6 +38,12 @@ func CreateTemp(dir, pattern string) (*os.File, error) { return os.CreateTemp(di
 // Open opens the file at path for reading; see CreateTemp.
 func Open(path string) (*os.File, error) { return os.Open(path) }
 
+// OpenLog opens the file at path, made where there is none, for a command to
+// write its output to the end of.
+func OpenLog(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+}
+
 func flock(f *os.File, how int) error {
 	err := syscall.Flock(int(f.Fd()), how)
 	if errors.Is(err, syscall.EWOULDBLOCK) {

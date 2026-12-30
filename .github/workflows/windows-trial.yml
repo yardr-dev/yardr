@@ -126,6 +126,100 @@ jobs:
         timeout-minutes: 20
         run: MSYS_NO_PATHCONV=1 bash contrib/windows-trial/landing.sh
 
+  # The folder a person gets, as an artifact that session tries and package
+  # hands out: what was tried is what is sent.
+  zip:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: |
+          go build -o "$RUNNER_TEMP/yardr.exe" .
+          bash contrib/windows-trial/pack.sh "$RUNNER_TEMP/yardr.exe" folder
+          go build -o standin/bin/claude.exe ./contrib/isolated-yard/fake
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: untried
+          path: folder
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: standin
+          path: standin
+          if-no-files-found: error
+          retention-days: 1
+
+  # Does a bead get through under herdr, the way the checklist says? With the
+  # runner's PATH, and with what a default Git for Windows leaves on it, where
+  # no sh is found.
+  session:
+    needs: zip
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        path: [runner, default]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: untried
+          path: untried
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standin
+          path: standin
+      - name: the PATH
+        run: |
+          windows=/c/Windows/system32:/c/Windows:/c/Windows/System32/Wbem:/c/Windows/System32/WindowsPowerShell/v1.0:/c/Windows/System32/OpenSSH
+          if [ '${{ matrix.path }}' = default ]; then path="$windows:/c/Program Files/Git/cmd"; else path=$PATH; fi
+          echo "TRIAL_PATH=$path" >>"$GITHUB_ENV"
+          # A short folder, as the checklist asks for.
+          cp -R untried/yardr-trial /c/trial-a
+          cp -R untried/yardr-trial /c/trial-b
+      - name: with a stand-in for the agent, to merged
+        timeout-minutes: 12
+        run: |
+          printf "sh '%s'\n" "$(cygpath -m "$PWD")/contrib/windows-trial/stage.sh" >standin/run
+          bash contrib/windows-trial/session.sh /c/trial-a "$PWD/standin/bin:$TRIAL_PATH" standin
+      - name: what the stand-in did
+        if: ${{ !cancelled() }}
+        run: cat standin/agents.log standin/run.out || true
+      # As https://code.claude.com/docs/en/setup has it for Windows.
+      - name: install Claude Code
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: irm https://claude.ai/install.ps1 | iex
+      - name: with Claude Code and no login
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: bash contrib/windows-trial/session.sh /c/trial-b "$TRIAL_PATH" unsigned
+
+  # The zip to send, only where the bead got through.
+  package:
+    needs: session
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: untried
+          path: folder
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: yardr-windows-trial
+          path: folder
+          if-no-files-found: error
+          retention-days: 90
+
   # How much of the test suite passes? Many tests run sh stand-ins or ask for
   # Unix's file modes, so a failure here is a line to read and no verdict: the
   # job is green, and its summary has the counts.
