@@ -72,13 +72,19 @@ screens() {
     in_yard herdr --session yardr-trial pane read "$pane" --source visible
   done
 }
-# press <bead> <field=value>: the button of the bead's page that sends it.
+# press <bead> <field> <value>: the button of the bead's page that sends it,
+# with what the page's form carries. A page that refuses is a failed check, and
+# the bead is moved by the command then, so that the rest is still tried.
+hidden() { grep -o "name=\"$1\" value=\"[^\"]*\"" <<<"$form" | head -n 1 | cut -d'"' -f4; }
 press() {
   curl -s -o /dev/null -c "$jar" "$(in_yard yardr web open --print)"
-  rev=$(curl -s -b "$jar" "$site/beads/$1" | grep -o 'name="rev" value="[^"]*"' | head -n 1 | cut -d'"' -f4)
-  code=$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H "Origin: $site" \
-    --data-urlencode "rev=$rev" --data-urlencode "$2" "$site/beads/$1")
-  [ "$code" = 303 ] || { note "the page answered $code (revision ${rev:-none})"; return 1; }
+  form=$(curl -s -b "$jar" "$site/beads/$1")
+  code=$(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H "Origin: $site" --data-urlencode "rev=$(hidden rev)" \
+    --data-urlencode "csrf=$(hidden csrf)" --data-urlencode "$2=$3" "$site/beads/$1")
+  [ "$code" != 303 ] || return 0
+  note "the page answered $code; the command moves the bead"
+  if [ "$2" = to ]; then in_yard yardr bead advance "$1" --to "$3"; else in_yard yardr bead "done" "$1" --outcome "$3"; fi | show
+  return 1
 }
 # running lists the programs of the folder that run, and any claude.
 running() {
@@ -107,7 +113,7 @@ check "it waits in backlog" at backlog
 check "the page answers" test "$(curl -s -o /dev/null -w '%{http_code}' "$site/")" = 200
 
 echo "== the bead is started on its page"
-check "the page takes the move to new" press "$bead" to=new
+check "the page takes the move to new" press "$bead" to new
 
 if [ "$how" = unsigned ]; then
   asks() { screens | grep -qiE 'select login method|paste code here|log in|sign in'; }
@@ -119,7 +125,7 @@ else
   check "it gets to clear" within 240 at clear
   note "it is in $(stage)"
   screens | show
-  check "the page takes the yes at clear" press "$bead" outcome=done
+  check "the page takes the yes at clear" press "$bead" outcome "done"
   check "it gets to merged" within 180 at merged
   note "it is in $(stage)"
   two_lines() { [ "$(tr -d '\r' <"$folder/data/sample/notes.txt" | tr '\n' ' ')" = "one two " ]; }
