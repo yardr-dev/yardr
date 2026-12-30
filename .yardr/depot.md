@@ -48,7 +48,7 @@ the wall seconds, the seconds in the compute queue, the base the run
 selected from and the number of files changed since it. A reviewer checks
 the base and file count against the diff. A note carries it whole.
 
-The baseline (builder step 2) is not `sh .yardr/test`: on an unchanged tree it selects nothing. Run `go test` on the packages the bead names, `go test ./internal/<pkg>/...` for each, before your first edit. Wait for it to end before you change a file, since go test compiles the sources as it reads them. If your tool's timeout is shorter than the run, run it in the background, but edit nothing until it has ended. Note what was red.
+Run a baseline only where step 2 of the builder role asks for one, which is where the commit you start from has no `Yardr-Bead:` line (a commit made by hand, or merged on GitHub). The baseline (builder step 2) is not `sh .yardr/test`: on an unchanged tree it selects nothing. Run `go test` on the packages the bead names, `go test ./internal/<pkg>/...` for each, before your first edit. Wait for it to end before you change a file, since go test compiles the sources as it reads them. If your tool's timeout is shorter than the run, run it in the background, but edit nothing until it has ended. Note what was red.
 
 Once a test line on this branch is green, run each later commit of yours from it: `YARDR_BASE=<the commit that line names> sh .yardr/test`. Its selection is then what those commits changed, what imports it and what reads it, as docs/testing.md says for a stage that committed. Name both lines on your note. If you rebased since that line, run from the session's base instead.
 
