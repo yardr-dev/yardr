@@ -42,17 +42,20 @@ within() {
 }
 show() { sed 's/^/     | /'; }
 
-# person runs a command with what a window of the account has and nothing of
-# this script's or the workflow's.
-person() {
-  env -i PATH="$path" SYSTEMROOT="$SYSTEMROOT" SYSTEMDRIVE="$SYSTEMDRIVE" WINDIR="$WINDIR" COMSPEC="$COMSPEC" \
-    PATHEXT="$PATHEXT" USERNAME="$USERNAME" USERPROFILE="$USERPROFILE" HOMEDRIVE="$HOMEDRIVE" HOMEPATH="$HOMEPATH" \
-    APPDATA="$APPDATA" LOCALAPPDATA="$LOCALAPPDATA" PROGRAMDATA="$PROGRAMDATA" PROGRAMFILES="$PROGRAMFILES" \
-    TEMP="$(cygpath -w "$TEMP")" TMP="$(cygpath -w "$TMP")" OS="${OS:-Windows_NT}" \
-    PROCESSOR_ARCHITECTURE="$PROCESSOR_ARCHITECTURE" NUMBER_OF_PROCESSORS="$NUMBER_OF_PROCESSORS" "$@"
-}
+# What a window of the account has. Windows takes the name of a variable in
+# either case, and which one a shell sees differs.
+window=()
+for name in SystemRoot SystemDrive windir ComSpec PATHEXT USERNAME USERPROFILE HOMEDRIVE HOMEPATH APPDATA LOCALAPPDATA \
+  ProgramData ProgramFiles OS PROCESSOR_ARCHITECTURE NUMBER_OF_PROCESSORS; do
+  value=$(env | grep -i "^$name=" | head -n 1 | cut -d= -f2-)
+  [ -z "$value" ] || window+=("$name=$value")
+done
+window+=("TEMP=$(cygpath -w "$TEMP")" "TMP=$(cygpath -w "$TEMP")")
+# person runs a command with that, and nothing of this script's or the
+# workflow's.
+person() { env -i PATH="$path" "${window[@]}" "$@"; }
 # clicks <file.cmd>: a double-click on it.
-clicks() { (cd "$folder" && person "$COMSPEC" //d //c "$1" </dev/null 2>&1); }
+clicks() { (cd "$folder" && person "$(cygpath -S)/cmd.exe" //d //c "$1" </dev/null 2>&1); }
 # in_yard <program> <arguments...>: a program of the folder, as the .cmd files run it.
 in_yard() {
   program=$1
@@ -77,7 +80,11 @@ press() {
     --data-urlencode "rev=$rev" --data-urlencode "$2" "$site/beads/$1")
   [ "$code" = 303 ] || { note "the page answered $code (revision ${rev:-none})"; return 1; }
 }
-running() { tasklist //NH 2>/dev/null | grep -iE '^(yardr|herdr|claude|OpenConsole)\.exe'; }
+# running lists the programs of the folder that run, and any claude.
+running() {
+  powershell.exe -NoProfile -Command \
+    "Get-Process | Where-Object { \$_.Path -like '$win\\*' -or \$_.Name -eq 'claude' } | ForEach-Object { \"\$(\$_.Id) \$(\$_.Path)\" }" | tr -d '\r' | grep .
+}
 none_runs() { ! running >/dev/null; }
 
 echo "== start.cmd"
@@ -86,7 +93,14 @@ code=$?
 printf '%s\n' "$out" | show
 check "it says STARTED" grep -q '^STARTED' <<<"$out"
 [ "$code" = 0 ] || fail "start.cmd: exit $code"
-[ -f "$folder/data/ready" ] || sed 's/^/     | /' "$folder/data/setup.log"
+if [ "$failed" != 0 ]; then
+  show <"$folder/data/setup.log"
+  clicks collect.cmd | show
+  cat "$folder/report.txt"
+  clicks stop.cmd | show
+  echo "== nothing started, so the rest was not tried"
+  exit 1
+fi
 bead=$(in_yard yardr --json bead list --all | jq -r '.[0].id' 2>/dev/null)
 note "the bead: $bead, in $(stage)"
 check "it waits in backlog" at backlog
