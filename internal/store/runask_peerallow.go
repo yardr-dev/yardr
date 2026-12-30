@@ -375,6 +375,15 @@ func (w *wtx) peerAllowCard(argv []string, asking bool) (AskRun, error) {
 		if len(delta) > 0 {
 			does = append(does, "That "+andList(delta)+".")
 		}
+		// What goes with a stopped kind, as dropStopped ends it. No counts:
+		// they move while a card waits, and it would then be refused as stale.
+		if slices.Contains(removedSend, PeerBead) {
+			does = append(does, "A bead of this yard that is there ends its stage as undelivered.")
+		}
+		// The flag, as dropStopped tests it: it drops what an earlier stop left.
+		if slices.Contains(al.noreceive, PeerAsk) {
+			does = append(does, "Its questions that wait in a person's list here leave it unanswered, and each person gets one mail listing theirs. Taking this back does not bring them back.")
+		}
 	}
 	if trusts {
 		// Who the link exposes, whose mail it trusts and whose asks it

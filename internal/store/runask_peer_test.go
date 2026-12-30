@@ -9,6 +9,12 @@ import (
 	"testing"
 )
 
+// What a peer allow card says goes with a kind it stops.
+const (
+	beadGoes = "A bead of this yard that is there ends its stage as undelivered."
+	asksGo   = "Its questions that wait in a person's list here leave it unanswered, and each person gets one mail listing theirs. Taking this back does not bring them back."
+)
+
 // peerRuleYard is runYard with a second link, north, and the identity-hearing
 // source talk: what the rows about one peer's link are tried against.
 func peerRuleYard(t *testing.T) *askYard {
@@ -77,9 +83,10 @@ func (y *askYard) refusedOpen(t *testing.T, ctx context.Context, seq uint64, wan
 }
 
 // A crew member proposes what a link carries of any kind: the card says what
-// the link carries each way after the command and before it, and which kinds
-// the command adds and stops, and the operator's approval makes the change
-// under the command's own check, marked with the ask it was approved on.
+// the link carries each way after the command and before it, which kinds the
+// command adds and stops and what goes with a stopped one, and the operator's
+// approval makes the change under the command's own check, marked with the ask
+// it was approved on.
 func TestRunAskPeerAllowAnyKind(t *testing.T) {
 	t.Parallel()
 	y := peerRuleYard(t)
@@ -142,6 +149,7 @@ func TestRunAskPeerAllowAnyKind(t *testing.T) {
 	if wantDoes := []string{
 		as + " will carry mail to it and take ask, bead from it. It carries bead to it and takes ask, bead from it now.",
 		"That adds mail to what it carries to it and stops carrying bead to it.",
+		beadGoes,
 	}; !slices.Equal(run.Does, wantDoes) || run.Back != "yardr peer allow airy --no-send mail --send bead" || run.BackBy != "only the operator" {
 		t.Fatalf("the mixed ask stores %q, %q by %q", run.Does, run.Back, run.BackBy)
 	}
@@ -154,6 +162,40 @@ func TestRunAskPeerAllowAnyKind(t *testing.T) {
 		if _, err := y.AddAsk(y.ctx, y.bead, runAsk(command), "yardmaster"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("--run %q = %v, want %q", command, err, want)
 		}
+	}
+
+	// What a stopped kind takes: the beads there when bead stops going out,
+	// and the questions waiting here when --no-receive names ask, also on a
+	// link that takes none, as north does, since the write goes by the flag.
+	for command, want := range map[string]struct{ bead, asks bool }{
+		"peer allow airy --send mail --no-receive ask":                {asks: true},
+		"peer allow north --send mail --no-receive ask":               {asks: true},
+		"peer allow airy --send mail --no-send bead --no-receive ask": {bead: true, asks: true},
+		"peer allow airy --send mail --no-send ask --no-receive bead": {},
+		"peer allow north --send mail --no-send bead":                 {},
+	} {
+		does := y.asked(t, y.ask(t, runAsk(command), "yardmaster")).Ask.Run.Does
+		if slices.Contains(does, beadGoes) != want.bead || slices.Contains(does, asksGo) != want.asks {
+			t.Errorf("--run %q says %q, want the beads' sentence %v and the questions' %v", command, does, want.bead, want.asks)
+		}
+	}
+
+	// No count stands on the card, so a bead sent there while it waits
+	// leaves it good, and the approval ends that stay.
+	b, err := y.CreateBead(y.ctx, NewBead{Title: "Add the export"}, "mckean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := y.write(func(w *wtx) error {
+		return put(w.Tx, bPeerSent, b.UUID, peerSent{Bead: b.UUID, Key: key, Stage: b.Stage, Message: "m1", At: y.now})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
+		t.Fatalf("the approval after a bead was sent there = %v", err)
+	}
+	if evs, err := y.EventsOfKind(y.ctx, "peer_bead_undelivered", 10); err != nil || len(evs) != 1 {
+		t.Fatalf("peer_bead_undelivered events = %d, %v", len(evs), err)
 	}
 }
 
@@ -173,6 +215,7 @@ func TestRunAskPeerAllowCardsTheResultOfConflictingKinds(t *testing.T) {
 	want := []string{
 		"the link with airy (it calls itself yardr, key " + y.peerOf(t, "airy").Key[:8] + "…) will carry nothing to it and take nothing from it. It carries bead to it and takes nothing from it now.",
 		"That stops carrying bead to it.",
+		beadGoes,
 	}
 	if !slices.Equal(run.Does, want) || run.Back != "yardr peer allow airy --send bead" || run.BackBy != "only the operator" {
 		t.Fatalf("the ask stores %q, %q by %q", run.Does, run.Back, run.BackBy)

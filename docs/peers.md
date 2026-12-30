@@ -785,7 +785,11 @@ the command does to the link:
 - `peer allow` says what the link will carry to the peer and take from it
   after the command, and what it carries and takes now, then which kinds the
   command adds and stops: `the link with airy (…) will carry bead to it and
-  take mail from it. It carries mail to it and takes mail from it now.`
+  take mail from it. It carries mail to it and takes mail from it now.` Where
+  it stops `bead` going out, it also says that a bead of this yard that is
+  there ends its stage as undelivered, and where it gives `--no-receive ask`,
+  that the peer's questions waiting in a person's list here leave that list for
+  good, each person getting one mail listing theirs.
 - `peer intake` says which depot the peer's beads become beads of, which flow
   they follow, the stage they arrive in and who works it, as `yardr peer
   intake` prints it, and what the link has for that depot now. A flow of the
