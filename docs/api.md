@@ -8918,6 +8918,15 @@ default:
   friction against approving on reflex and no authentication.
 - **`yardr chat`**'s field for a secret asks for the ask's number typed
   back the same way, and then for the value.
+- **An app with a window** asks the system's unlock (a fingerprint, a
+  face, the device's PIN or password). Where the device offers none, the
+  control that approves may be held instead: it fills while it is held,
+  sends after about a second and a half, and sends nothing when it is let
+  go early. What will run stands in view, with its follow-on commands.
+  Where a person cannot hold, as with a screen reader, a second press on
+  a control of its own, which names what will run, stands for the hold.
+  Like the number typed at a terminal, this is friction against approving
+  on reflex and no authentication.
 - **A client with no gate** sends none, and so cannot approve a weighty
   card: it says `this card is weighty and this window has no gate. Approve
   it in footplate, or in a terminal on the yard's machine:` with
