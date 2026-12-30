@@ -769,12 +769,30 @@ func TestDoctorNotesARouteNarrowedOnAGroupWithoutAgents(t *testing.T) {
 	hal := "hal"
 	narrow := []store.Route{{ID: "r1", Stage: "build", Group: "at-north", Originator: &hal},
 		{ID: "r2", Role: "makers", Group: "at-north", Originator: &hal}}
-	if got := narrowedRouteNotes(narrow, []store.Group{{Name: "at-north", Runner: store.PeerRunner}}, "jo", "yardr"); len(got) != 1 ||
+	if got := narrowedRouteNotes(narrow, []store.Group{{Name: "at-north", Runner: store.PeerRunner}}, nil, "jo", "yardr"); len(got) != 1 ||
 		!strings.Contains(got[0], "takes only hal's beads to peer group at-north") {
 		t.Errorf("notes on a route narrowed on a peer group: %v", got)
 	}
-	if got := narrowedRouteNotes(narrow, nil, "jo", "yardr"); len(got) != 0 {
+	if got := narrowedRouteNotes(narrow, nil, nil, "jo", "yardr"); len(got) != 0 {
 		t.Errorf("notes on a route whose group is gone: %v", got)
+	}
+
+	// A {depot} route is judged by the groups it resolves to: scripts in both
+	// depots make one note, which restates the route as written. Agents in
+	// one of the two, or no depot with the group, make none.
+	checks := []store.Route{{ID: "r3", Stage: "check", Group: "{depot}-checks", Originator: &hal}}
+	depots := []string{"web", "api"}
+	web, api := store.Group{Name: "web-checks", Runner: "exec"}, store.Group{Name: "api-checks", Runner: "exec"}
+	note := "route r3 (stage check, originator hal) takes only hal's beads to exec group {depot}-checks" + why + "check unless another route takes them. " +
+		"Change it: yardr route add --stage check --group '{depot}-checks' --originator any, then yardr route rm r3"
+	if got := narrowedRouteNotes(checks, []store.Group{web, api}, depots, "jo", "yardr"); len(got) != 1 || got[0] != note {
+		t.Errorf("notes on a {depot} route to scripts: %q, want %q", got, note)
+	}
+	api.Runner = "herdr"
+	for _, groups := range [][]store.Group{{web, api}, nil} {
+		if got := narrowedRouteNotes(checks, groups, depots, "jo", "yardr"); len(got) != 0 {
+			t.Errorf("notes on a {depot} route with the groups %v: %v", groups, got)
+		}
 	}
 }
 

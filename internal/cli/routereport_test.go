@@ -427,6 +427,27 @@ func TestRouteReportFlags(t *testing.T) {
 			t.Errorf("route report %v err = %v, want a --by refusal", args, err)
 		}
 	}
+
+	// A stage that only a {depot} default sends to agents is one of them.
+	ctx := context.Background()
+	if err := st.PutGroup(ctx, store.Group{Name: "yard-builders", Runner: "herdr"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddRoute(ctx, store.Route{Stage: "shape", Group: "{depot}-builders"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateBead(ctx, store.NewBead{ID: "yard-b7", Title: "shaped", Depot: "yard", Stage: "shape", Labels: []string{"difficulty:1"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Claim(ctx, "yard-b7", "yard-builders", "shape", "yard"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CloseBead(ctx, "yard-b7", "done", store.Expect{}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if _, rows = reportRows(t, st); rows["yard-builders\x00me\x00difficulty:1"] == nil {
+		t.Errorf("rows = %v, want the claim in the stage the {depot} default takes", rows)
+	}
 }
 
 // The report attributes closed beads to originators: one row per group,

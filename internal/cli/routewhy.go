@@ -612,6 +612,54 @@ func routeNotes(as []limits.Answerer, routes []store.Route, groups []store.Group
 	return out
 }
 
+// narrowedRouteNotes are the routes to a group that starts no agents (a
+// script, people, another yard) that take fewer than every originator's
+// beads: one user's, or the operator's where the route names none. Such a
+// group burns no subscription, so there is nothing for an originator to
+// protect, and a bead of anyone else waits at the stage unless another
+// route takes it. AddRoute makes a route to one any when it names no
+// originator; a route that names a user, and a route to agents that was set
+// to such a group later (route set keeps the originator), stand as they were.
+// A route's originator is part of its identity, which route set does not
+// change, so each note gives the restatement: the same route added for every
+// originator, then the narrow one removed. Added first, no stage is ever
+// without its route in between. A route that names the depot template is
+// judged by the groups it resolves to (resolvedRoutes) and restated as
+// written. Where one depot's group starts agents it is not noted, since the
+// restatement would open a subscription there.
+func narrowedRouteNotes(routes []store.Route, groups []store.Group, depots []string, operator, yardr string) []string {
+	byName := map[string]store.Group{}
+	for _, g := range groups {
+		byName[g.Name] = g
+	}
+	var notes []string
+	for _, r := range routes {
+		// A seat's row has no stage to restate.
+		if r.Role != "" || (r.Originator != nil && *r.Originator == store.OriginatorAny) {
+			continue
+		}
+		// A group that is gone has no runner to read, and a template no depot
+		// has the groups for stands for no route. The line is AddRoute's:
+		// agents burn a subscription, the rest do not.
+		resolved := resolvedRoutes(r, byName, depots)
+		if len(resolved) == 0 || slices.ContainsFunc(resolved, func(res store.Route) bool {
+			g, ok := byName[res.Worker()]
+			return !ok || g.Runner == "herdr"
+		}) {
+			continue
+		}
+		whose := "the operator's"
+		if r.Originator != nil {
+			whose = *r.Originator + "'s"
+		}
+		restated := shellLine(append(routeAddArgs(r), "--originator", store.OriginatorAny))
+		notes = append(notes, fmt.Sprintf("route %s (%s) takes only %s beads to %s group %s, which starts no agents and bills no subscription, so narrowing it saves nothing and strands everyone else's beads at %s unless another route takes them. "+
+			"Change it: %s route add %s, then %s route rm %s",
+			r.ID, routeWhere(r), whose, byName[resolved[0].Worker()].Runner, r.Worker(), r.Stage, yardr, restated, yardr, r.ID))
+	}
+	return notes
+}
+
 // keyedConditionNotes are doctor's notes on conditions that hold nothing back.
 // A key is billed by use and has no windows, so a comparison on the provider's
 // windows holds for a group whose sessions run on one, and the route reads as

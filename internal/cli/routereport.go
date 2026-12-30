@@ -1072,20 +1072,20 @@ func reportStages(ctx context.Context, st store.API, stage string) (map[string]b
 	if err != nil {
 		return nil, err
 	}
-	herdr := map[string]bool{}
+	byName := map[string]store.Group{}
 	for _, g := range gs {
-		if g.Runner == "herdr" {
-			herdr[g.Name] = true
-		}
+		byName[g.Name] = g
 	}
-	rs, err := st.Routes(ctx)
+	rs, depots, err := routesAndDepots(ctx, st)
 	if err != nil {
 		return nil, err
 	}
 	stages := map[string]bool{}
 	for _, r := range rs {
-		if herdr[r.Group] {
-			stages[r.Stage] = true
+		for _, res := range resolvedRoutes(r, byName, depots) {
+			if byName[res.Worker()].Runner == "herdr" {
+				stages[r.Stage] = true
+			}
 		}
 	}
 	return stages, nil

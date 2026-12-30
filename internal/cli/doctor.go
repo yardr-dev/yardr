@@ -975,7 +975,7 @@ func configNotes(ctx context.Context, st store.API, home string, cat store.Catal
 	if err != nil {
 		return nil, err
 	}
-	notes = slices.Concat(notes, narrowedRouteNotes(routes, groups, operator, yardr), keyedConditionNotes(home, routes, groups, depots, operator, all[store.DefaultKindSetting]))
+	notes = slices.Concat(notes, narrowedRouteNotes(routes, groups, depots, operator, yardr), keyedConditionNotes(home, routes, groups, depots, operator, all[store.DefaultKindSetting]))
 	for _, k := range sortedKeys(all) {
 		if _, ok := store.SettingOf(k); !ok {
 			notes = append(notes, fmt.Sprintf("setting %s is stored and nothing reads it (there is: %s). Remove it: %s settings set %s \"\"",
@@ -983,44 +983,6 @@ func configNotes(ctx context.Context, st store.API, home string, cat store.Catal
 		}
 	}
 	return notes, nil
-}
-
-// narrowedRouteNotes are the routes to a group that starts no agents (a
-// script, people, another yard) that take fewer than every originator's
-// beads: one user's, or the operator's where the route names none. Such a
-// group burns no subscription, so there is nothing for an originator to
-// protect, and a bead of anyone else waits at the stage unless another
-// route takes it. AddRoute makes a route to one any when it names no
-// originator; a route that names a user, and a route to agents that was set
-// to such a group later (route set keeps the originator), stand as they were.
-// A route's originator is part of its identity, which route set does not
-// change, so each note gives the restatement: the same route added for every
-// originator, then the narrow one removed. Added first, no stage is ever
-// without its route in between.
-func narrowedRouteNotes(routes []store.Route, groups []store.Group, operator, yardr string) []string {
-	runners := make(map[string]string, len(groups))
-	for _, g := range groups {
-		runners[g.Name] = g.Runner
-	}
-	var notes []string
-	for _, r := range routes {
-		// A seat's row has no stage to restate, and a group that is gone no
-		// runner to read. The line is AddRoute's: agents burn a
-		// subscription, the rest do not.
-		runner, ok := runners[r.Worker()]
-		if !ok || r.Role != "" || runner == "herdr" || (r.Originator != nil && *r.Originator == store.OriginatorAny) {
-			continue
-		}
-		whose := "the operator's"
-		if r.Originator != nil {
-			whose = *r.Originator + "'s"
-		}
-		restated := shellLine(append(routeAddArgs(r), "--originator", store.OriginatorAny))
-		notes = append(notes, fmt.Sprintf("route %s (%s) takes only %s beads to %s group %s, which starts no agents and bills no subscription, so narrowing it saves nothing and strands everyone else's beads at %s unless another route takes them. "+
-			"Change it: %s route add %s, then %s route rm %s",
-			r.ID, routeWhere(r), whose, runner, r.Worker(), r.Stage, yardr, restated, yardr, r.ID))
-	}
-	return notes
 }
 
 // failed says how a crew member's starts fail.

@@ -198,7 +198,7 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 		devices := keys(w.Tx, bDevices, name+"\x00")
 		makes = fmt.Sprintf("keeps the user %s, who stands already, as they stand: their role %s, %s, their %s, settings, inbox and groups are kept and nothing of them is changed; it maps %s to %s in %s: signed in at the edge as %s, they act as %s.", name, stood.RoleOf(), mark, countNoun(len(devices), "device"), email, name, WebJWTUsersSetting, email, name)
 	}
-	groups, routes, _, _, crew, err := w.loginYard()
+	groups, routes, depots, _, crew, err := w.loginYard()
 	if err != nil {
 		return AskRun{}, err
 	}
@@ -218,7 +218,7 @@ func (w *wtx) userInviteCard(argv []string, asking bool) (AskRun, error) {
 		does = append(does, "They are not marked own-login-only.")
 	}
 	does = append(does, fmt.Sprintf("what %s tells the crew is shared: its journal and memories are open to everyone in the yard.", name))
-	spend, hasRoute, err := w.inviteBeadsSpend(name, groups, routes)
+	spend, hasRoute, err := w.inviteBeadsSpend(name, groups, routes, depots)
 	if err != nil {
 		return AskRun{}, err
 	}
@@ -347,8 +347,9 @@ func inviteMoves(name string, groups []Group) string {
 // login_for for them (IsPersonalRoute false), so their beads build on
 // the operator's accounts. It also reports whether any route takes the
 // name's beads at all, since a route to a group that starts no agents or
-// a personal route does not spend the operator's subscription.
-func (w *wtx) inviteBeadsSpend(name string, groups []Group, routes []Route) (spend, hasRoute bool, err error) {
+// a personal route does not spend the operator's subscription. A {depot}
+// route is judged as resolved for each depot that has all its groups.
+func (w *wtx) inviteBeadsSpend(name string, groups []Group, routes []Route, depots []Depot) (spend, hasRoute bool, err error) {
 	operator, err := operatorIn(w.Tx)
 	if err != nil {
 		return false, false, err
@@ -362,12 +363,20 @@ func (w *wtx) inviteBeadsSpend(name string, groups []Group, routes []Route) (spe
 		if !r.MatchesOriginator(name, operator) {
 			continue
 		}
-		hasRoute = true
-		if IsPersonalRoute(r, byName, name, operator) {
-			continue
+		stands := []Route{r}
+		if r.Templated() {
+			stands = nil
+			for _, d := range depots {
+				if len(r.missingGroups(d.Name, byName)) == 0 {
+					stands = append(stands, r.ResolveForDepot(d.Name))
+				}
+			}
 		}
-		if g, ok := byName[r.Worker()]; ok && g.StartsAgents(def) {
-			return true, true, nil
+		for _, res := range stands {
+			hasRoute = true
+			if g, ok := byName[res.Worker()]; ok && g.StartsAgents(def) && !IsPersonalRoute(res, byName, name, operator) {
+				return true, true, nil
+			}
 		}
 	}
 	return false, hasRoute, nil

@@ -157,6 +157,41 @@ func TestInviteCardAndApprovalDefersToCarrier(t *testing.T) {
 		t.Errorf("the invite card says no route takes eve's beads beside the subsidy:\n%s", joined4)
 	}
 
+	// A {depot} default is judged by the groups it resolves to, as the
+	// dispatcher reads it: the operator's login, then eve's own, then no
+	// depot that has the group.
+	y7 := teammateYard(t)
+	if err := y7.PutDepot(y7.ctx, Depot{Name: "web"}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	builders := Group{Name: "web-builders", Runner: "herdr", Config: map[string]any{"kind": "claude"}}
+	if err := y7.PutGroup(y7.ctx, builders, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y7.AddRoute(y7.ctx, Route{Stage: "new", Group: "{depot}-builders", Originator: &everyone}, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	invited := func(want string) {
+		t.Helper()
+		seq := y7.ask(t, teammateAsk("user invite eve --email eve@example.net --crew-talk yes"), "yardmaster")
+		if joined := strings.Join(y7.asked(t, seq).Ask.Run.Does, " "); !strings.Contains(joined, want) {
+			t.Errorf("the invite card lacks %q:\n%s", want, joined)
+		}
+	}
+	invited("eve's beads build on the operator's accounts on the routes that take them")
+	if _, err := y7.AddUser(y7.ctx, "eve", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	builders.Config["login_for"] = "eve"
+	if err := y7.PutGroup(y7.ctx, builders, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	invited("eve's beads may be routed, but they do not build on the operator's accounts")
+	if _, err := y7.DeleteGroup(y7.ctx, "web-builders", "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	invited("eve's beads wait, since no route takes them")
+
 	// Where every crew member's for= leaves the invited name out, the
 	// card says they can write to none, with no subscription sentence.
 	y5 := teammateYard(t)
