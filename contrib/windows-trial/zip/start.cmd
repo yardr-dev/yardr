@@ -19,7 +19,9 @@ sh "%TRIAL%\bin\setup.sh" || goto failed
 :up
 yardr up
 if errorlevel 1 goto failed
-for /f "delims=" %%U in ('yardr web open --print') do start "" "%%U"
+set /p BEAD=<"%TRIAL%\data\ready"
+rem The address is http://.../?token=...: the bead's page takes the same token.
+for /f "tokens=1,2 delims=?" %%U in ('yardr web open --print') do start "" "%%Ubeads/%BEAD%?%%V"
 echo.
 echo STARTED. The yard's page opens in your browser. You may close this window.
 pause

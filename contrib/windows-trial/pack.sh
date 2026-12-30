@@ -22,7 +22,9 @@ fetch() {
 fetch "$release" d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf "$work/herdr.zip"
 fetch "$licence" c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4 "$out/licenses/herdr/LICENSE"
 cp -R "$here/zip/." "$out/"
-unzip -q "$work/herdr.zip" -d "$out/bin"
+# Windows' own tar reads a zip; Git for Windows has no unzip, and a tar that
+# does not.
+"$(cygpath -S)/tar.exe" -xf "$(cygpath -w "$work/herdr.zip")" -C "$(cygpath -w "$out/bin")"
 mv "$out/bin/THIRD-PARTY-NOTICES" "$out/licenses/herdr/"
 cp "$yardr" "$out/bin/yardr.exe"
 mkdir "$out/licenses/yardr"

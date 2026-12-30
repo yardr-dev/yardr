@@ -100,12 +100,13 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $env:YARDR_HOME = Join-Path $env:RUNNER_TEMP 'pshome'
+          $env:YARDR_ACTOR = 'trial' # the operator, who alone adds a depot
           $repo = Join-Path $env:RUNNER_TEMP 'a repo'
           git init -q -b main $repo
           git -C $repo -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m base
           $y = Join-Path $env:RUNNER_TEMP 'yardr.exe'
           & $y server start
-          & $y init --harness claude
+          & $y init --harness claude --operator trial
           & $y depot add code $repo --base main
           & $y bead create "From PowerShell" -d code -b "text" -s waiting
           & $y bead list

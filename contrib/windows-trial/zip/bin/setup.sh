@@ -55,6 +55,7 @@ yardr user add tester || true
 yardr settings set herdr_session yardr-trial
 yardr settings set web_as tester
 yardr settings set web_addr 127.0.0.1:18791
+yardr settings set web_pages_addr 127.0.0.1:18792
 yardr depot add sample "$here/sample" --base main --test .yardr/test
 # The agents get Claude Code's auto mode and no path of a sandbox, which it has
 # not on Windows.
@@ -63,10 +64,12 @@ yardr line apply starter --depot sample --yes --crew yardmaster=yardmaster \
 yardr crew rm yardmaster
 for group in builders reviewers security-reviewers; do yardr group set "sample-$group" --limit 1; done
 yardr group set sample-assembly "cmd=YARDR_PUSH=origin YARDR_LAND=squash '$here/yard/packs/starter/scripts/merge-local'"
-yardr bead create "Add a line to notes.txt" -d sample -b - <<'BEAD'
+bead=$(yardr bead create "Add a line to notes.txt" -d sample -b - <<'BEAD'
 Add one line with the word `two` to the end of `notes.txt`, and commit it.
 
 Done when: `notes.txt` has the lines `one` and `two` and nothing else, and
 `sh .yardr/test` passes. Change no other file.
 BEAD
-touch ready
+)
+# start.cmd opens this bead's page.
+echo "$bead" >ready

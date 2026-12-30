@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>yardr on Windows: a trial in ten steps</title>
+<style>
+  body { font: 15px/1.4 "Segoe UI", system-ui, sans-serif; color: #1b1c1e; background: #fff; max-width: 50rem; margin: 1.5rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .3rem; }
+  p { margin: .3rem 0; }
+  ol { padding-left: 1.6rem; margin: .5rem 0; }
+  li { margin: .45rem 0; }
+  li::marker { font-weight: 700; }
+  code { font-family: Consolas, monospace; font-size: .93em; background: #f0f0ee; padding: 0 .2em; overflow-wrap: anywhere; }
+  .see, .not { display: block; }
+  .see::before { content: "You see: "; font-weight: 600; }
+  .not { color: #55575c; }
+  .not::before { content: "If not: "; font-weight: 600; }
+  .warn { border-left: 4px solid #c8501e; padding: .2rem .7rem; margin: .5rem 0; }
+  @page { size: A4; margin: 11mm 13mm; }
+  @media print { body { font-size: 9.6pt; line-height: 1.27; max-width: none; margin: 0; padding: 0; } li { margin: .24rem 0; } code { background: none; padding: 0; } }
+</style>
+</head>
+<body>
+<h1>yardr on Windows: a trial in ten steps</h1>
+<p>yardr hands pieces of work, called <b>beads</b>, to AI agents and lands what they make. You take one bead, "Add a line to notes.txt", from start to finish. It takes about an hour, most of it waiting, and it uses your Claude plan.</p>
+<p class="warn"><b>The agent runs without a sandbox on Windows:</b> it can do whatever your account can. It is asked to touch only the sample in this folder. Use a machine where that is all right with you.</p>
+<ol>
+<li><b>Have these first.</b> 64-bit Windows 11. <b>Git for Windows</b> with its default choices: <a href="https://git-scm.com/download/win">git-scm.com/download/win</a>. <b>Claude Code</b>: open PowerShell, run <code>irm https://claude.ai/install.ps1 | iex</code>, then <code>&amp; "$HOME\.local\bin\claude.exe"</code>, and sign in.
+  <span class="see">Claude Code waits for you to type. Close it with <code>/exit</code>.</span>
+  <span class="not">finish the sign-in first; nothing below works without it.</span></li>
+<li><b>Unpack the zip to <code>C:\</code></b>, so that you get <code>C:\yardr-trial</code>. Not to OneDrive or Downloads: long paths and syncing get in the way.
+  <span class="see"><code>start.cmd</code>, <code>watch.cmd</code>, <code>stop.cmd</code> and <code>collect.cmd</code> in that folder.</span></li>
+<li><b>Double-click <code>start.cmd</code>.</b> Windows may warn of an unknown publisher, since these programs are not signed. That is expected: choose <b>Run</b>, or <b>More info</b> and then <b>Run anyway</b>.
+  <span class="see">STARTED in the window after a minute or two, and the bead's page in your browser.</span>
+  <span class="not">the window says what is missing.</span></li>
+<li><b>On the page, press "Move to new".</b> That starts the work.
+  <span class="see"><b>new</b> marked in the row of stages at the top of the page.</span></li>
+<li><b>Double-click <code>watch.cmd</code></b> to look on. This is herdr, the program the agents run in. Click the entry with <b>sample</b> in its name on the left.
+  <span class="see">Claude Code reading its task, changing <code>notes.txt</code> and committing it.</span>
+  <span class="not">if Claude Code asks you something, answer it there. If it wants a sign-in, sign in there. To leave, close the window: the work goes on.</span></li>
+<li><b>Wait, and reload the page now and then.</b> A second agent reviews the work, and perhaps a third. Allow half an hour.
+  <span class="see">the stages <b>review</b>, perhaps <b>review-security</b>, then <b>clear</b>.</span>
+  <span class="not">if it goes to <b>decide</b>, or a stage stands still for 20 minutes, go to step 9.</span></li>
+<li><b>At clear the page asks "Should this bead land?"</b> Press <b>"done: move to approved"</b>, further down the page.
+  <span class="see"><b>approved</b>, and within two minutes, after a reload, <b>merged</b>.</span></li>
+<li><b>Open <code>C:\yardr-trial\data\sample\notes.txt</code>.</b>
+  <span class="see">two lines, <code>one</code> and <code>two</code>. The trial has worked.</span></li>
+<li><b>Whether it worked or a step failed:</b> note the step's number and what was on the screen. Double-click <code>collect.cmd</code> before you stop anything.
+  <span class="see">COLLECTED, and a file <code>report.txt</code> in the folder. It holds the yard's logs, the versions and what the agents' windows show, and no passwords or keys. Read it, then send that one file with your note.</span></li>
+<li><b>To take it all away,</b> double-click <code>stop.cmd</code>, wait for STOPPED and delete the folder <code>C:\yardr-trial</code>.
+  <span class="see">the folder gone. Claude Code keeps its own record of the sessions in <code>.claude</code> and <code>.claude.json</code> in your user folder. Git and Claude Code stay installed.</span>
+  <span class="not">close any window that still shows the folder and try again.</span></li>
+</ol>
+</body>
+</html>
