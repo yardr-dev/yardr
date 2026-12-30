@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,6 +18,13 @@ import (
 )
 
 const weeklyReason = "Claude's Weekly window is 83% used, the route asks under 80"
+
+// unreadableDepots makes a depot read fail without hiding groups or settings.
+type unreadableDepots struct{ store.API }
+
+func (unreadableDepots) Depots(context.Context) ([]store.Depot, error) {
+	return nil, errors.New("depots unavailable")
+}
 
 // bead show says in one line which route gave a bead to its group and
 // which groups it passed over, names the group that held the bead in the
@@ -537,6 +545,68 @@ func TestRouteAddWarnsOfAFurtherGroupOnTheSameProvider(t *testing.T) {
 		if !strings.HasPrefix(got, want) || strings.Count(got, "\n") != 1 {
 			t.Errorf("route add %v warned %q, want one line beginning %q", tc.args, got, want)
 		}
+	}
+
+	// A route that names {depot} is judged by the groups it resolves to for
+	// each depot that has them all; the template itself is no group.
+	put := func(depot string, kinds map[string]string) {
+		t.Helper()
+		if err := st.PutDepot(ctx, store.Depot{Name: depot}, "me"); err != nil {
+			t.Fatal(err)
+		}
+		for name, kind := range kinds {
+			if err := st.PutGroup(ctx, store.Group{Name: depot + "-" + name, Runner: "herdr",
+				Config: map[string]any{"kind": kind}}, "me"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Each pair of warns is a group warned of and the conditioned group before
+	// it; there is one line for each, in this order.
+	templated := func(warns [][2]string, args ...string) {
+		t.Helper()
+		errs := captureStderr(t)
+		added++
+		id, err := routeErr(t, a, errs, append([]string{"add", "--stage", "new", "--label", "case-" + strconv.Itoa(added)}, args...)...)
+		if err != nil {
+			t.Fatalf("route add %v: %v", args, err)
+		}
+		var want []string
+		for _, w := range warns {
+			want = append(want, "warning: route "+strings.TrimSpace(id)+": "+w[0]+" burns provider anthropic, as "+w[1]+" does, and has no condition: ")
+		}
+		got := strings.FieldsFunc(errs.String(), func(r rune) bool { return r == '\n' })
+		if !slices.EqualFunc(got, want, strings.HasPrefix) {
+			t.Errorf("route add %v warned %q, want lines beginning %q", args, got, want)
+		}
+	}
+	chain := []string{"--group", "{depot}-builders@Weekly<80", "--else", "{depot}-spare"}
+	put("web", map[string]string{"builders": "claude", "spare": "codex"})
+	templated(nil, chain...)
+	put("web", map[string]string{"spare": "claude"})
+	templated([][2]string{{"web-spare", "web-builders"}}, chain...)
+	put("api", map[string]string{"builders": "claude", "spare": "claude"})
+	templated([][2]string{{"api-spare", "api-builders"}, {"web-spare", "web-builders"}}, chain...)
+	templated([][2]string{{"a", "api-builders"}, {"a", "web-builders"}}, "--group", "{depot}-builders@Weekly<80", "--else", "a")
+	// Both depots come to one text of c, said once.
+	templated([][2]string{{"c", "a"}}, "--group", "a@Weekly<80", "--else", "c", "--else", "{depot}-spare")
+	// The store refuses a template no depot has the groups for, though removing
+	// a group can leave one behind: it is judged for no depot.
+	unserved := store.Route{Stage: "new", Group: "{depot}-gone", When: "Weekly<80", Else: []store.RouteGroup{{Name: "c"}}}
+	if got := routeWarnings(ctx, st, a.home(), unserved); len(got) != 0 {
+		t.Errorf("a template no depot resolves is warned of: %q", got)
+	}
+	noDepots := unreadableDepots{st}
+	plain := store.Route{Stage: "new", Group: "a", When: "Weekly<80", Else: []store.RouteGroup{{Name: "c"}}}
+	want := routeWarnings(ctx, st, a.home(), plain)
+	if len(want) == 0 {
+		t.Fatal("the plain route has no same-provider warning to preserve")
+	}
+	if got := routeWarnings(ctx, noDepots, a.home(), plain); !slices.Equal(got, want) {
+		t.Errorf("a depot read failure changed plain route warnings from %q to %q", want, got)
+	}
+	if got := routeWarnings(ctx, noDepots, a.home(), store.Route{Stage: "new", Group: "{depot}-builders", When: "Weekly<80"}); len(got) != 0 {
+		t.Errorf("a templated route warned without readable depots: %q", got)
 	}
 	if ran() {
 		t.Error("route add ran the limits command")

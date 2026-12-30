@@ -148,4 +148,19 @@ func TestRouteWarnsOnPersonalGroupForOperatorBeads(t *testing.T) {
 	if got := errs.String(); strings.Contains(got, "login_for=me") {
 		t.Errorf("route add warns on the operator's login_for group: %q", got)
 	}
+	// A first group named by the depot template is the group it resolves to.
+	if err := st.PutDepot(ctx, store.Depot{Name: "web"}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutGroup(ctx, store.Group{Name: "web-builders", Runner: "herdr",
+		Config: map[string]any{"kind": "claude", "login_for": "hal"}}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	errs.Reset()
+	if _, err := routeErr(t, a, errs, "add", "--stage", "land", "--group", "{depot}-builders"); err != nil {
+		t.Fatal(err)
+	}
+	if got := errs.String(); !strings.Contains(got, "first group web-builders declares login_for=hal") {
+		t.Errorf("a templated route warned %q, want the personal-login warning of web-builders", got)
+	}
 }

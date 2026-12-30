@@ -341,7 +341,9 @@ group names no `env_file`. A route for some originator's beads is personal
 or subsidy by its first group: personal when that group declares
 `login_for` for the same user, else a subsidy route. `route add` warns on
 stderr when a route taking operator beads names a personal-login group
-first, since it burns that person's login for the operator's work.
+first, since it burns that person's login for the operator's work. A route
+with `{depot}` is judged for each depot that has every group it names, by the
+groups it resolves to there.
 
 `login_for` is a declaration and the folder is what burns: nothing
 enforces that the group's env file points at the declared user's login, so
@@ -875,7 +877,9 @@ prints them as `builders@Weekly<80,5h<90 else spare-builders`.
   on a group no limits source answers for fails whatever is used, as a
   comparison that names a source with no limits of its own does: `yardr
   doctor` notes each such route under `limits`. A group on an API key has
-  no windows, so only a comparison on a source can fail for it.
+  no windows, so only a comparison on a source can fail for it. A route
+  with `{depot}` is judged, by the warning and by doctor alike, for each
+  depot that has every group it names.
 - **The choice is made at the claim**, once: a session keeps its group
   until it ends, whatever the window does meanwhile. A bead sent back to
   the stage is routed again and may go to another group. For a stage a

@@ -482,26 +482,46 @@ func sameProvider(as []limits.Answerer, groups map[string]store.Group, r store.R
 
 // routeWarnings is sameProvider for a route just added, from the yard's
 // sources and groups and the logins its home keeps, and the personal-login
-// warning for a route taking operator beads to a personal group. A yard that
-// cannot be read warns of nothing: the route is added either way.
+// warning for a route taking operator beads to a personal group. A route that
+// names the depot template is judged by the groups it resolves to, as the
+// dispatcher reads it (resolvedRoutes), and a text two depots share is said
+// once. A yard that cannot be read warns of nothing: the route is added either
+// way.
 func routeWarnings(ctx context.Context, st store.API, home string, r store.Route) []string {
 	all, err := st.Groups(ctx)
 	if err != nil {
 		return nil
 	}
+	var depots []string
+	if r.Templated() {
+		depots, err = depotNames(ctx, st)
+		if err != nil {
+			return nil
+		}
+	}
 	groups := map[string]store.Group{}
 	for _, g := range all {
 		groups[g.Name] = g
 	}
+	resolved := resolvedRoutes(r, groups, depots)
 	var out []string
+	say := func(warnings ...string) {
+		for _, w := range warnings {
+			if !slices.Contains(out, w) {
+				out = append(out, w)
+			}
+		}
+	}
 	settings, settingsErr := st.Settings(ctx)
 	operator := settings[store.OperatorSetting]
 	if settingsErr == nil && r.Role != "" {
 		out = store.SeatWarnings(r, groups, operator)
 	} else if settingsErr == nil && takesOperator(r, operator) {
-		if g, ok := groups[r.Worker()]; ok {
-			if who := g.LoginFor(); who != "" && who != operator {
-				out = append(out, fmt.Sprintf("first group %s declares login_for=%s, and the route takes the operator's beads: it burns %s's login for the operator's work", g.Name, who, who))
+		for _, res := range resolved {
+			if g, ok := groups[res.Worker()]; ok {
+				if who := g.LoginFor(); who != "" && who != operator {
+					say(fmt.Sprintf("first group %s declares login_for=%s, and the route takes the operator's beads: it burns %s's login for the operator's work", g.Name, who, who))
+				}
 			}
 		}
 	}
@@ -512,7 +532,11 @@ func routeWarnings(ctx context.Context, st store.API, home string, r store.Route
 	if err != nil {
 		return out
 	}
-	return append(out, sameProvider(as, groups, r, defaultKind(ctx, st), home, operator)...)
+	def := defaultKind(ctx, st)
+	for _, res := range resolved {
+		say(sameProvider(as, groups, res, def, home, operator)...)
+	}
+	return out
 }
 
 // takesOperator reports whether the route takes operator beads: one without
@@ -638,28 +662,35 @@ func routeSubject(r store.Route) string {
 	return r.Word()
 }
 
-// conditionedGroups are the yard's groups that r puts a condition on, each
-// once. A route that names the depot template is judged for every depot that
-// has all the groups it names, as that depot's effective routes hold it
-// (store.Route.ResolveForDepot), so one of its conditions may be on several
-// groups.
-func conditionedGroups(r store.Route, byName map[string]store.Group, depots []string) []store.RouteGroup {
-	// A route without the template is the same for every depot, and for none.
+// resolvedRoutes are the routes r stands for: r itself where it names no depot
+// template, else r resolved for each depot that has all the groups it names, as
+// that depot's effective routes hold it (store.Route.ResolveForDepot). A depot
+// that lacks one is not served by it, so a template no depot has the groups for
+// stands for none.
+func resolvedRoutes(r store.Route, byName map[string]store.Group, depots []string) []store.Route {
 	if !r.Templated() {
-		depots = []string{""}
+		return []store.Route{r}
 	}
 	lacks := func(rg store.RouteGroup) bool {
 		_, ok := byName[rg.Name]
 		return !ok && rg.Name != store.RouteWait
 	}
-	var out []store.RouteGroup
+	var out []store.Route
 	for _, depot := range depots {
-		resolved := r.ResolveForDepot(depot).Groups()
-		// A depot that lacks a group of the template is not served by it.
-		if r.Templated() && slices.ContainsFunc(resolved, lacks) {
-			continue
+		if res := r.ResolveForDepot(depot); !slices.ContainsFunc(res.Groups(), lacks) {
+			out = append(out, res)
 		}
-		for _, rg := range resolved {
+	}
+	return out
+}
+
+// conditionedGroups are the yard's groups that r puts a condition on, each
+// once. It reads the routes r stands for (resolvedRoutes), so one condition of a
+// templated route may be on several groups.
+func conditionedGroups(r store.Route, byName map[string]store.Group, depots []string) []store.RouteGroup {
+	var out []store.RouteGroup
+	for _, res := range resolvedRoutes(r, byName, depots) {
+		for _, rg := range res.Groups() {
 			if _, ok := byName[rg.Name]; ok && rg.When != "" && !slices.Contains(out, rg) {
 				out = append(out, rg)
 			}
@@ -677,21 +708,30 @@ func runsOnKey(home, operator, def string, g store.Group) bool {
 }
 
 // routesAndDepots are the yard's routes, in the match order route list prints
-// them, and the names of its depots, which a route that names the depot
-// template is judged for.
+// them, and the names of its depots.
 func routesAndDepots(ctx context.Context, st store.API) ([]store.Route, []string, error) {
 	routes, err := st.Routes(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	dispatch.SortRoutes(routes)
-	depots, err := st.Depots(ctx)
+	names, err := depotNames(ctx, st)
 	if err != nil {
 		return nil, nil, err
+	}
+	return routes, names, nil
+}
+
+// depotNames are the names of the yard's depots, which a route that names the
+// depot template is judged for.
+func depotNames(ctx context.Context, st store.API) ([]string, error) {
+	depots, err := st.Depots(ctx)
+	if err != nil {
+		return nil, err
 	}
 	var names []string
 	for _, d := range depots {
 		names = append(names, d.Name)
 	}
-	return routes, names, nil
+	return names, nil
 }
