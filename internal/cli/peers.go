@@ -485,13 +485,13 @@ comes in is answered 403 and logged (peer_message_refused). The kinds:
          is refused. --send lets this yard send the peer beads and take
          what comes back. One word covers the bead and its answer, so a yard
          that only receives can be sent work and can send none.
-  ask    yardr bead ask <id> - --to <person>@<peer>: a question
-         asked of a person of the other yard. It stands among their
-         decisions there, and their pick comes back onto the bead. --send
-         lets this yard's crew and users ask (each crew member needs the
-         peer in its peers setting too), --receive lets the peer's asks
-         stand among this yard's decisions. The answer is a message too,
-         so each yard allows the kind both ways.
+  ask    yardr bead ask <id> - --to <person>@<peer>: a question asked of a
+         person of the other yard. It stands among their decisions there, and
+         their pick comes back onto the bead. --send lets this yard's crew and
+         users ask (each crew member needs the peer in its peers setting too),
+         --receive lets the peer's asks stand among this yard's decisions, and
+         --no-receive drops the waiting ones: a later --receive brings none
+         back. The answer is a message too, so each yard allows it both ways.
   thread what a yard says of a bead it works for the other while the bead
          is there. --send lets this yard tell the peer how the beads it
          took from it stand: that one arrived, entered a stage, was held,

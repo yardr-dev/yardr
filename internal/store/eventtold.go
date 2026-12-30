@@ -247,7 +247,7 @@ var eventDataTold = map[string][]string{
 	// Peers: the yards this one is linked with. A link's URL, the git remote
 	// a bead's branch travels by and the words of an error are held.
 	"peer_added":            {"approved", "peer", "key"},
-	"peer_allowed":          {"approved", "beads_away", "expose", "mail_limit", "peer", "reach", "receive", "send", "trust"},
+	"peer_allowed":          {"approved", "asks", "beads_away", "expose", "mail_limit", "peer", "reach", "receive", "send", "trust"},
 	"peer_removed":          {"approved", "asks", "beads", "beads_away", "crew", "messages_dropped", "peer"},
 	"peer_renamed":          {"approved", "crew", "from", "groups", "hooks", "messages", "peer", "subscriptions", "to"},
 	"peer_url_set":          {"approved", "peer"},

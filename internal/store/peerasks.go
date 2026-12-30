@@ -426,43 +426,6 @@ func foreignAsksOnBead(tx *bolt.Tx, key, bead string) ([]foreignAsk, error) {
 	return out, err
 }
 
-// dropPeerAsks drops the foreign asks taken from the peer with p's key:
-// after peer rm a queue must stay answerable, and kept-but-dead questions
-// are worse than mail, which is only history. It answers them by the user
-// they were for, so each gets one mail listing theirs as text.
-func (w *wtx) dropPeerAsks(p *Peer) (map[string][]foreignAsk, error) {
-	var keys []string
-	byUser := map[string][]foreignAsk{}
-	err := each(w.Tx, bPeerAsks, "", func(k []byte, rec *foreignAsk) error {
-		if rec.Key != p.Key {
-			return nil
-		}
-		keys = append(keys, string(k))
-		byUser[rec.To] = append(byUser[rec.To], *rec)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, k := range keys {
-		if err := w.Bucket(bPeerAsks).Delete([]byte(k)); err != nil {
-			return nil, err
-		}
-	}
-	for _, recs := range byUser {
-		slices.SortFunc(recs, func(a, b foreignAsk) int {
-			if a.TakenAt.Equal(b.TakenAt) {
-				return strings.Compare(a.Message, b.Message)
-			}
-			if a.TakenAt.Before(b.TakenAt) {
-				return -1
-			}
-			return 1
-		})
-	}
-	return byUser, nil
-}
-
 // takeAnswer takes the answer m that p sent home to an ask of this yard,
 // or says why not. The ask note is the record of what was asked: an answer
 // is taken only for an ask that is on the named bead, with the named seq,

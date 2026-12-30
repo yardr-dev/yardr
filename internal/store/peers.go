@@ -674,14 +674,8 @@ func (w *wtx) allowPeer(ctx context.Context, name string, ch PeerAllow, actor st
 	if ch.MailLimit > 0 {
 		data["mail_limit"] = p.MailsAnHour()
 	}
-	if sent && !p.carries(PeerBead, false) {
-		n, err := w.unsendPeerBeads(p, fmt.Sprintf("the link with %s stopped carrying %s out while the bead was there", name, PeerBead), false)
-		if err != nil {
-			return nil, err
-		}
-		if n > 0 {
-			data["beads_away"] = n
-		}
+	if err := w.dropStopped(p, sent, ch, actor, data); err != nil {
+		return nil, err
 	}
 	if by != nil {
 		data["approved"] = by

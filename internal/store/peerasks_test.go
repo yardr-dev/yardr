@@ -3,6 +3,7 @@ package store_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -575,9 +576,22 @@ func TestForeignAskRename(t *testing.T) {
 	}
 }
 
-// After peer rm the peer's foreign asks are dropped and each person gets
-// one mail from yard listing theirs as text. A queue must stay
-// answerable, and kept-but-dead questions are worse than mail.
+// notedSince is the noted events after the first before of them, each as
+// "<bead> <actor> <ask>", sorted.
+func notedSince(t *testing.T, api store.API, before int) []string {
+	t.Helper()
+	var out []string
+	for _, e := range peerEvents(t, api, "noted")[before:] {
+		out = append(out, fmt.Sprintf("%s %s %v", *e.Bead, e.Actor, e.Data["ask"]))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// After peer rm the peer's foreign asks are dropped, with a noted event for
+// each, and each person gets one mail from yard listing theirs as text. A
+// queue must stay answerable, and kept-but-dead questions are worse than
+// mail.
 func TestPeerRmDropsForeignAsks(t *testing.T) {
 	t.Parallel()
 	y := newPeerYard(t, "http://north.test")
@@ -600,6 +614,7 @@ func TestPeerRmDropsForeignAsks(t *testing.T) {
 			t.Fatalf("%s = %+v", id, got)
 		}
 	}
+	before := len(peerEvents(t, y.api, "noted"))
 	if err := y.api.DeletePeer(y.ctx, "north", "jo"); err != nil {
 		t.Fatal(err)
 	}
@@ -608,6 +623,9 @@ func TestPeerRmDropsForeignAsks(t *testing.T) {
 	}
 	if q, _ := y.api.UserAsks(y.ctx, "ada", "ada"); len(q.Open) != 0 {
 		t.Fatalf("ada's queue = %+v", q.Open)
+	}
+	if got, want := notedSince(t, y.api, before), []string{"yd-docs@north yard 7", "yd-links@north yard 3", "yd-shed@north yard 5"}; !slices.Equal(got, want) {
+		t.Errorf("noted = %v, want %v", got, want)
 	}
 	rm := peerEvents(t, y.api, "peer_removed")
 	if len(rm) != 1 || rm[0].Data["asks"] != float64(3) {
@@ -629,6 +647,161 @@ func TestPeerRmDropsForeignAsks(t *testing.T) {
 				t.Errorf("%s's mail lacks %q: %q", user, line, box.Mail[0].Text)
 			}
 		}
+	}
+}
+
+// A peer allow that stops ask in drops the peer's questions that nobody here
+// has dealt with, those put aside on either side too, with one mail to each
+// person and a noted event for each. What was picked or ended stays among
+// the decided, another yard's stays, and nothing is queued to the peer.
+func TestPeerStopAskDropsForeignAsks(t *testing.T) {
+	t.Parallel()
+	y := newPeerYard(t, "http://north.test")
+	for _, name := range []string{"mckean", "ada"} {
+		if _, err := y.api.AddUser(y.ctx, name, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	y.allow(t, store.PeerAllow{Receive: []string{"ask"}, Send: []string{"ask"}, Expose: []string{"mckean", "ada"}})
+	since := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
+	for i, a := range []struct{ to, bead, question string }{
+		{"mckean", "yd-links", "Move the links now?"},
+		{"mckean", "yd-shed", "Paint the shed?"},
+		{"mckean", "yd-gate", "Open the gate?"},
+		{"ada", "yd-docs", "Publish the docs?"},
+		{"ada", "yd-post", "Send the post?"},
+		{"ada", "yd-roof", "Mend the roof?"},
+	} {
+		body := validForeignAsk(a.to, "clerk", a.bead, uint64(i+1), since)
+		body.Ask.Question = a.question
+		if got := y.take(t, askMsg(fmt.Sprintf("a%d", i+1), body)); got[0].Refused != "" {
+			t.Fatalf("%s = %+v", a.bead, got)
+		}
+	}
+	east := otherKey(t)
+	if _, err := y.api.AddPeer(y.ctx, store.Peer{Name: "east", Key: east}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.api.AllowPeer(y.ctx, "east", store.PeerAllow{Receive: []string{"ask"}, Expose: []string{"mckean"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := y.own.PeerReceive(y.ctx, "east", east, []store.PeerMessage{askMsg("e1", validForeignAsk("mckean", "clerk", "yd-east", 2, since))}); err != nil || got[0].Refused != "" {
+		t.Fatalf("east's ask = %+v, %v", got, err)
+	}
+	// Put aside here, picked here, and as the asking yard says of two of
+	// its own: put aside there, and answered there.
+	if err := y.api.DeferAsk(y.ctx, "yd-shed@north", 2, "mckean"); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.api.AnswerAsk(y.ctx, "yd-gate@north", 3, 1, "", "mckean", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	aside := fmt.Sprintf(`{"v":1,"bead":"yd-post","seq":5,"settled":"aside","return_at":%q}`, time.Now().UTC().Add(24*time.Hour).Format(time.RFC3339))
+	for _, m := range []store.PeerMessage{
+		{ID: "s1", Kind: store.PeerAsk, Re: "a5", Body: []byte(aside)},
+		{ID: "s2", Kind: store.PeerAsk, Re: "a6", Body: []byte(`{"v":1,"bead":"yd-roof","seq":6,"settled":"answered"}`)},
+	} {
+		if got := y.take(t, m); got[0].Refused != "" {
+			t.Fatalf("settle %s = %+v", m.ID, got)
+		}
+	}
+	queued, before := len(y.outbox(t)), len(peerEvents(t, y.api, "noted"))
+
+	y.allow(t, store.PeerAllow{NoReceive: []string{"ask"}})
+
+	for user, want := range map[string]struct {
+		open, decided []string
+		mail          string
+	}{
+		"mckean": {[]string{"yd-east@east"}, []string{"yd-gate@north"},
+			"This yard takes no more questions from the linked yard north (by jo). 2 questions from it left your list:\n" +
+				"- \"Move the links now?\" on yd-links@north from clerk@north\n" +
+				"- \"Paint the shed?\" on yd-shed@north from clerk@north\n" +
+				"Nothing was answered in north's yard."},
+		"ada": {nil, []string{"yd-roof@north"},
+			"This yard takes no more questions from the linked yard north (by jo). 2 questions from it left your list:\n" +
+				"- \"Publish the docs?\" on yd-docs@north from clerk@north\n" +
+				"- \"Send the post?\" on yd-post@north from clerk@north\n" +
+				"Nothing was answered in north's yard."},
+	} {
+		q, err := y.api.UserAsks(y.ctx, user, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var open, decided []string
+		for _, a := range q.Open {
+			open = append(open, a.Bead)
+		}
+		for _, d := range q.Decided {
+			decided = append(decided, d.Bead)
+		}
+		if !slices.Equal(open, want.open) || !slices.Equal(decided, want.decided) {
+			t.Errorf("%s's queue: open %v, decided %v, want %v and %v", user, open, decided, want.open, want.decided)
+		}
+		box, err := y.api.UserInbox(y.ctx, user, 0, user)
+		if err != nil || len(box.Mail) != 1 || box.Mail[0].From != "yard" || box.Mail[0].Text != want.mail {
+			t.Errorf("%s's inbox = %+v, %v, want one mail %q", user, box, err, want.mail)
+		}
+	}
+	allowed := peerEvents(t, y.api, "peer_allowed")
+	if got := allowed[len(allowed)-1].Data["asks"]; got != float64(4) {
+		t.Errorf("peer_allowed says asks = %v, want 4", got)
+	}
+	if got, want := notedSince(t, y.api, before), []string{"yd-docs@north yard 4", "yd-links@north yard 1", "yd-post@north yard 5", "yd-shed@north yard 2"}; !slices.Equal(got, want) {
+		t.Errorf("noted = %v, want %v", got, want)
+	}
+	if got := len(y.outbox(t)); got != queued {
+		t.Errorf("the outbox holds %d messages, want the %d it held", got, queued)
+	}
+}
+
+// A link that takes no ask and still holds an open question loses it when
+// the same command is run again: here the pick given before the stop did
+// not land, which opened the question again. A run with nothing to drop
+// mails nobody.
+func TestPeerStopAskAgain(t *testing.T) {
+	t.Parallel()
+	y := newPeerYard(t, "http://north.test")
+	if _, err := y.api.AddUser(y.ctx, "mckean", "jo"); err != nil {
+		t.Fatal(err)
+	}
+	y.allow(t, store.PeerAllow{Receive: []string{"ask"}, Send: []string{"ask"}, Expose: []string{"mckean"}})
+	since := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
+	if got := y.take(t, askMsg("a1", validForeignAsk("mckean", "yardmaster", "yd-links", 3, since))); got[0].Refused != "" {
+		t.Fatalf("a1 = %+v", got)
+	}
+	if err := y.api.AnswerAsk(y.ctx, "yd-links@north", 3, 1, "", "mckean", false, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	// run stops ask in once more and answers what peer_allowed says of the
+	// questions dropped, and mckean's mail after it.
+	run := func() (any, []store.Letter) {
+		t.Helper()
+		y.allow(t, store.PeerAllow{NoReceive: []string{"ask"}})
+		allowed := peerEvents(t, y.api, "peer_allowed")
+		box, err := y.api.UserInbox(y.ctx, "mckean", 0, "mckean")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return allowed[len(allowed)-1].Data["asks"], box.Mail
+	}
+	if asks, mail := run(); asks != nil || len(mail) != 0 {
+		t.Fatalf("with the question picked: asks %v, mail %+v", asks, mail)
+	}
+	if err := y.own.PeerSendFailed(y.ctx, "north", y.outbox(t)[0].Seq, "peer north: dial tcp: connection refused", time.Now(), true); err != nil {
+		t.Fatal(err)
+	}
+	asks, mail := run()
+	want := "This yard takes no more questions from the linked yard north (by jo). 1 question from it left your list: " +
+		"\"Move the links now?\" on yd-links@north from yardmaster@north.\nNothing was answered in north's yard."
+	if asks != float64(1) || len(mail) != 2 || mail[1].Text != want {
+		t.Fatalf("with the question open again: asks %v, mail %+v, want the last %q", asks, mail, want)
+	}
+	if q, _ := y.api.UserAsks(y.ctx, "mckean", "mckean"); len(q.Open) != 0 {
+		t.Fatalf("mckean's queue = %+v", q.Open)
+	}
+	if asks, mail := run(); asks != nil || len(mail) != 2 {
+		t.Fatalf("with nothing to drop: asks %v, mail %+v", asks, mail)
 	}
 }
 

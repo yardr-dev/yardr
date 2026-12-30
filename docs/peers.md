@@ -1819,9 +1819,14 @@ nothing the question says names a bead of this yard.
 **A rename follows the key**, as a bead's does: the queue reads `bead@new`
 and `name@new` for a question taken as `bead@old`. The `noted` event keeps
 the name the peer had when the question arrived. **After `peer rm`** the
-peer's foreign asks are dropped and each person they were for gets one mail
-from `yard` listing theirs as text; a queue must stay answerable, and
-kept-but-dead questions are worse than mail, which is only history.
+peer's foreign asks are dropped, each with a `noted` event so that a client
+reads the queue again, and each person they were for gets one mail from
+`yard` listing theirs as text; a queue must stay answerable, and
+kept-but-dead questions are worse than mail, which is only history. **After
+`peer allow <peer> --no-receive ask`** those nobody here has dealt with, open
+or put aside, are dropped the same way, in a mail that names who ran it, and
+`--receive ask` later brings none of them back; what was picked, declined or
+ended stays among the decided.
 
 **Answering.** `AnswerAsk`, `DeferAsk` and `DeclineAsk` on a `bead@peer`
 queue the answer home instead of writing a note: one message of kind `ask`
@@ -3635,7 +3640,7 @@ with is 401, as any request that is no peer's.
 | `peer_intake` | `peer intake` | `peer`; `depot`, `flow`, `limit`, `default`, or `none` (with `depot`, one intake's; without it, all); `approved`, the `bead` and `ask` of the run ask the operator approved, when it was set that way |
 | `peer_identity_set` | `peer identity --id` | `peer`, `crew`, `source`, `id`; `was`, the id the crew member had in the source, when it replaced another; `approved`, the `bead` and `ask` of the run ask the operator approved, when it was set that way. A `sender_unignored` follows when the id was on the source's ignore list |
 | `peer_identity_removed` | `peer identity --rm` | `peer`, `crew`, `source`, `id` taken back |
-| `peer_allowed` | `peer allow`, and a pairing that ended with a link | `peer`, `send`, `receive` as they are now, and `expose` when `--expose` or `--no-expose` changed it; `trust` when `--trust` or `--no-trust` did, a list of `name`, `peer`, `as`; `reach` the same when `--reach` or `--no-reach` changed it, or a change of trust took a grant of reach along; `mail_limit` when `--mail-limit` was given, as it is now; `beads_away` that ended as `undelivered` because the link stopped carrying `bead` out; `approved`, the `bead` and `ask` of the run ask the operator approved, when the change was made that way |
+| `peer_allowed` | `peer allow`, and a pairing that ended with a link | `peer`, `send`, `receive` as they are now, and `expose` when `--expose` or `--no-expose` changed it; `trust` when `--trust` or `--no-trust` did, a list of `name`, `peer`, `as`; `reach` the same when `--reach` or `--no-reach` changed it, or a change of trust took a grant of reach along; `mail_limit` when `--mail-limit` was given, as it is now; `beads_away` that ended as `undelivered` because the link stopped carrying `bead` out; `asks`, how many of the peer's questions were dropped because `--no-receive ask` was given; `approved`, the `bead` and `ask` of the run ask the operator approved, when the change was made that way |
 | `peer_trust_dropped` | the peer exposes a name no more that the link [trusted as a user](#trusting-a-name-as-a-person-of-this-yard); by `peer:<peer>` | `peer`, `names`, `reason` (`unexposed`) |
 | `peer_reach_dropped` | the peer exposes a name as a person no more that the link [sent a user's asks to](#reach-a-users-asks-are-also-sent-to-the-name); by `peer:<peer>` | `peer`, `names`, `reason` (`unexposed`) |
 | `peer_message_sent` | the peer has the message | `peer`, `kind`, `id`, `re`, `way` (`push` or `pull`), `attempts` when it took more than one |
