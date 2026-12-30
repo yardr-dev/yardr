@@ -24,8 +24,10 @@ const (
 	maxWatches = 8
 	// The size a pane is watched at: more than one is likely to have. herdr
 	// draws the whole pane at the top left of it and blank beyond, through
-	// every resize, where a smaller size cuts the pane.
-	watchCols, watchRows = 400, 120
+	// every resize, where a smaller size cuts the pane: a higher one loses its
+	// last rows, the prompt first. 240 rows are a 4K screen turned on its side
+	// (3840 pixels high) at 16 pixels a row, or as it stands (2160) at 9.
+	watchCols, watchRows = 400, 240
 )
 
 // watchStart bounds the wait for a watch's first frame, which takes herdr

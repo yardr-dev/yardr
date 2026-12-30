@@ -1475,7 +1475,7 @@ and down the link from the edge plain or sealed.
 ```
 GET /user/screen?session=yardmaster
 
-{"at":0,"cols":400,"rows":120,"full":true,"frame":"<base64>"}
+{"at":0,"cols":400,"rows":240,"full":true,"frame":"<base64>"}
 {"at":412,"frame":"<base64>"}
 {"at":5000}
 {"ended":"the pane closed"}
@@ -1486,7 +1486,7 @@ GET /user/screen?session=yardmaster
 | `at` | number | milliseconds since the first line. A line with no frame and no `ended` is the beat, one every 5 seconds: the stream is alive |
 | `frame` | string | bytes for a terminal, base64: text, colours and cursor moves, as herdr writes them |
 | `full` | bool | on a frame that draws the whole screen, as the first does. A frame without it changes what stands |
-| `cols`, `rows` | number | beside `full`: the size of the terminal the frames are for. It is larger than the pane, which stands at the top left with blank beyond, and does not follow the pane's own size |
+| `cols`, `rows` | number | beside `full`: the size of the terminal the frames are for. It is larger than a pane usually is: the pane stands at the top left with blank beyond, and one larger than this is cut at the right and the bottom. It does not follow the pane's own size |
 | `program` | string | on the first line and on each beat: the program in front in the pane, to name in a call that [types into it](#typing-into-a-sessions-pane). A first line or a beat without it says that nothing may be typed there now, so a client offers no typing |
 | `ended` | string | why the stream ended, in words for a person, on the last line and alone: the pane closed, the session ended, or a crew member's name leads to a new pane |
 

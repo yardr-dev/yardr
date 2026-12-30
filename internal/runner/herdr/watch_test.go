@@ -24,7 +24,7 @@ import (
 func watchedHerdr(t *testing.T) (*Herdr, string) {
 	t.Helper()
 	dir := t.TempDir()
-	scripttest.Write(t, filepath.Join(dir, "herdr"), `[ "$1 $2 $3 $5 $6 $7 $8" = "terminal session observe --cols 400 --rows 120" ] || exit 64
+	scripttest.Write(t, filepath.Join(dir, "herdr"), `[ "$1 $2 $3 $5 $6 $7 $8" = "terminal session observe --cols `+strconv.Itoa(watchCols)+` --rows `+strconv.Itoa(watchRows)+`" ] || exit 64
 echo $$ >> "`+dir+`/pids"
 [ -f "`+dir+`/$4" ] || { echo "herdr: failed to connect to server" >&2; exit 1; }
 exec tail -n +1 -f "`+dir+`/$4"
@@ -33,7 +33,7 @@ exec tail -n +1 -f "`+dir+`/$4"
 }
 
 func frameLine(seq int, full bool, bytes string) string {
-	return fmt.Sprintf(`{"type":"terminal.frame","seq":%d,"full":%v,"width":400,"height":120,"encoding":"ansi","bytes":%q}`+"\n", seq, full, bytes)
+	return fmt.Sprintf(`{"type":"terminal.frame","seq":%d,"full":%v,"width":%d,"height":%d,"encoding":"ansi","bytes":%q}`+"\n", seq, full, watchCols, watchRows, bytes)
 }
 
 // draw adds lines to what the stand-in shows of pane.
@@ -78,13 +78,18 @@ func nextFrame(t *testing.T, frames <-chan store.ScreenFrame) (store.ScreenFrame
 // ends with the pane, with its reader or with the server, its process gone
 // each time.
 func TestWatchPane(t *testing.T) {
+	// A pane higher than the watch loses the prompt, so the watch is as high as
+	// a 4K screen on its side at 16 pixels a row.
+	if watchCols < 400 || watchRows < 3840/16 {
+		t.Errorf("a pane is watched at %dx%d, want at least 400x%d", watchCols, watchRows, 3840/16)
+	}
 	h, dir := watchedHerdr(t)
 	ctx := context.Background()
 	long := strings.Repeat("QUJD", 30_000)
 	draw(t, dir, "p1", frameLine(1, true, long)+`{"type":"terminal.later","bytes":"unknown"}`+"\n")
 	frames, err := h.WatchPane(ctx, "p1")
 	mustT(t, err)
-	if f, _ := nextFrame(t, frames); f != (store.ScreenFrame{Bytes: long, Cols: 400, Rows: 120, Full: true}) {
+	if f, _ := nextFrame(t, frames); f != (store.ScreenFrame{Bytes: long, Cols: watchCols, Rows: watchRows, Full: true}) {
 		t.Errorf("the first frame is %d bytes, %dx%d, full %v, want the %d of the line as they stand", len(f.Bytes), f.Cols, f.Rows, f.Full, len(long))
 	}
 	draw(t, dir, "p1", frameLine(2, false, "G1s/MjU+aA=="))
