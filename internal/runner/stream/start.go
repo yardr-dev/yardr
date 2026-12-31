@@ -100,7 +100,7 @@ func Hold(args []string) error {
 		return fmt.Errorf("yardr %s is how yardr runs Claude Code for a crew member, and nothing to be typed", Subcommand)
 	}
 	h := &holder{dir: Dir(args[0]), resume: args[1] == argResume, argv: args[3:],
-		env: os.Environ(), errs: os.Stderr, firstWait: firstWait, endWait: endWait}
+		env: os.Environ(), errs: os.Stderr, firstWait: firstWait, endWait: endWait, dirWait: dirWait}
 	h.status.Session = args[2]
 	return h.run()
 }

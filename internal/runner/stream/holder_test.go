@@ -111,7 +111,7 @@ func inProcess(t *testing.T, set func(*holder)) (d Dir, work string, saw chan Ev
 	work = t.TempDir()
 	saw = make(chan Event, 1000)
 	h := &holder{dir: d, argv: []string{self(), "standin", work}, env: os.Environ(), errs: t.Output(),
-		firstWait: testload.Scale(firstWait), endWait: testload.Scale(endWait), saw: func(e Event) { saw <- e }}
+		firstWait: testload.Scale(firstWait), endWait: testload.Scale(endWait), dirWait: dirWait, saw: func(e Event) { saw <- e }}
 	h.status.Session = claudeSession
 	if set != nil {
 		set(h)
@@ -325,8 +325,9 @@ func TestHolderOutlivesItsStarter(t *testing.T) {
 	}
 }
 
-// Whatever is killed in the middle of a turn, nothing of the session is left
-// running, a command in the background included.
+// Whatever is killed in the middle of a turn, or if the session's directory is
+// removed then, nothing of the session is left running, a command in the
+// background included.
 func TestNothingIsLeftRunning(t *testing.T) {
 	t.Parallel()
 	for name, of := range map[string]func(Status) int{
@@ -429,6 +430,29 @@ func TestNothingIsLeftRunning(t *testing.T) {
 		if !testload.Running(psPID) {
 			psPID = 0
 		}
+	})
+
+	t.Run("the session's directory removed", func(t *testing.T) {
+		t.Parallel()
+		d, work, _, wait := inProcess(t, func(h *holder) {
+			h.dirWait, h.endWait = 50*time.Millisecond, 200*time.Millisecond
+		})
+		say(t, d, "slow")
+		background := left(t, work)
+		s := waitStatus(t, d, "the turn", func(s Status) bool { return s.State == StateRunning && s.Claude.PID != 0 })
+		// The holder is this process, so a failure ends it by its Claude Code.
+		t.Cleanup(func() {
+			if s.Claude.Alive() {
+				_ = syscall.Kill(s.Claude.PID, syscall.SIGKILL)
+			}
+		})
+		if err := os.RemoveAll(string(d)); err != nil {
+			t.Fatal(err)
+		}
+		if err := wait(); err != nil {
+			t.Fatal(err)
+		}
+		gone(t, s.Claude.PID, background)
 	})
 }
 

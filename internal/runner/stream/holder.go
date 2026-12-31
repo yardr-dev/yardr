@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -44,6 +45,10 @@ const (
 	// drainWait is how long the rest of its output is read for once it and its
 	// commands have ended. Only a process that left them all holds it open.
 	drainWait = time.Second
+	// dirWait is how long between two looks for the session's directory. The
+	// commands come from files in it, so where somebody removed it nothing else
+	// can end the session.
+	dirWait = 30 * time.Second
 )
 
 // What the agent is told in place of an answer. Nobody is asked yet.
@@ -62,6 +67,7 @@ type holder struct {
 	errs      io.Writer
 	firstWait time.Duration
 	endWait   time.Duration
+	dirWait   time.Duration
 	saw       func(Event) // each event, once it was dealt with; nil for nobody
 
 	status   Status
@@ -122,6 +128,8 @@ func (h *holder) run() error {
 		_ = c.stdin.Close() // it ends once it has nothing left to do
 		overdue = time.After(h.endWait)
 	}
+	look := time.NewTicker(h.dirWait)
+	defer look.Stop()
 	for running := true; running; {
 		var next []byte
 		var out chan<- []byte
@@ -143,6 +151,12 @@ func (h *holder) run() error {
 			}
 		case <-asked:
 			end()
+		case <-look.C:
+			// Only a look that says it is gone: a disk that cannot answer is no
+			// reason to end a session.
+			if _, err := os.Stat(string(h.dir)); errors.Is(err, fs.ErrNotExist) {
+				end()
+			}
 		case <-overdue:
 			_ = syscall.Kill(-c.cmd.Process.Pid, sig)
 			sig, overdue = syscall.SIGKILL, time.After(h.endWait)
