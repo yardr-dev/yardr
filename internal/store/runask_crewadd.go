@@ -21,7 +21,7 @@ import (
 )
 
 // crewAddUse is how a refusal names the crew add row.
-const crewAddUse = "yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>"
+const crewAddUse = "yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir> runner=<runner>"
 
 // crewAddSpec is a crew add proposal as the yard holds it: the member to
 // add, with the preset already resolved to its flags.
@@ -29,6 +29,7 @@ type crewAddSpec struct {
 	name       string
 	kind       string
 	model      string
+	runner     string
 	preset     string // the preset's label as its file writes it; "" is none
 	presetArgs []string
 	presetNote string
@@ -63,7 +64,7 @@ func parseCrewAdd(rest []string) ([]string, error) {
 			return fmt.Errorf("%s is set twice", k)
 		}
 		switch k {
-		case "kind", "model", "preset", "dir", "prompt":
+		case "kind", "model", "preset", "dir", "runner", "prompt":
 			sets[k] = v
 		case "env_file":
 			return fmt.Errorf("--run takes %s: %s says where a member's secrets are read from, and no card carries it yet: add the member without it", crewAddUse, k)
@@ -113,7 +114,7 @@ func parseCrewAdd(rest []string) ([]string, error) {
 	// since the text beside argv is what runs, never the path it was read
 	// from.
 	out := []string{name}
-	for _, k := range []string{"kind", "model", "preset", "dir"} {
+	for _, k := range []string{"kind", "model", "preset", "dir", "runner"} {
 		if v, ok := sets[k]; ok {
 			out = append(out, k+"="+v)
 		}
@@ -122,8 +123,8 @@ func parseCrewAdd(rest []string) ([]string, error) {
 }
 
 // crewAddOf reads a stored crew add argv: the member, then each setting.
-func crewAddOf(argv []string) (name, kind, model, preset, dir string) {
-	name = argv[2]
+func crewAddOf(argv []string) (name, kind, model, preset, dir, runner string) {
+	name, runner = argv[2], "herdr"
 	for _, kv := range argv[3:] {
 		k, v, _ := strings.Cut(kv, "=")
 		switch k {
@@ -135,9 +136,11 @@ func crewAddOf(argv []string) (name, kind, model, preset, dir string) {
 			preset = v
 		case "dir":
 			dir = v
+		case "runner":
+			runner = v
 		}
 	}
-	return name, kind, model, preset, dir
+	return name, kind, model, preset, dir, runner
 }
 
 // crewAddProposal holds a crew add ask to the yard as it stands: the
@@ -146,7 +149,7 @@ func crewAddOf(argv []string) (name, kind, model, preset, dir string) {
 // carried role text fits a card. It answers the proposal resolved, with
 // the preset's flags and the directory absolute.
 func (w *wtx) crewAddProposal(run AskRun) (crewAddSpec, error) {
-	name, kind, model, preset, dir := crewAddOf(run.Argv)
+	name, kind, model, preset, dir, runner := crewAddOf(run.Argv)
 	if err := checkUserName(name); err != nil {
 		return crewAddSpec{}, err
 	}
@@ -170,6 +173,9 @@ func (w *wtx) crewAddProposal(run AskRun) (crewAddSpec, error) {
 			return crewAddSpec{}, fmt.Errorf("crew member %s: that name would share its role path with crew member %s on a case-insensitive filesystem: choose another", name, key)
 		}
 	}
+	if !RunsHarness(runner) {
+		return crewAddSpec{}, fmt.Errorf("--run takes %s: the runner is %s, not %q", crewAddUse, strings.Join(harnessRunners, " or "), runner)
+	}
 	if kind == "" {
 		return crewAddSpec{}, fmt.Errorf("--run takes %s: it names no kind: name the harness kind as kind=<kind>, as yardr harness list names them", crewAddUse)
 	}
@@ -179,7 +185,7 @@ func (w *wtx) crewAddProposal(run AskRun) (crewAddSpec, error) {
 	if err := checkModelName("crew member "+name, "model", model); err != nil {
 		return crewAddSpec{}, err
 	}
-	spec := crewAddSpec{name: name, kind: kind, model: model, role: run.Role}
+	spec := crewAddSpec{name: name, kind: kind, model: model, runner: runner, role: run.Role}
 	if preset != "" && PresetLabel(preset) != "none" {
 		p, ok := w.catalogue().preset(kind, preset)
 		if !ok {
@@ -379,8 +385,9 @@ func (w *wtx) crewAddCard(run AskRun, asking bool) (AskRun, error) {
 	if model == "" {
 		model = "the agent's own default"
 	}
+	over := map[string]string{StreamRunner: " over Claude Code's stream"}[spec.runner]
 	does := []string{
-		fmt.Sprintf("adds the crew member %s on %s (%s) with model %s, working in %s.", spec.name, spec.kind, label, model, spec.dir),
+		fmt.Sprintf("adds the crew member %s on %s (%s)%s with model %s, working in %s.", spec.name, spec.kind, label, over, model, spec.dir),
 	}
 	seenMap := map[string]string{}
 	if spec.preset == "" {
@@ -508,7 +515,7 @@ func runCrewAdd(ctx context.Context, w *wtx, run AskRun, actor string, by *appro
 		config["args"] = args
 	}
 	def := CrewMember{
-		Name: spec.name, Runner: "herdr", Dir: spec.dir,
+		Name: spec.name, Runner: spec.runner, Dir: spec.dir,
 		On: []string{KindAttention}, HandoffGrace: "15m", Config: config,
 	}
 	r, err := w.putCrew(ctx, def, actor, by)

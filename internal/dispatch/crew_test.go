@@ -2,6 +2,7 @@ package dispatch_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -469,7 +470,7 @@ func crewSetupOn(t *testing.T, s store.API, def store.CrewMember) (store.API, *c
 	// the agent idle and judged on the next, unless a test sets them.
 	d := &dispatch.Dispatcher{Store: s, Runners: map[string]dispatch.Runner{"fake": f}, PromptSettle: -1, PromptWait: -1}
 	t.Cleanup(func() { dispatch.WaitLimitsIdle(d) })
-	def.Name, def.Runner = "yardmaster", "fake"
+	def.Name, def.Runner = "yardmaster", cmp.Or(def.Runner, "fake")
 	if _, err := s.PutCrew(context.Background(), def, "me"); err != nil {
 		t.Fatal(err)
 	}

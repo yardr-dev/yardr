@@ -452,7 +452,7 @@ func uses(def string, groups []store.Group, crew []store.CrewMember) []use {
 		out = append(out, use{kind: def, by: "the yard's default"})
 	}
 	for _, r := range crew {
-		if r.Runner != "herdr" {
+		if !store.RunsHarness(r.Runner) {
 			continue
 		}
 		kind, _ := r.Config["kind"].(string)

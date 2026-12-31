@@ -452,7 +452,7 @@ func limitUses(def string, groups []store.Group, crew []store.CrewMember) []limi
 		out = append(out, limitUse{kind: def, by: "the yard's default"})
 	}
 	for _, r := range crew {
-		if r.Runner != "herdr" {
+		if !store.RunsHarness(r.Runner) {
 			continue
 		}
 		kind, _ := r.Config["kind"].(string)

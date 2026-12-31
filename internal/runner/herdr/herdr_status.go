@@ -190,7 +190,7 @@ func (h *Herdr) Stop(ctx context.Context, handle map[string]any) error {
 	}
 	tab, _ := handle["tab"].(string)
 	if tab == "" {
-		return removeSessionTmp(handle)
+		return RemoveSessionTmp(handle)
 	}
 	procs := h.paneDescendants(ctx, handle)
 	_, err := h.run(ctx, "tab", "close", tab)
@@ -205,7 +205,7 @@ func (h *Herdr) Stop(ctx context.Context, handle map[string]any) error {
 		go terminateProcs(procs, h.procOps())
 	}
 	// After the tab: nothing of the session is left to write there.
-	return removeSessionTmp(handle)
+	return RemoveSessionTmp(handle)
 }
 
 // Finish removes the bead's worktree once the bead is closed. It never

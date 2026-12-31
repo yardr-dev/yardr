@@ -35,6 +35,9 @@ var flags = []string{"-p", "--verbose",
 const stateEvents = "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1"
 
 const (
+	// firstWait is how long the holder waits for the first message. One whose
+	// starter died before it sent any would otherwise wait for good.
+	firstWait = time.Minute
 	// endWait is how long Claude Code has to end by itself once its input is
 	// closed, and again once it was asked to with a signal.
 	endWait = 5 * time.Second
@@ -52,13 +55,14 @@ const (
 // holder keeps one session. All of it but the groups is the business of the
 // one goroutine that runs run.
 type holder struct {
-	dir     Dir
-	argv    []string // Claude Code's program and its arguments
-	env     []string
-	resume  bool
-	errs    io.Writer
-	endWait time.Duration
-	saw     func(Event) // each event, once it was dealt with; nil for nobody
+	dir       Dir
+	argv      []string // Claude Code's program and its arguments
+	env       []string
+	resume    bool
+	errs      io.Writer
+	firstWait time.Duration
+	endWait   time.Duration
+	saw       func(Event) // each event, once it was dealt with; nil for nobody
 
 	status   Status
 	groups   *groups
@@ -68,8 +72,10 @@ type holder struct {
 	states   bool     // Claude Code tells its state
 }
 
-// run starts Claude Code and returns once it has ended, with everything it
-// left running. Only what kept it from being the session's holder is an error:
+// run starts Claude Code once the first message is there, and returns when it
+// has ended, with everything it left running. The starter sends that message
+// when the store knows the holder: a command the agent ran before would not be
+// known as the crew member's. Only what kept it from being the session's holder is an error:
 // how the session ended is in the status.
 func (h *holder) run() error {
 	// Before the first status, which says that commands may be sent.
@@ -89,6 +95,12 @@ func (h *holder) run() error {
 		h.ended(&End{Code: -1, Reason: err.Error()})
 		return err
 	}
+	h.send(Initialize())
+	if how := h.await(woken, asked); how != nil {
+		h.groups.end()
+		h.ended(how)
+		return nil
+	}
 	c, err := h.start()
 	if err != nil {
 		h.groups.end()
@@ -98,7 +110,6 @@ func (h *holder) run() error {
 	h.groups.follow(c.cmd.Process.Pid)
 	h.status.Claude = processOf(c.cmd.Process.Pid)
 	h.write()
-	h.send(Initialize())
 
 	var overdue <-chan time.Time // Claude Code was to have ended by then
 	sig := syscall.SIGTERM
@@ -110,9 +121,6 @@ func (h *holder) run() error {
 		h.unsent = nil
 		_ = c.stdin.Close() // it ends once it has nothing left to do
 		overdue = time.After(h.endWait)
-	}
-	if h.obey() {
-		end()
 	}
 	for running := true; running; {
 		var next []byte
@@ -161,6 +169,27 @@ func (h *holder) run() error {
 	how.Asked = h.status.End != nil
 	h.ended(how)
 	return nil
+}
+
+// await takes commands until the first message is there. An end is what came in
+// its place.
+func (h *holder) await(woken, asked <-chan os.Signal) *End {
+	overdue := time.After(h.firstWait)
+	for {
+		if h.obey() {
+			return &End{Asked: true}
+		}
+		if h.status.State != StateStarting {
+			return nil
+		}
+		select {
+		case <-woken:
+		case <-asked:
+			return &End{Asked: true}
+		case <-overdue:
+			return &End{Code: -1, Reason: "no first message came, so Claude Code was not started"}
+		}
+	}
 }
 
 // ended writes that Claude Code has ended, or never began, as the last thing
@@ -236,10 +265,6 @@ func (h *holder) obey() (end bool) {
 func (h *holder) hear(line []byte) {
 	e := h.decoder.Decode(line)
 	switch e.Kind {
-	case EventReady:
-		if h.status.State == StateStarting {
-			h.setState(StateIdle)
-		}
 	case EventState:
 		h.states = true
 		h.setState(e.Text)

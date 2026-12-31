@@ -1380,8 +1380,13 @@ func TestDefaultKind(t *testing.T) {
 	if _, err := run(t, a.crewCmd(), "add", "r"); err != nil {
 		t.Fatal(err)
 	}
-	if r, _ := st.GetCrew(ctx, "r"); r.Config["kind"] != "kimi" {
-		t.Fatalf("crew member config = %v", r.Config)
+	if _, err := run(t, a.crewCmd(), "add", "s", "--runner", "stream"); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"r", "s"} {
+		if r, _ := st.GetCrew(ctx, name); r.Config["kind"] != "kimi" {
+			t.Fatalf("crew member %s config = %v", name, r.Config)
+		}
 	}
 
 	if _, err := run(t, a.settingsCmd(), "set", "default_kind", ""); err != nil {

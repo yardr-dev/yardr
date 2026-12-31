@@ -70,7 +70,7 @@ These are how-and-what:
 
 - harness knowledge in any package
 - the herdr runner (`internal/runner/herdr`), which reaches herdr, an outside program
-- the holder of Claude Code's stream (`internal/runner/stream`)
+- the stream runner with its holder (`internal/runner/stream`), which reaches Claude Code
 - every run-ask row's parser, card sentences and run
 - line, connector and frame content and the import planner
 - the provider logic of source declarations

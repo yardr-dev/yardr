@@ -168,7 +168,10 @@ it lists every exported name with its comment, faster than grepping.
   `yardr stream-hold`, a process that keeps one session's pipes and outlives
   whoever started it. The two speak through `<home>/stream/<session>/`: a
   status file, and commands as files with SIGUSR1 as the wake-up, none of which
-  may carry the answer to a permission question. No runner uses it yet.
+  may carry the answer to a permission question; who the holder is stands on
+  the session's handle alone. `Runner` (`runner.go`) runs crew members with it,
+  and no beads: what a session is started with it asks of the herdr runner
+  (`herdr.CrewLaunch`), which it imports.
 - `scripttest`: stand-in scripts for tests (one launcher, symlinks to it), and
   the git environment and seeded repositories the runners' tests share.
 - `server`: the `yardr server` process: owns the store, serves the socket,

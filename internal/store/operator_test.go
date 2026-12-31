@@ -1381,6 +1381,25 @@ func TestGroupAndCrewDefineAreTheOperators(t *testing.T) {
 		r.Dir = "/tmp/clerk"
 	}), "change dir on crew member clerk")
 	must(crewWith(func(r *store.CrewMember) { r.Dir = "/tmp/clerk" })(api, "jo"))
+	// A new member on another runner than herdr is the operator's, and the
+	// runner of one that stands is nobody's to change.
+	refused("add a crew member over the stream", func(st store.API, actor string) error {
+		_, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner}, actor)
+		return err
+	}, "add crew member ida on the stream runner")
+	must(func() error {
+		_, err := api.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner}, "jo")
+		return err
+	}())
+	if _, err := api.PutCrew(ctx, store.CrewMember{Name: "ivo", Runner: "herdr"}, "clerk"); err != nil {
+		t.Errorf("a bare member in a pane added as clerk: %v", err)
+	}
+	for _, actor := range []string{"jo", "clerk"} {
+		err := crewWith(func(r *store.CrewMember) { r.Runner = store.StreamRunner })(api, actor)
+		if err == nil || err.Error() != "crew member clerk runs on the herdr runner, and that is not changed: add it anew under another name" {
+			t.Errorf("change of the runner as %s = %v, want it refused", actor, err)
+		}
+	}
 	// Everything else stays the crew's: a group's log, a crew member's
 	// model, and a re-put that changes nothing.
 	if _, err := api.SetGroup(ctx, "tick", store.GroupEdit{Set: map[string]any{"log": "/tmp/tick.log"}}, "clerk"); err != nil {

@@ -133,13 +133,8 @@ func TestHomeSessionsKeepUnclosedPartialCrewStarts(t *testing.T) {
 			name = "still open"
 		}
 		t.Run(name, func(t *testing.T) {
-			s, f, d := crewSetup(t, store.CrewMember{})
+			_, f, d := crewSetup(t, store.CrewMember{Runner: "herdr"})
 			ctx := context.Background()
-			member, err := s.GetCrew(ctx, "yardmaster")
-			must(t, err)
-			member.Runner = "herdr"
-			_, err = s.PutCrew(ctx, *member, "me")
-			must(t, err)
 			d.Runners = map[string]dispatch.Runner{"herdr": partialCrewStart{crewRunner: f, stopErr: stopErr}}
 			must(t, d.Reconcile(ctx))
 			got := d.HomeSessions()
@@ -157,13 +152,8 @@ func TestHomeSessionsKeepUnclosedPartialCrewStarts(t *testing.T) {
 // loss during this pass can still close it from the snapshot.
 func TestHomeSessionsKeepCrewWhenStopFails(t *testing.T) {
 	t.Parallel()
-	s, f, d := crewSetup(t, store.CrewMember{})
+	s, f, d := crewSetup(t, store.CrewMember{Runner: "herdr"})
 	ctx := context.Background()
-	member, err := s.GetCrew(ctx, "yardmaster")
-	must(t, err)
-	member.Runner, member.Enabled = "herdr", false
-	_, err = s.PutCrew(ctx, *member, "me")
-	must(t, err)
 	must(t, s.SetCrewEnabled(ctx, "yardmaster", false, "", "me"))
 	must(t, s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"agent": "yardmaster", "tab": "tab-1"}))
 	d.Runners = map[string]dispatch.Runner{"herdr": &failedCrewStop{crewRunner: f}}

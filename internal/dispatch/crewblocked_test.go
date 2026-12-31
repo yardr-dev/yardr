@@ -626,7 +626,7 @@ func TestCrewBlockedMinuteIsForUnreadMailFromAPerson(t *testing.T) {
 		{"no mail", func(t *testing.T, s store.API) {}, false},
 		{"mail from another crew member", func(t *testing.T, s store.API) {
 			ctx := context.Background()
-			if _, err := s.PutCrew(ctx, store.CrewMember{Name: "scout", Runner: "fake"}, "me"); err != nil {
+			if _, err := s.PutCrew(ctx, store.CrewMember{Name: "scout", Runner: "fake"}, "jo"); err != nil {
 				t.Fatal(err)
 			}
 			must(t, s.Mail(ctx, "yardmaster", "hello", "scout"))

@@ -89,23 +89,23 @@ var ConfigKeys = []ConfigKey{
 	{"worktrees", ConfigString, []string{"exec", "herdr"}, GroupConfig, "the directory a bead's worktree is made under; default: the home's worktrees"},
 	{"nice", ConfigNice, []string{"exec", "herdr"}, GroupConfig, "the niceness a session and everything it starts run at, so that the daemon is served first when the machine is full; unset: the one it would start with"},
 	{"compute", ConfigCompute, []string{"exec", "herdr"}, GroupConfig, "the class a session asks for with yardr compute (landing, review or build, default build)"},
-	{"kind", ConfigString, []string{"herdr"}, "", "the agent kind herdr starts; default: the yard's default_kind"},
-	{"model", ConfigString, []string{"herdr"}, "", "the agent's model; default: the harness's own"},
-	{"fallback_model", ConfigString, []string{"herdr"}, CrewConfig, "the model of the same kind its sessions restart on when the model's own usage window is used up; unset: they wait for the reset"},
-	{"effort", ConfigString, []string{"herdr"}, "", "the agent's reasoning effort, a level of its kind (yardr harness show <kind> lists them); default: the harness's own"},
-	{"provider", ConfigString, []string{"herdr"}, "", "the subscription the agent burns, named as a source's limits kinds name it; default: the kind's mapping"},
-	{"args", ConfigWords, []string{"herdr"}, "", "arguments the agent is started with"},
-	{"prompt", ConfigString, []string{"herdr"}, "", "the role prompt file a session's brief starts with"},
-	{"env_file", ConfigString, []string{"herdr"}, "", "a file of KEY=VALUE lines (mode 0600) that join the session's environment"},
+	{"kind", ConfigString, harnessRunners, "", "the agent kind a session starts; default: the yard's default_kind"},
+	{"model", ConfigString, harnessRunners, "", "the agent's model; default: the harness's own"},
+	{"fallback_model", ConfigString, harnessRunners, CrewConfig, "the model of the same kind its sessions restart on when the model's own usage window is used up; unset: they wait for the reset"},
+	{"effort", ConfigString, harnessRunners, "", "the agent's reasoning effort, a level of its kind (yardr harness show <kind> lists them); default: the harness's own"},
+	{"provider", ConfigString, harnessRunners, "", "the subscription the agent burns, named as a source's limits kinds name it; default: the kind's mapping"},
+	{"args", ConfigWords, harnessRunners, "", "arguments the agent is started with"},
+	{"prompt", ConfigString, harnessRunners, "", "the role prompt file a session's brief starts with"},
+	{"env_file", ConfigString, harnessRunners, "", "a file of KEY=VALUE lines (mode 0600) that join the session's environment"},
 	{"env_file", ConfigString, []string{"exec"}, GroupConfig, "a file of KEY=VALUE lines (mode 0600) that join the session's environment"},
 	{"timeout", ConfigSpan, []string{"exec"}, GroupConfig, "how long a session's script may run before the yard stops it and fails the session; unset: no timeout"},
 	{GroupExit, ConfigString, []string{"exec"}, GroupConfig, "outcome: a session whose script exited without moving its bead moves it by the exit, done on status 0 and failed on any other, with the end of the log as its note; unset: the session ends as died"},
 	{"login_for", ConfigString, []string{"herdr"}, GroupConfig, "the user whose login the group's env_file carries; unset: the operator's"},
-	{"env_command", ConfigWords, []string{"herdr"}, CrewConfig, "a command that prints KEY=VALUE lines for the session's environment, run at each start"},
+	{"env_command", ConfigWords, harnessRunners, CrewConfig, "a command that prints KEY=VALUE lines for the session's environment, run at each start"},
 	{CrewForKey, ConfigNames, nil, CrewConfig, "the users the crew member serves; unset: everyone"},
-	{"trust", ConfigBool, []string{"herdr"}, "", "false: a claude agent is not told to trust the directory it starts in"},
+	{"trust", ConfigBool, harnessRunners, "", "false: a claude agent is not told to trust the directory it starts in"},
 	{"label", ConfigString, []string{"herdr"}, GroupConfig, "the label of the herdr workspace the group's sessions open in"},
-	{"greet", ConfigString, []string{"herdr"}, CrewConfig, "the user the crew member's first session greets"},
+	{"greet", ConfigString, harnessRunners, CrewConfig, "the user the crew member's first session greets"},
 	{"notify", ConfigSwitch, []string{"manual"}, GroupConfig, "true: a herdr notification says a bead is waiting"},
 	{"outside", ConfigSwitch, []string{"manual"}, GroupConfig, "true: no one of the yard works the group: its beads wait on someone outside the yard, light no person's turn and are in no one's Waiting; who may move them is still its members, none meaning anyone"},
 	{"queue", ConfigSwitch, []string{"manual"}, GroupConfig, "true: beads wait to be sent, as at a flow's first stage. They are in no one's Waiting and light no person's turn. The group's members may still move them, an empty list meaning anyone"},
@@ -129,9 +129,17 @@ var ConfigKeys = []ConfigKey{
 	{MailPeers, ConfigNames, nil, CrewConfig, "the linked yards the crew member may mail and ask, and read a bead of this yard at"},
 }
 
+// StreamRunner runs crew members over Claude Code's own stream, and no groups.
+const StreamRunner = "stream"
+
+var harnessRunners = []string{"herdr", StreamRunner}
+
+// RunsHarness says whether a crew member's sessions on runner are a harness's.
+func RunsHarness(runner string) bool { return slices.Contains(harnessRunners, runner) }
+
 // configRunners are the runners ConfigKeys speaks of. Of any other (a
 // test's, one a later build adds) it knows no key, and says nothing.
-var configRunners = []string{"exec", "herdr", "manual", PeerRunner}
+var configRunners = []string{"exec", "herdr", "manual", PeerRunner, StreamRunner}
 
 // ErrUnknownConfigKey is what ConfigProblems' refusal of a key no code reads
 // wraps, for a caller that goes on without the key (Exec.Start: the group
@@ -176,6 +184,9 @@ func ConfigProblems(cat Catalogue, of ConfigOf, name, runner string, cfg map[str
 func configProblems(cat Catalogue, of ConfigOf, name, runner string, cfg, old map[string]any) []error {
 	if !slices.Contains(configRunners, runner) {
 		return nil
+	}
+	if runner == StreamRunner && of == GroupConfig {
+		return []error{fmt.Errorf("group %s: the stream runner runs crew members only", name)}
 	}
 	// Judged as stored: a list is []any and a number float64 whatever Go
 	// type the caller built the config from.
@@ -223,7 +234,7 @@ func configProblems(cat Catalogue, of ConfigOf, name, runner string, cfg, old ma
 			}
 		}
 	}
-	if runner == "herdr" {
+	if RunsHarness(runner) {
 		typed = append(typed, effortProblems(cat, of, subject, cfg, old)...)
 	}
 	if runner == "herdr" && of == GroupConfig {
@@ -232,7 +243,7 @@ func configProblems(cat Catalogue, of ConfigOf, name, runner string, cfg, old ma
 	if runner == "exec" && of == GroupConfig {
 		typed = append(typed, exitProblems(subject, cfg, old)...)
 	}
-	if runner == "herdr" && of == CrewConfig {
+	if RunsHarness(runner) && of == CrewConfig {
 		typed = append(typed, fallbackProblems(cat, subject, cfg, old)...)
 	}
 	out := append(typed, unknown...)

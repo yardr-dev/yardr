@@ -155,10 +155,9 @@ for its links (yardr peer list).`,
 				}
 			}
 			def.Name = args[0]
-			if def.Config, err = store.ParseSets(sets); err != nil {
+			if def.Config, err = crewConfig(c.Context(), st, def.Runner, sets); err != nil {
 				return err
 			}
-			withDefaultKind(c.Context(), st, def.Runner, def.Config)
 			if def.Dir, err = absDir(def.Dir); err != nil {
 				return err
 			}
@@ -206,7 +205,7 @@ for its links (yardr peer list).`,
 	}
 	f := add.Flags()
 	f.BoolVar(&replace, "replace", false, "the crew member exists: save this definition in its place without asking (settings left out are dropped)")
-	f.StringVar(&def.Runner, "runner", "herdr", "runner (herdr)")
+	f.StringVar(&def.Runner, "runner", "herdr", "runner: herdr, or stream for Claude Code over its own stream (a crew member keeps the one it was added with)")
 	f.StringArrayVar(&sets, "set", nil, "runner config key=value (repeatable): kind, model, fallback_model, args, prompt, env_file, env_command, for, open_threads, set_state, peers")
 	f.StringVar(&def.Dir, "dir", "", "directory the crew member works in (default: the yard home)")
 	f.StringSliceVar(&def.On, "on", defaultOn, "event kinds delivered to its inbox (mail always is), or "+store.KindAttention+", the kinds that need someone; replaces the list, so name every kind wanted")
@@ -357,7 +356,7 @@ for its links (yardr peer list).`,
 					fmt.Fprintln(w)
 					// The reason says what herdr or the session did, not
 					// whether the harness works: doctor can ask it.
-					if r.Runner == "herdr" {
+					if store.RunsHarness(r.Runner) {
 						fmt.Fprintln(w, "  yardr doctor --try asks its harness for one real answer (a model call), yardr doctor for the rest")
 					}
 				}
@@ -1619,7 +1618,7 @@ func (a *app) crewForm(w io.Writer, ctx context.Context, st store.API) error {
 	if err := a.agentFields(ctx, st, &ga, agents.ModelAsk{Crew: herdrName(editing, def.Runner, def.Name)}); err != nil {
 		return err
 	}
-	def.Runner, def.Config = "herdr", ga.group().Config
+	def.Config = ga.group().Config
 
 	dir := def.Dir
 	if dir == "" {

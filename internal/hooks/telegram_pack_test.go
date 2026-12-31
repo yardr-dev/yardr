@@ -1061,7 +1061,7 @@ func TestTelegramPackHearDropsStrangersEndToEnd(t *testing.T) {
 	}
 	tellTelegram(t, r, "op", "123456789")
 	tellTelegram(t, r, "zed", "222222222")
-	if _, err := r.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster"}, "me"); err != nil {
+	if _, err := r.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.st.AddSubscription(ctx, "yardmaster", store.Subscription{Source: "telegram",

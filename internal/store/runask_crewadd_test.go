@@ -169,6 +169,32 @@ func TestRunAskCrewAddApproves(t *testing.T) {
 	}
 }
 
+// The card says where a member runs over the stream, and approving it adds one
+// that does. A runner that starts no harness is no card.
+func TestRunAskCrewAddOverTheStream(t *testing.T) {
+	t.Parallel()
+	y, _ := runYard(t)
+	over := crewAddAsk(crewAddRoleText(), "crew", "add", "porter", "kind=claude", "runner=stream")
+	seq := y.ask(t, over, "yardmaster")
+	if does := y.asked(t, seq).Ask.Run.Does[0]; !strings.Contains(does, "over Claude Code's stream") {
+		t.Errorf("the card says %q", does)
+	}
+	pane := y.ask(t, crewAddAsk(crewAddRoleText(), "crew", "add", "clerk2", "kind=claude", "runner=herdr"), "yardmaster")
+	if does := y.asked(t, pane).Ask.Run.Does[0]; strings.Contains(does, "stream") {
+		t.Errorf("the card of a member in a pane says %q", does)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := y.GetCrew(y.ctx, "porter"); err != nil || m.Runner != StreamRunner {
+		t.Errorf("the member added is %+v, %v", m, err)
+	}
+	_, err := y.AddAsk(y.ctx, y.bead, crewAddAsk(crewAddRoleText(), "crew", "add", "cook", "kind=claude", "runner=exec"), "yardmaster")
+	if err == nil || !strings.Contains(err.Error(), `the runner is herdr or stream, not "exec"`) {
+		t.Errorf("a card for the exec runner = %v, want it refused", err)
+	}
+}
+
 // Denying a crew add creates nothing: no member, no role file.
 func TestRunAskCrewAddDeniedCreatesNothing(t *testing.T) {
 	t.Parallel()

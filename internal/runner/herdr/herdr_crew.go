@@ -210,12 +210,23 @@ func withLaunchReference(kind, prompt string, handle map[string]any) (string, er
 	return crewSessionReference(launch) + " " + prompt, nil
 }
 
-// StartCrew opens a herdr workspace in the crew member's directory, with
-// its identity in the environment, starts its agent and points it at its
-// prime: the line session ("") or the conversation session for user, on
-// that session's env. The agent and the workspace are named after the yard
-// and the crew member (CrewAgentName), with the user for a conversation.
-func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) (map[string]any, error) {
+// CrewLaunch is what a session of a crew member is started with, whatever holds
+// it: a pane of herdr's, or a runner that asks for it (Herdr.CrewLaunch).
+type CrewLaunch struct {
+	Dir    string   // where it works
+	Agent  string   // its name
+	Args   []string // its program's arguments
+	Env    []string // the entries over the environment it would have without them
+	Prompt string   // its first
+	// Handle is the session's as far as it is known. A start that fails from
+	// here on returns it, for Stop.
+	Handle map[string]any
+}
+
+// CrewLaunch is what r's line session ("") or its conversation session for user
+// is started with, on that session's env. The agent is named after the yard and
+// the crew member (CrewAgentName), with the user for a conversation.
+func (h *Herdr) CrewLaunch(ctx context.Context, r store.CrewMember, user string) (*CrewLaunch, error) {
 	dir := h.crewDir(r)
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return nil, fmt.Errorf("crew member directory %q does not exist", dir)
@@ -229,10 +240,9 @@ func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) 
 	if err != nil {
 		return nil, err
 	}
-	yard := h.yardName(ctx)
-	name, label := CrewAgentName(yard, r.Name), CrewLabel(yard, r.Name)
+	name := CrewAgentName(h.yardName(ctx), r.Name)
 	if user != "" {
-		name, label = CrewConversationAgentName(yard, r.Name, user), CrewConversationLabel(yard, r.Name, user)
+		name = CrewConversationAgentName(h.yardName(ctx), r.Name, user)
 	}
 	// The settings of the yard's server are blanked, as for a bead's agent
 	// (agentEnvWithHook). The kind's trust-bypass environment goes with them
@@ -260,26 +270,45 @@ func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) 
 	if h.YardHome != "" {
 		env = append(env, config.Env("HOME", h.YardHome)...)
 	}
-	// The session's temporary directory, when its args name one, goes on the
-	// handle at once: a start that fails from here on returns it, for Stop.
-	handle := map[string]any{}
+	// The session's temporary directory, when its args name one, is made last:
+	// nothing after it fails.
+	handle := map[string]any{"agent": name, "dir": dir, harnessKind: kind}
+	if user != "" {
+		handle["for"] = user
+	}
 	tmp, err := h.sessionTmp(r.Config, handle)
 	if err != nil {
 		return nil, err
 	}
-	env = append(env, sessionTmpEnv(tmp)...)
+	env = withMemoryOff(kind, runner.WithEnvFile(append(env, sessionTmpEnv(tmp)...), secrets))
+	h.recordAgentHome(handle, kind, r.Name, envMap(env))
+	return &CrewLaunch{Dir: dir, Agent: name, Args: agentArgs(r.Config, "", h.YardHome, dir, tmp), Env: env,
+		Prompt: crewPrompt(h.yard(), r, user), Handle: handle}, nil
+}
+
+// StartCrew opens a herdr workspace in the crew member's directory, with
+// its identity in the environment, starts its agent and points it at its
+// prime: the line session ("") or the conversation session for user
+// (CrewLaunch). The workspace is named as the agent is.
+func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) (map[string]any, error) {
+	l, err := h.CrewLaunch(ctx, r, user)
+	if err != nil {
+		return nil, err
+	}
+	yard, handle := h.yardName(ctx), l.Handle
+	label := CrewLabel(yard, r.Name)
+	if user != "" {
+		label = CrewConversationLabel(yard, r.Name, user)
+	}
+	// Before the agent starts: a home directory's trust never sticks past
+	// the accept, so it is seeded first (see maybeSeedHomeTrust).
+	h.maybeSeedHomeTrust(r.Config, l.Dir, l.Env)
 	// The environment goes over the socket, never on a command line (see
 	// call). The workspace is not focused: a crew member starts in the
 	// background, under the daemon, not in front of whoever is at herdr.
-	paneEnv := withMemoryOff(kind, runner.WithEnvFile(env, secrets))
-	launchEnv := envMap(paneEnv)
-	h.recordAgentHome(handle, kind, r.Name, launchEnv)
-	// Before the agent starts: a home directory's trust never sticks past
-	// the accept, so it is seeded first (see maybeSeedHomeTrust).
-	h.maybeSeedHomeTrust(r.Config, dir, paneEnv)
 	raw, err := h.call(ctx, "workspace.create", map[string]any{
-		"cwd": dir, "label": label, "focus": false,
-		"env": launchEnv,
+		"cwd": l.Dir, "label": label, "focus": false,
+		"env": envMap(l.Env),
 	})
 	if err != nil {
 		return handle, fmt.Errorf("workspace for %s: %w", r.Name, err)
@@ -288,11 +317,7 @@ func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) 
 	if err := json.Unmarshal(raw, &ws); err != nil {
 		return handle, fmt.Errorf("workspace result: %w", err)
 	}
-	maps.Copy(handle, map[string]any{"agent": name, "workspace": ws.Workspace.ID, "tab": ws.Tab.ID,
-		"pane": ws.RootPane.ID, "dir": dir})
-	if user != "" {
-		handle["for"] = user
-	}
+	maps.Copy(handle, map[string]any{"workspace": ws.Workspace.ID, "tab": ws.Tab.ID, "pane": ws.RootPane.ID})
 	// As for a bead's session: the store then knows a command run in the
 	// crew member's pane as the crew member's, whatever actor it names, which is
 	// what keeps a crew member from releasing a peer's bead as a user
@@ -304,19 +329,19 @@ func (h *Herdr) StartCrew(ctx context.Context, r store.CrewMember, user string) 
 		return handle, err
 	}
 
-	handle[harnessKind] = kind
-	start := []string{"agent", "start", name, "--kind", kind, "--pane", ws.RootPane.ID}
-	if extra := agentArgs(r.Config, "", h.YardHome, dir, tmp); len(extra) > 0 {
-		start = append(append(start, "--"), extra...)
+	kind := agents.Kind(r.Config)
+	start := []string{"agent", "start", l.Agent, "--kind", kind, "--pane", ws.RootPane.ID}
+	if len(l.Args) > 0 {
+		start = append(append(start, "--"), l.Args...)
 	}
-	prompt, err := withLaunchReference(kind, crewPrompt(h.yard(), r, user), handle)
+	prompt, err := withLaunchReference(kind, l.Prompt, handle)
 	if err != nil {
 		return handle, err
 	}
 	handle[firstPrompt] = prompt
 	// CrewStartedFor records its time after the harness can write its first transcript line.
 	handle[contextStartedAt] = time.Now().UTC().Format(time.RFC3339Nano)
-	return h.startAgent(ctx, start, name, prompt, handle, trustEntry(r.Config), keyEntry(r.Config),
+	return h.startAgent(ctx, start, l.Agent, prompt, handle, trustEntry(r.Config), keyEntry(r.Config),
 		onboardingEntries(r.Config))
 }
 

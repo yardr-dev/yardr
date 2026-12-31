@@ -130,7 +130,7 @@ func TestHearFromOperatorKeepsOperatorDropsStranger(t *testing.T) {
 	}
 	tellChime(t, r, "op", "111")
 	tellChime(t, r, "zed", "222")
-	if _, err := r.st.PutCrew(ctx, store.CrewMember{Name: "ann"}, "me"); err != nil {
+	if _, err := r.st.PutCrew(ctx, store.CrewMember{Name: "ann", Runner: "herdr"}, "me"); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.st.AddSubscription(ctx, "ann", store.Subscription{Source: "chime", Scope: store.ScopeAll}, "ann"); err != nil {

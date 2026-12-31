@@ -38,6 +38,18 @@ func waitStatus(t *testing.T, d Dir, what string, ok func(Status) bool) Status {
 	return s
 }
 
+// say sends the session a message, as its starter would.
+func say(t *testing.T, d Dir, text string) {
+	t.Helper()
+	s := waitStatus(t, d, "a holder", func(Status) bool { return true })
+	if err := d.Message(s.Holder, text); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// me is the holder of a session that inProcess runs.
+func me() Process { return processOf(os.Getpid()) }
+
 func turned(s Status) bool { return s.Turn != nil && s.State == StateIdle }
 
 // left is the process a command of the stand-in left in the background.
@@ -76,7 +88,11 @@ func end(t *testing.T, d Dir) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), testload.Scale(30*time.Second))
 	defer cancel()
-	if err := d.End(ctx); err != nil {
+	s, err := d.Status()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.End(ctx, s.Holder); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -95,7 +111,7 @@ func inProcess(t *testing.T, set func(*holder)) (d Dir, work string, saw chan Ev
 	work = t.TempDir()
 	saw = make(chan Event, 1000)
 	h := &holder{dir: d, argv: []string{self(), "standin", work}, env: os.Environ(), errs: t.Output(),
-		endWait: testload.Scale(endWait), saw: func(e Event) { saw <- e }}
+		firstWait: testload.Scale(firstWait), endWait: testload.Scale(endWait), saw: func(e Event) { saw <- e }}
 	h.status.Session = claudeSession
 	if set != nil {
 		set(h)
@@ -151,12 +167,10 @@ func TestHolderTurns(t *testing.T) {
 		{message: "fail", end: Turn{Result: "success", Failed: true, Kind: "authentication_failed", Reason: "Not logged in"}},
 		{message: "talk again", said: "again", end: good},
 	} {
-		if err := d.Message(step.message); err != nil {
-			t.Fatal(err)
-		}
+		say(t, d, step.message)
 		if step.stop {
 			background = left(t, work) // the turn is in its middle
-			if err := d.Stop(); err != nil {
+			if err := d.Stop(me()); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -173,7 +187,7 @@ func TestHolderTurns(t *testing.T) {
 		t.Errorf("the tool's command left %q, %v", b, err)
 	}
 	// The process here is the holder, so Dir.End would wait for it.
-	if err := d.send(command{Do: doEnd}); err != nil {
+	if err := d.send(me(), command{Do: doEnd}); err != nil {
 		t.Fatal(err)
 	}
 	if err := wait(); err != nil {
@@ -186,16 +200,49 @@ func TestHolderTurns(t *testing.T) {
 	gone(t, background)
 }
 
+// Claude Code is started by the first message and by nothing else.
+func TestHolderWaitsForItsFirstMessage(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		wait time.Duration
+		send []command
+		want End
+	}{
+		"no message":              {wait: 50 * time.Millisecond, want: End{Code: -1, Reason: "no first message came, so Claude Code was not started"}},
+		"an end":                  {wait: time.Minute, send: []command{{Do: doEnd}}, want: End{Asked: true}},
+		"an end behind the first": {wait: time.Minute, send: []command{{Do: doMessage, Text: "talk"}, {Do: doEnd}}, want: End{Asked: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, work, _, wait := inProcess(t, func(h *holder) {
+				h.firstWait = c.wait
+				for _, c := range c.send { // before it runs, so that it finds them together
+					if err := h.dir.send(me(), c); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+			if err := wait(); err != nil {
+				t.Fatal(err)
+			}
+			s, err := d.Status()
+			if err != nil || s.State != StateEnded || s.End == nil || *s.End != c.want || s.Claude.PID != 0 {
+				t.Errorf("status %+v, end %+v, %v, want the end %+v and no Claude Code", s, s.End, err, c.want)
+			}
+			if _, err := os.Stat(filepath.Join(work, "args")); err == nil {
+				t.Error("Claude Code was started")
+			}
+		})
+	}
+}
+
 // Where Claude Code tells no state, the end of the turn stands for idle.
 func TestHolderWithoutStates(t *testing.T) {
 	t.Parallel()
 	d, _, _, wait := inProcess(t, func(h *holder) { h.env = append(h.env, "STANDIN_NO_STATES=1") })
-	waitStatus(t, d, "idle before a message", func(s Status) bool { return s.State == StateIdle })
-	if err := d.Message("talk hello"); err != nil {
-		t.Fatal(err)
-	}
+	say(t, d, "talk hello")
 	waitStatus(t, d, "idle after the turn", turned)
-	if err := d.send(command{Do: doEnd}); err != nil {
+	if err := d.send(me(), command{Do: doEnd}); err != nil {
 		t.Fatal(err)
 	}
 	if err := wait(); err != nil {
@@ -208,11 +255,9 @@ func TestHolderWithoutStates(t *testing.T) {
 func TestHolderEndsADeafClaude(t *testing.T) {
 	t.Parallel()
 	d, _, _, wait := inProcess(t, func(h *holder) { h.endWait = 200 * time.Millisecond })
-	if err := d.Message("deaf"); err != nil {
-		t.Fatal(err)
-	}
+	say(t, d, "deaf")
 	s := waitStatus(t, d, "the end of the turn", turned)
-	if err := d.send(command{Do: doEnd}); err != nil {
+	if err := d.send(me(), command{Do: doEnd}); err != nil {
 		t.Fatal(err)
 	}
 	if err := wait(); err != nil {
@@ -230,6 +275,7 @@ func TestHolderEndsADeafClaude(t *testing.T) {
 func TestHolderWithoutAProgram(t *testing.T) {
 	t.Parallel()
 	d, _, _, wait := inProcess(t, func(h *holder) { h.argv = []string{"/nowhere/claude"} })
+	say(t, d, "talk")
 	if err := wait(); err == nil {
 		t.Error("no error")
 	}
@@ -255,11 +301,9 @@ func TestHolderOutlivesItsStarter(t *testing.T) {
 	}
 	endAfter(t, d)
 	t.Cleanup(func() { _ = starter.Process.Kill() })
-	before := waitStatus(t, d, "a session", func(s Status) bool { return s.State == StateIdle })
-	if err := d.Message("slow"); err != nil {
-		t.Fatal(err)
-	}
+	say(t, d, "slow")
 	background := left(t, work)
+	before := waitStatus(t, d, "a turn", func(s Status) bool { return s.State == StateRunning && s.Claude.PID != 0 })
 	if err := starter.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -297,9 +341,7 @@ func TestNothingIsLeftRunning(t *testing.T) {
 				t.Fatal(err)
 			}
 			endAfter(t, d)
-			if err := d.Message("slow"); err != nil {
-				t.Fatal(err)
-			}
+			say(t, d, "slow")
 			background := left(t, work)
 			s := waitStatus(t, d, "the turn", func(s Status) bool { return s.State == StateRunning && s.Claude.PID != 0 })
 			if s.Holder != p {
@@ -317,7 +359,7 @@ func TestNothingIsLeftRunning(t *testing.T) {
 				if after.State != StateRunning || after.Holder.Alive() {
 					t.Errorf("status %+v, want the one from before, of a holder that is gone", after)
 				}
-				if err := d.Message("talk"); err == nil {
+				if err := d.Message(p, "talk"); err == nil {
 					t.Error("a message to a holder that is gone was taken")
 				}
 				end(t, d) // there is nothing to end, which is no error
@@ -358,9 +400,7 @@ func TestNothingIsLeftRunning(t *testing.T) {
 				}
 			}
 		})
-		if err := d.Message("tool sleep 300 >/dev/null 2>&1 & echo $! >left"); err != nil {
-			t.Fatal(err)
-		}
+		say(t, d, "tool sleep 300 >/dev/null 2>&1 & echo $! >left")
 		eventually(t, "the delayed process scan", func() bool {
 			b, err := os.ReadFile(psStarted)
 			if err != nil {
@@ -408,16 +448,12 @@ func TestStatusOfAFailure(t *testing.T) {
 	if _, _, err := Start(l); err == nil {
 		t.Error("a second holder was started for the session")
 	}
-	if err := d.Message("tool echo $ANTHROPIC_API_KEY | tr a-z A-Z >had"); err != nil {
-		t.Fatal(err)
-	}
+	say(t, d, "tool echo $ANTHROPIC_API_KEY | tr a-z A-Z >had")
 	waitStatus(t, d, "the turn", turned)
 	if b, _ := os.ReadFile(filepath.Join(work, "had")); strings.TrimSpace(string(b)) != strings.ToUpper(secret) {
 		t.Errorf("a command had the login %q", b)
 	}
-	if err := d.Message("die"); err != nil {
-		t.Fatal(err)
-	}
+	say(t, d, "die")
 	s := waitStatus(t, d, "the end", func(s Status) bool { return s.State == StateEnded })
 	if want := (End{Code: 3, Reason: "out of luck"}); *s.End != want {
 		t.Errorf("end %+v, want %+v", *s.End, want)

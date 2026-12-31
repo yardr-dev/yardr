@@ -29,7 +29,7 @@ var _ dispatch.CrewCloser = (*Herdr)(nil)
 func (h *Herdr) CloseLeft(ctx context.Context, r store.CrewMember, handle map[string]any) (kept bool, err error) {
 	defer func() {
 		if err == nil && !kept {
-			err = removeSessionTmp(handle)
+			err = RemoveSessionTmp(handle)
 		}
 	}()
 	ws, _ := handle["workspace"].(string)

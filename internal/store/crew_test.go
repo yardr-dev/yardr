@@ -735,12 +735,12 @@ func TestContextHandoffIsAPercentage(t *testing.T) {
 	ctx := context.Background()
 	yardmaster(t, s)
 	for _, pct := range []string{"", "0", "60", "100"} {
-		if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", ContextHandoff: pct}, "me"); err != nil {
+		if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", ContextHandoff: pct}, "me"); err != nil {
 			t.Errorf("context_handoff %q refused: %v", pct, err)
 		}
 	}
 	for _, pct := range []string{"soon", "-1", "101", "60%"} {
-		if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", ContextHandoff: pct}, "me"); err == nil {
+		if _, err := s.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", ContextHandoff: pct}, "me"); err == nil {
 			t.Errorf("context_handoff %q accepted", pct)
 		}
 	}

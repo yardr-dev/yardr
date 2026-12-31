@@ -330,7 +330,7 @@ func (a *app) agentFields(ctx context.Context, st store.API, ans *groupAnswers, 
 // that starts a harness: the yard refuses to say which list of models any other
 // would have.
 func herdrName(exists bool, runner, name string) string {
-	if exists && runner == "herdr" {
+	if exists && store.RunsHarness(runner) {
 		return name
 	}
 	return ""

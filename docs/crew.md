@@ -58,7 +58,7 @@ pane included, and no `crew set` run ask proposes one but a prompt and a
 permission preset that never asks, below. A new member is the other
 exception: from a crew pane, `yardr bead ask <id> - --run-file <file>`
 with an `R: crew add <name> kind=<kind> model=<model> preset=<preset>
-dir=<dir>` line on stdin proposes one on a weighty (`code`) card
+dir=<dir> runner=<runner>` line on stdin proposes one on a weighty (`code`) card
 that shows the kind, model, named permission preset (never free `args`),
 directory and whole role text, and says in plain words where the preset
 skips permissions; approving writes those exact bytes to a read-only file of
@@ -496,6 +496,54 @@ names its person and its slice.
 
 Agents are told to run yardr by absolute path: a shell may find an older yardr
 first on its PATH, and the prime warns about it.
+
+## Over Claude Code's stream
+
+A crew member on the kind `claude` can run without a pane. Claude Code then
+speaks with yardr over its own input and output (`claude -p` with JSON lines
+both ways), and herdr has no part in it:
+
+```sh
+yardr crew add ida --runner stream --set kind=claude --set 'args=["--permission-mode","auto"]'
+```
+
+It is a crew member like any other. It reads its prime, is nudged to its inbox,
+answers with `yardr reply`, hands off and is rotated, and it is held to what a
+crew member may do from its first command on. `model`, `effort`, `args`,
+`prompt`, `env_file` and `env_command` mean what they mean in a pane. A small
+process of its own holds each session, so the daemon and the server can be
+replaced in the middle of a turn.
+
+Adding one is the operator's, at a terminal or on the card of a `crew add` with
+`runner=stream`. A member keeps the runner it was added with: to change it, add
+the member anew under another name. No other kind runs over the stream, no group
+does, and neither does a member with [conversation
+sessions](#conversation-sessions).
+
+What is different from a pane:
+
+- **It cannot ask for a permission yet.** A call that needs one is refused, and
+  the agent is told that it cannot ask and to say what it would have done. So
+  give it a permission preset or `args` that allow what it works with, `yardr`
+  itself first: a member that may not run it cannot read its prime or answer
+  its mail. An allow rule names `yardr` by the path its first prompt does, with
+  links resolved.
+- **There is nothing to look into and nothing to type in.** `yardr crew show`
+  says whether it works or is idle, and its journal what it did.
+- **Nobody is asked whether a folder is trusted.** Under `claude -p`, Claude
+  Code runs the hooks of the project in the member's directory and connects the
+  servers of its `.mcp.json` without a question, also where the folder was
+  never trusted; only the allow rules of that project's settings do not hold.
+  `trust=false` leaves the project's settings and servers out
+  (`--setting-sources user`).
+- **It has the MCP servers Claude Code has for you.** Whoever wants none of them
+  puts `--strict-mcp-config` in the member's `args`.
+- **A login that ended is not entered here.** The member's state says so, as in a
+  pane. Log Claude Code in on the machine, then `yardr crew restart <name>`.
+
+Whether a Claude subscription may be used this way is Anthropic's to say, and
+it has not said so for programs other people run. Until it has, use an API key
+for a member of anyone but yourself, in the member's `env_file`.
 
 ## Rotation
 

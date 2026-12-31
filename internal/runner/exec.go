@@ -212,13 +212,13 @@ var osUserLookup = user.Current
 // its lookup can hang past signals, and a lookup that answers with no
 // user leaves them as they are.
 func inherited(job dispatch.Job) []string {
-	return withUser(withheld(job, os.Environ()))
+	return WithUser(withheld(job, os.Environ()))
 }
 
-// withUser is env with USER and LOGNAME set: each one missing or empty
+// WithUser is env with USER and LOGNAME set: each one missing or empty
 // taken from the OS's own name for the process's uid, an empty entry
 // dropped so the fallback is the only one. One that is set is kept.
-func withUser(env []string) []string {
+func WithUser(env []string) []string {
 	var haveUser, haveLogin bool
 	out := slices.DeleteFunc(env, func(kv string) bool {
 		k, v, _ := strings.Cut(kv, "=")

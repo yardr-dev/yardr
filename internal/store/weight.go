@@ -777,7 +777,7 @@ func crewGrantWeight(w *wtx, run AskRun) ([]AskWeight, error) {
 // the role the card shows. It is always code, so its approval passes
 // the weighty gate as another code card's does.
 func crewAddWeight(w *wtx, run AskRun) ([]AskWeight, error) {
-	name, kind, _, _, _ := crewAddOf(run.Argv)
+	name, kind, _, _, _, _ := crewAddOf(run.Argv)
 	return []AskWeight{weighs(WeightCode, fmt.Sprintf("a new crew member %s on %s with the role the card shows, which the yard will run", name, kind))}, nil
 }
 

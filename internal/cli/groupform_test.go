@@ -295,4 +295,15 @@ func TestFormsAskTheYardForModels(t *testing.T) {
 	if m, err := st.GetCrew(ctx, "clerk"); err != nil || m.Effort != "high" {
 		t.Fatalf("clerk = %+v, %v", m, err)
 	}
+
+	// A member keeps the runner it has.
+	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner, Config: map[string]any{"kind": "claude"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	ran(func() error { return a.crewForm(&out, ctx, yard) },
+		map[string][]string{"Crew": {"ida"}, "Agent": {"claude"}, "Effort": {"high"}},
+		`false "claude" "" "ida"`)
+	if m, err := st.GetCrew(ctx, "ida"); err != nil || m.Effort != "high" || m.Runner != store.StreamRunner {
+		t.Fatalf("ida = %+v, %v", m, err)
+	}
 }

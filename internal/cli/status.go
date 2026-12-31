@@ -220,7 +220,7 @@ func (a *app) statusCmd() *cobra.Command {
   herdr      the herdr session the yard's panes are in, and its socket: the
              one the herdr_session setting names, else this shell's
   crew       each with what it is doing, as yardr chat lists it, and its
-             herdr agent
+             herdr agent, where it has one
   web view   each view that runs: the URL to open, its pid, the build it
              runs, whether it is open to the network (--unsafe, no login
              outside JWT mode) or to this machine only, and whom it acts as
@@ -359,7 +359,7 @@ func (a *app) status(ctx context.Context, cfg *config.Config) (*statusReport, er
 		if r.Live() && doc.State.DaemonLostAt != nil {
 			rs.State = store.UnknownSince(*doc.State.DaemonLostAt)
 		}
-		if r.Live() && r.Handle["agent"] != nil {
+		if r.Live() && r.Runner == "herdr" && r.Handle["agent"] != nil {
 			rs.Agent = show(r.Handle["agent"])
 		}
 		rep.Crew = append(rep.Crew, rs)

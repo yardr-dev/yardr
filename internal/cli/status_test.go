@@ -313,7 +313,14 @@ func TestStatusRunningYard(t *testing.T) {
 	if err := st.CrewStatusFor(ctx, "yardmaster", "", "idle"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "assembly", Enabled: true}, "me"); err != nil {
+	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "assembly", Runner: "herdr", Enabled: true}, "me"); err != nil {
+		t.Fatal(err)
+	}
+	// One over the stream has no agent in herdr to name.
+	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner, Enabled: true}, "Jo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CrewStartedFor(ctx, "ida", "", map[string]any{"runner": store.StreamRunner, "agent": "y-ida"}); err != nil {
 		t.Fatal(err)
 	}
 	announce(t, home, "127.0.0.1:9000", false, "")
@@ -428,7 +435,7 @@ func TestStatusRunningYard(t *testing.T) {
 	if rep.Name != "y" || rep.Operator != "Jo" || !rep.Daemon.Running || rep.Daemon.PID != os.Getpid() || rep.Faults == nil || *rep.Faults != 0 {
 		t.Fatalf("json: %+v", rep)
 	}
-	if len(rep.Crew) != 2 || rep.Crew[1] != (crewStatus{"yardmaster", "idle", "y-yardmaster"}) || rep.Crew[0].Agent != "" {
+	if len(rep.Crew) != 3 || rep.Crew[2] != (crewStatus{"yardmaster", "idle", "y-yardmaster"}) || rep.Crew[0].Agent != "" || rep.Crew[1].Agent != "" {
 		t.Fatalf("crew: %+v", rep.Crew)
 	}
 	if v := rep.Web.Views; len(v) != 3 || v[0].Open || v[0].URL != "http://127.0.0.1:9000/" || !v[1].Open || !v[1].Unsafe ||

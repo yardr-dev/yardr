@@ -456,7 +456,7 @@ var runList = []runCommand{{
 	run:   runUserUninvite,
 }, {
 	words:       []string{"crew", "add"},
-	use:         "yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>",
+	use:         crewAddUse,
 	description: "Add a new crew member without replacing one",
 	parse:       parseCrewAdd,
 	checkRun:    checkCrewAdd,

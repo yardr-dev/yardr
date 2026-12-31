@@ -38,7 +38,7 @@ type Launch struct {
 }
 
 // Start starts the holder, detached: it goes on when whoever started it ends.
-// That it runs says nothing yet of Claude Code, which the status does.
+// The holder starts Claude Code at the first message.
 func Start(l Launch) (Dir, Process, error) {
 	dir, err := DirOf(l.Home, l.Session)
 	if err != nil {
@@ -100,7 +100,7 @@ func Hold(args []string) error {
 		return fmt.Errorf("yardr %s is how yardr runs Claude Code for a crew member, and nothing to be typed", Subcommand)
 	}
 	h := &holder{dir: Dir(args[0]), resume: args[1] == argResume, argv: args[3:],
-		env: os.Environ(), errs: os.Stderr, endWait: endWait}
+		env: os.Environ(), errs: os.Stderr, firstWait: firstWait, endWait: endWait}
 	h.status.Session = args[2]
 	return h.run()
 }

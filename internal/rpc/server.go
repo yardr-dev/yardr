@@ -355,7 +355,7 @@ func providersBoard(ctx context.Context, st *store.Store, lists *agents.ModelLis
 		}
 	}
 	for _, r := range crew {
-		if r.Runner != "herdr" {
+		if !store.RunsHarness(r.Runner) {
 			continue
 		}
 		kind := r.Kind

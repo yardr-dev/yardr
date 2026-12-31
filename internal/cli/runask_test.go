@@ -883,7 +883,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 		"yardr user invite <name> --email <address> [--role operator] [--crew-talk yes|no]": {"user invite eve --email eve@example.net"},
 		"yardr user uninvite <name>": {"user uninvite eve"},
 		"yardr user login <name>":    {"user login ada"},
-		"yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>": {
+		"yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir> runner=<runner>": {
 			"crew add porter kind=claude model=opus preset=auto",
 		},
 		groupAddUse: {
@@ -1484,7 +1484,7 @@ func TestRunListIsTheCLIs(t *testing.T) {
 				}
 				continue
 			}
-			if use == "yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>" {
+			if use == "yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir> runner=<runner>" {
 				ctx := context.Background()
 				// A crew add's typed form names free args and a prompt
 				// file where the card names a preset and carries the

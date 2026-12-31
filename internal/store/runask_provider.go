@@ -123,7 +123,7 @@ func (w *wtx) providerGroups(kind, step string) ([]Group, error) {
 	}
 	if err := each(w.Tx, bCrew, "", func(_ []byte, c *CrewMember) error {
 		k, err := w.kindOf(c.Config)
-		if err == nil && c.Runner == "herdr" && k == kind {
+		if err == nil && RunsHarness(c.Runner) && k == kind {
 			crew = append(crew, c.Name)
 		}
 		return err

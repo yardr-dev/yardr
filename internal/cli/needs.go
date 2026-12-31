@@ -913,7 +913,7 @@ func harnessUses(def string, groups []store.Group, crew []store.CrewMember) []ha
 	}
 	add(def, "the yard's default")
 	for _, r := range crew {
-		if kind, _ := r.Config["kind"].(string); r.Runner == "herdr" {
+		if kind, _ := r.Config["kind"].(string); store.RunsHarness(r.Runner) {
 			add(kind, "crew member "+r.Name)
 		}
 	}

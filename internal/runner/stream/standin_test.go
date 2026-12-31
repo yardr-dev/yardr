@@ -2,6 +2,7 @@ package stream
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -12,6 +13,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"yardr.dev/yardr/internal/mcp"
+	"yardr.dev/yardr/internal/rpc"
 )
 
 // The test binary is also the two programs its tests start: the holder, as
@@ -24,6 +28,13 @@ func TestMain(m *testing.M) {
 				fmt.Fprintln(os.Stderr, err)
 				os.Exit(1)
 			}
+			os.Exit(0)
+		case "yard":
+			yardCall(os.Args[2], os.Args[3], os.Args[4])
+			os.Exit(0)
+		case "yard-mcp":
+			server := &mcp.Server{Service: &mcp.Service{Yard: rpc.NewClient(os.Args[2]), User: "jo"}}
+			_ = server.Run(context.Background())
 			os.Exit(0)
 		case "standin":
 			standin(os.Args[2])
@@ -63,6 +74,10 @@ func self() string {
 // standin answers as Claude Code does over its stream, by the first word of a
 // message. dir is where it leaves what a test reads.
 func standin(dir string) {
+	// What it was started with, a word a line.
+	if err := os.WriteFile(filepath.Join(dir, "args"), []byte(strings.Join(os.Args[3:], "\n")), 0o600); err != nil {
+		panic(err)
+	}
 	say := func(lines ...string) {
 		for _, l := range lines {
 			fmt.Println(l)
@@ -125,7 +140,8 @@ func standin(dir string) {
 		r := (<-lines).Response.Response
 		text(r.Behavior + ": " + r.Message)
 	}
-	for l := range lines { // a nil one is never at its end: a signal ends it
+	first, _ := os.ReadFile(filepath.Join(dir, "first")) // in place of the first message
+	for l := range lines {                               // a nil one is never at its end: a signal ends it
 		if l.Type == "control_request" && l.Request.Subtype == "initialize" {
 			say(`{"type":"control_response","response":{"subtype":"success","request_id":"initialize","response":{}}}`)
 		}
@@ -133,8 +149,19 @@ func standin(dir string) {
 			continue
 		}
 		state("running")
-		word, rest, _ := strings.Cut(l.Message.Content[0].Text, " ")
+		message := l.Message.Content[0].Text
+		if f, err := os.OpenFile(filepath.Join(dir, "messages"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			fmt.Fprintln(f, message)
+			f.Close()
+		}
+		if len(first) > 0 {
+			message, first = string(first), nil
+		}
+		word, rest, _ := strings.Cut(message, " ")
 		switch word {
+		case "mcp":
+			mcpCalls(dir, strings.Fields(rest))
+			done()
 		case "talk":
 			text(rest)
 			done()

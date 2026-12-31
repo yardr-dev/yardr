@@ -156,7 +156,7 @@ func TestRunAskRefusals(t *testing.T) {
 		"yardr user add <name>",
 		"yardr user invite <name> --email <address> [--role operator] [--crew-talk yes|no]",
 		"yardr user uninvite <name>",
-		"yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>",
+		"yardr crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir> runner=<runner>",
 		"yardr group add <name> --runner <runner> [--limit <n>] [--set k=v ...]",
 		"yardr crew set <name> open_threads=<sources> | set_state=<sources> | peers=<peers>",
 		"yardr user identity <user> --source <source> [--id <id>] [--key <key>]",

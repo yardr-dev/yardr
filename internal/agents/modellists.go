@@ -138,7 +138,7 @@ func modelUsers(settings map[string]string, groups []store.Group, crew []store.C
 		}
 	}
 	for _, m := range crew {
-		if m.Runner == "herdr" {
+		if store.RunsHarness(m.Runner) {
 			add(modelUser{name: m.Name, crew: true, kind: cmp.Or(m.Kind, def), login: operator}, m.Config)
 		}
 	}

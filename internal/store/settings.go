@@ -949,7 +949,7 @@ func (s *Store) herdrSessionFree(tx *bolt.Tx, value string) error {
 	var running []string
 	err := each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
 		// The pane of a start is one of its own beside a running one's.
-		if r.Live() && !in(r.Handle) || r.Starting != nil && !in(r.Starting) {
+		if r.Runner != StreamRunner && (r.Live() && !in(r.Handle) || r.Starting != nil && !in(r.Starting)) {
 			running = append(running, "crew member "+r.Name)
 		}
 		return nil

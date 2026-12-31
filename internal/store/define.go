@@ -61,8 +61,18 @@ func checkGroupDefine(ctx context.Context, w *wtx, old, want Group, actor string
 // args and prompt settings to the operator, and the directory of a member the
 // yard has, which is where its env_command runs and what a relative one
 // is read against. A new member's directory stays anyone's: it can hold
-// no env_command yet that the operator did not set.
+// no env_command yet that the operator did not set. A new member on another
+// runner than herdr is the operator's too, and nobody changes the runner of one
+// that stands: its running session would be left to a runner that has it not.
 func (w *wtx) checkCrewDefine(ctx context.Context, before, want CrewMember, existed bool, actor string) error {
+	if existed && want.Runner != before.Runner {
+		return fmt.Errorf("crew member %s runs on the %s runner, and that is not changed: add it anew under another name", want.Name, before.Runner)
+	}
+	if !existed && want.Runner != "herdr" {
+		if err := w.may(ctx, actor, ActChangeCrew, Object{Kind: KindCrew, Name: want.Name, Does: fmt.Sprintf("add crew member %s on the %s runner", want.Name, want.Runner), Ask: Alone, Delegate: w.crewDelegate(want.Name, "kind")}); err != nil {
+			return err
+		}
+	}
 	if existed && want.Dir != before.Dir {
 		if err := w.may(ctx, actor, ActChangeCrew, Object{Kind: KindCrew, Name: want.Name, Does: fmt.Sprintf("change dir on crew member %s", want.Name), Ask: Alone, Delegate: w.crewDelegate(want.Name, "dir")}); err != nil {
 			return err

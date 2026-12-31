@@ -64,12 +64,13 @@ func processOf(pid int) Process {
 
 // The states a holder adds to Claude Code's own.
 const (
-	StateStarting = "starting" // Claude Code has not said yet that it takes messages
+	StateStarting = "starting" // no message has come yet
 	StateEnded    = "ended"    // End says how
 )
 
 // Status is what a holder says of its session. One whose holder was killed
-// stays as it was written last, so a reader asks Holder.Alive first.
+// stays as it was written last, and the agent can write one too, so whether the
+// holder runs is asked of the process its starter was given.
 type Status struct {
 	Version int     `json:"version"`
 	Holder  Process `json:"holder"`
@@ -140,24 +141,29 @@ type command struct {
 	Text string `json:"text,omitempty"`
 }
 
-// Message hands the session a message, which begins a turn.
-func (d Dir) Message(text string) error { return d.send(command{Do: doMessage, Text: text}) }
+// Each command is for the holder the caller names, from its own record: the
+// agent can write the status, and must not choose whom the caller signals.
+
+// Message hands the session a message, which begins a turn. The first one has
+// Claude Code started.
+func (d Dir) Message(holder Process, text string) error {
+	return d.send(holder, command{Do: doMessage, Text: text})
+}
 
 // Stop stops the turn. The session goes on.
-func (d Dir) Stop() error { return d.send(command{Do: doStop}) }
+func (d Dir) Stop(holder Process) error { return d.send(holder, command{Do: doStop}) }
 
 // End ends the session and waits until its holder is gone, and with it Claude
 // Code and what its commands left running.
-func (d Dir) End(ctx context.Context) error {
-	if err := d.send(command{Do: doEnd}); err != nil {
+func (d Dir) End(ctx context.Context, holder Process) error {
+	if !holder.Alive() {
+		return nil
+	}
+	if err := d.send(holder, command{Do: doEnd}); err != nil {
 		return err
 	}
 	for {
-		s, err := d.Status()
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
-		if err == nil && !s.Holder.Alive() {
+		if !holder.Alive() {
 			return nil
 		}
 		select {
@@ -171,30 +177,33 @@ func (d Dir) End(ctx context.Context) error {
 var sent atomic.Uint64
 
 // send leaves c for the holder and wakes it. A holder that has written no
-// status yet looks for commands once it has, so nobody has to wait for it.
-func (d Dir) send(c command) error {
+// status yet looks for commands once it has, so nobody has to wait for it, and
+// the signal would end it.
+func (d Dir) send(holder Process, c command) error {
+	// Asked first: a message left to a holder that is gone is lost.
+	if !holder.Alive() {
+		return fmt.Errorf("the holder of %s has ended", d)
+	}
 	// The names sort in the order the commands were given. The clock can stand
 	// still between two of them, so the count tells them apart.
 	name := fmt.Sprintf("%020d-%d-%d.json", time.Now().UnixNano(), os.Getpid(), sent.Add(1))
 	if err := writeWhole(filepath.Join(d.commands(), name), c); err != nil {
 		return err
 	}
-	s, err := d.Status()
-	if errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(d.statusFile()); errors.Is(err, fs.ErrNotExist) {
 		return nil
-	}
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
-	// Asked right before the signal: one to a stranger that has the pid now
+	// Again right before the signal: one to a stranger that has the pid now
 	// would end that stranger.
-	if !s.Holder.Alive() {
+	if !holder.Alive() {
 		if c.Do == doEnd {
 			return nil
 		}
 		return fmt.Errorf("the holder of %s has ended", d)
 	}
-	if err := syscall.Kill(s.Holder.PID, syscall.SIGUSR1); err != nil && !errors.Is(err, syscall.ESRCH) {
+	if err := syscall.Kill(holder.PID, syscall.SIGUSR1); err != nil && !errors.Is(err, syscall.ESRCH) {
 		return fmt.Errorf("wake the holder of %s: %w", d, err)
 	}
 	return nil

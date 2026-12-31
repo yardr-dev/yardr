@@ -9,6 +9,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/runner"
 	"yardr.dev/yardr/internal/runner/herdr"
+	"yardr.dev/yardr/internal/runner/stream"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
@@ -21,7 +22,7 @@ func TestBuiltinRunners(t *testing.T) {
 	home := t.TempDir()
 	st := storetest.New(t)
 	rs := builtinRunners(home, st, slog.New(slog.DiscardHandler), func(error) {})
-	want := []string{"exec", "herdr", "manual", store.PeerRunner}
+	want := []string{"exec", "herdr", "manual", store.PeerRunner, store.StreamRunner}
 	if got := slices.Sorted(maps.Keys(rs)); !slices.Equal(got, want) {
 		t.Fatalf("runners %v, want %v", got, want)
 	}
@@ -53,6 +54,11 @@ func TestBuiltinRunners(t *testing.T) {
 	} else {
 		wired("herdr", map[string]bool{"Bin (herdr)": h.Bin == "herdr", "YardHome": h.YardHome == home, "YardBin (this binary)": h.YardBin == self,
 			"WorktreeRoot": h.WorktreeRoot == config.At(home).Worktrees(), "Store": h.Store == st, "OnError": h.OnError != nil})
+	}
+	if s, ok := rs[store.StreamRunner].(*stream.Runner); !ok {
+		t.Errorf("stream is a %T, want a *stream.Runner", rs[store.StreamRunner])
+	} else {
+		wired("stream", map[string]bool{"Home": s.Home == home, "Bin (this binary)": s.Bin == self, "Store": s.Store == st, "Herdr": s.Herdr == rs["herdr"]})
 	}
 	if p, ok := rs[store.PeerRunner].(*runner.Peer); !ok {
 		t.Errorf("peer is a %T, want a *runner.Peer", rs[store.PeerRunner])

@@ -217,10 +217,11 @@ const askRunList = `  peer add <name> <invite>
       device the user then has; asked of the user whose it is or of the
       operator, and either approves it (strong, trust); user device add
       is on no card, since its token has nowhere lawful to rest
-  crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir>
+  crew add <name> kind=<kind> model=<model> preset=<preset> dir=<dir> runner=<runner>
       a new crew member on the kind the yard knows, with its model, the
-      kind's named permission preset (never free args) and a directory
-      under the yard's home or a depot; its role text goes beside --run,
+      kind's named permission preset (never free args), a directory
+      under the yard's home or a depot, and the runner, herdr where it is
+      left out or stream (over Claude Code's stream); its role text goes beside --run,
       in --run-file <file> or as prompt=<file> whose text the ask
       carries, the card shows it whole (weighty, code), and approving
       writes those exact bytes to a read-only file of the yard's own,

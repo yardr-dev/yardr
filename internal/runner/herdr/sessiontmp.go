@@ -30,7 +30,7 @@ const TmpdirArg = "{tmpdir}"
 const handleTmpdir = "tmpdir"
 
 // tmpdirPrefix begins the name of every directory sessionTmp makes.
-// removeSessionTmp checks it before it deletes one: the handle is the
+// RemoveSessionTmp checks it before it deletes one: the handle is the
 // store's, and a recursive delete does not take a path on its word.
 const tmpdirPrefix = ".tmp-"
 
@@ -85,11 +85,11 @@ func sessionTmpEnv(dir string) []string {
 	return []string{"TMPDIR=" + dir, "TMPPREFIX=" + filepath.Join(dir, "zsh")}
 }
 
-// removeSessionTmp removes the temporary directory handle names, when it is
+// RemoveSessionTmp removes the temporary directory handle names, when it is
 // one sessionTmp made: an absolute, clean path whose last element begins
 // with tmpdirPrefix. Anything else the handle holds is left alone. Removing
 // what is not there is no error, so Stop can run again.
-func removeSessionTmp(handle map[string]any) error {
+func RemoveSessionTmp(handle map[string]any) error {
 	dir, _ := handle[handleTmpdir].(string)
 	if dir == "" || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !strings.HasPrefix(filepath.Base(dir), tmpdirPrefix) {
 		return nil

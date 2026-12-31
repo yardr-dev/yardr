@@ -1470,11 +1470,11 @@ func defaultKind(ctx context.Context, st store.API) string {
 	return all[store.DefaultKindSetting]
 }
 
-// withDefaultKind gives a herdr config with no kind the yard's default_kind.
+// withDefaultKind gives a harness's config with no kind the yard's default_kind.
 // One that names a kind keeps it, whatever it is: kind=null is the store's
 // to refuse, not this default's to paper over.
 func withDefaultKind(ctx context.Context, st store.API, runner string, cfg map[string]any) {
-	if _, named := cfg["kind"]; runner != "herdr" || named {
+	if _, named := cfg["kind"]; !store.RunsHarness(runner) || named {
 		return
 	}
 	if k := defaultKind(ctx, st); k != "" {

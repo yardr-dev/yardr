@@ -132,6 +132,17 @@ func TestCrewServingKeys(t *testing.T) {
 	if _, err := s.PutCrew(ctx, def, "jo"); err == nil || !strings.Contains(err.Error(), "it is read from a herdr one") {
 		t.Errorf("PutCrew exec env_for_hal = %v, want herdr-only refusal", err)
 	}
+	// Nor over the stream, which reads what a harness is started with.
+	over := store.CrewMember{Name: "ida", Runner: store.StreamRunner, Config: map[string]any{"kind": "claude", "effort": "high", "trust": false}}
+	if _, err := s.PutCrew(ctx, over, "jo"); err != nil {
+		t.Errorf("PutCrew over the stream = %v", err)
+	}
+	for want, set := range map[string][2]string{"it is read from a herdr one": {"env_for_hal", "/x"}, "effort": {"effort", "no such level"}} {
+		over.Name, over.Config = "ivo", map[string]any{"kind": "claude", set[0]: set[1]}
+		if _, err := s.PutCrew(ctx, over, "jo"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("PutCrew over the stream with %s = %v, want %s", set[0], err, want)
+		}
+	}
 }
 
 // The serving list and per-user login paths decide whose account a daemon

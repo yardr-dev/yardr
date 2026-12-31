@@ -206,6 +206,12 @@ func fileNamesWorktree(src *store.ModelSource, dir, path, worktree string, begin
 // {session} in that path (ModelSource.SessionIn). A path the glob does not
 // hold, outside the agent's own directory or of another shape, names none.
 func (h *Herdr) sessionKind(ctx context.Context, handle map[string]any) (store.Harness, string, error) {
+	// The stream runner's session is in no pane, so herdr knows nothing of it.
+	// Its id is on the handle from its start.
+	if id := str(handle, agentSession, ""); handle["runner"] == store.StreamRunner && plainSessionID(id) {
+		kind, _ := agents.Lookup(str(handle, harnessKind, ""))
+		return kind, id, nil
+	}
 	name, _ := handle["agent"].(string)
 	if name == "" {
 		return store.Harness{}, "", nil

@@ -31,6 +31,8 @@ func TestStoreRefusesAConfigKeyNothingReads(t *testing.T) {
 		`group g: unknown config key "kind": nothing reads it. A group of the manual runner takes: ask_crew_first, cleanup, fold, fold_after, fold_max, grace, idle, keep, max_age, notify, outside, queue, stall, still, wait`: put("manual", map[string]any{"kind": "claude"}),
 		`group g: unknown config key "greet"`:       put("herdr", map[string]any{"greet": "jo"}),
 		`group g: unknown config key "env_command"`: put("herdr", map[string]any{"env_command": "op inject"}),
+		// The stream runner runs no beads.
+		`group g: the stream runner runs crew members only`: put(store.StreamRunner, map[string]any{"kind": "claude"}),
 		// A value its reader would take as not set.
 		`group g: herdr runner needs config.idle as a duration such as 30m, a number of seconds, or off, got the JSON string "soon"`:  put("herdr", map[string]any{"idle": "soon"}),
 		`group g: herdr runner needs config.cleanup as true or false, got the JSON string "no"`:                                       put("herdr", map[string]any{"cleanup": "no"}),

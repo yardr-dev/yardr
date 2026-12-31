@@ -344,6 +344,14 @@ func TestCrewRefusesASettingTheRunnerCannotRead(t *testing.T) {
 	} {
 		refusedAs(t, st, "jo", want, "crew", "add", "x", "--set", set)
 	}
+	for want, runner := range map[string]string{
+		`unknown runner "steam"`:               "steam",
+		"the exec runner runs no crew members": "exec",
+	} {
+		refusedAs(t, st, "jo", want, "crew", "add", "x", "--runner", runner)
+	}
+	refusedAs(t, st, "jo", "group g: the stream runner runs crew members only", "group", "add", "g", "--runner", "stream")
+	refusedAs(t, st, "jo", "crew member clerk runs on the herdr runner, and that is not changed", "crew", "add", "clerk", "--replace", "--runner", "stream")
 	if _, err := st.GetCrew(ctx, "x"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("a refused crew member was stored: %v", err)
 	}
