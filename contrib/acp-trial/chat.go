@@ -127,6 +127,8 @@ func runChat(ctx context.Context, o chatOptions) error {
 	p := newPost(crew, person, m.Serves, k, func(msg any) { program.Send(msg) })
 	p.every = cmp.Or(o.every, postEvery)
 	c.post = p
+	l := newLive(o.yard, o.crew, func(msg any) { program.Send(msg) })
+	c.live = l.set
 	texts, err := p.history(ctx, 6)
 	if err != nil {
 		return err
@@ -138,6 +140,9 @@ func runChat(ctx context.Context, o chatOptions) error {
 	posting, stopPosting := context.WithCancel(ctx)
 	posted := make(chan struct{})
 	go func() { p.run(posting); close(posted) }()
+	living, stopLiving := context.WithCancel(context.WithoutCancel(ctx))
+	lived := make(chan struct{})
+	go func() { l.run(living); close(lived) }()
 	go func() {
 		for e := range agent.Events() {
 			program.Send(e)
@@ -156,6 +161,8 @@ func runChat(ctx context.Context, o chatOptions) error {
 	agent.Close()
 	stopPosting()
 	<-posted
+	stopLiving() // after the last letter, which takes the text's place
+	<-lived
 	return err
 }
 
@@ -221,6 +228,10 @@ type chat struct {
 	text    strings.Builder // the message being written, which may be the reply
 	message string
 
+	live    func(liveText) // has the yard pass on what is written, nil in a test without it
+	shown   string         // the last message as the live text has it, which a call leaves standing
+	shownTo *said          // what it answers
+
 	quitting bool
 	gone     bool // the agent
 }
@@ -278,6 +289,9 @@ func (c *chat) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		c.input, cmd = c.input.Update(msg)
 	}
 	c.next()
+	if c.ready && c.live != nil {
+		c.live(c.liveText())
+	}
 	return c, tea.Batch(cmd, c.flush())
 }
 
@@ -408,7 +422,7 @@ func (c *chat) mail(mails []Mail) {
 }
 
 func (c *chat) sent(m mailSent) {
-	for _, s := range append(c.waiting[:len(c.waiting):len(c.waiting)], c.turn) {
+	for _, s := range append(c.waiting[:len(c.waiting):len(c.waiting)], c.turn, c.shownTo) {
 		if s != nil && s.id == m.ID {
 			s.seqs = []int{m.Seq}
 		}
@@ -456,6 +470,7 @@ func (c *chat) event(e Event) {
 		c.state = e.State
 	case EventMessage:
 		c.tool = ""
+		c.shown, c.shownTo = "", c.turn
 	case EventText:
 		if c.message != e.Message {
 			c.text.Reset()
@@ -464,6 +479,7 @@ func (c *chat) event(e Event) {
 		}
 		c.tool = ""
 		c.text.WriteString(e.Text)
+		c.shown += spoken(e.Text)
 		c.write(spoken(e.Text))
 	case EventTool:
 		c.text.Reset() // what was written before a call is not the answer
@@ -547,6 +563,7 @@ func (c *chat) ended(e Event) {
 		}
 		k.Handed = 0
 	}))
+	c.shown, c.shownTo = text, s
 	switch {
 	case s != nil:
 		c.try(c.post.send(letter{Kind: letterReply, To: s.seqs, ID: s.id, Text: text}))

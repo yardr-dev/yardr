@@ -337,6 +337,12 @@ func TestChat(t *testing.T) {
 	// meanwhile waits, and Ctrl-C lets it through.
 	w.say("pieces")
 	w.wait("one two")
+	w.until("live text that answers the line typed", func() bool {
+		got, _ := liveAt(t, home)
+		mails, _ := standInMails(home)
+		typed := mails[len(mails)-1]
+		return typed.Text == "pieces" && got == liveText{State: "writing", Answers: typed.Seq, Text: "one two"}
+	})
 	w.say("later")
 	w.wait("waiting: later")
 	w.typing("\x03")
@@ -392,6 +398,9 @@ func TestChat(t *testing.T) {
 	w.wait("trial was started in the yard")
 	if err := <-w.ended; err != nil {
 		t.Errorf("the chat ended with %v", err)
+	}
+	if got, there := liveAt(t, home); there {
+		t.Errorf("the chat has ended, and its live text says %+v", got)
 	}
 	if err := runChat(context.Background(), chatOptions{dir: dir, yardr: filepath.Join(home, "bin", "yardr"), yard: home, crew: "trial"}); err == nil || !strings.Contains(err.Error(), "yardr crew stop trial") {
 		t.Errorf("opened beside the running member: %v, want what to do", err)
@@ -659,7 +668,7 @@ func TestNothingIsWrittenThroughAPlantedLink(t *testing.T) {
 	}
 }
 
-func TestInstallLeavesAStrangeDirectoryAlone(t *testing.T) {
+func TestInstallAndRemoveTouchTheirOwnAlone(t *testing.T) {
 	t.Parallel()
 	bin := t.TempDir()
 	for _, name := range []string{"yardr", "claude"} {
@@ -668,15 +677,17 @@ func TestInstallLeavesAStrangeDirectoryAlone(t *testing.T) {
 		}
 	}
 	// A go that writes its -o file: what is tested is the script.
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\necho built >\"$3\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\necho '#!/bin/sh' >\"$3\"; chmod 700 \"$3\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	install := func(dir string) (string, error) {
-		cmd := exec.Command("sh", "trial-chat", "install", dir)
-		cmd.Env = []string{"HOME=" + bin, "PATH=" + bin + ":/usr/bin:/bin"}
+	home := filepath.Join(t.TempDir(), "ada's yard")
+	run := func(what, dir string) (string, error) {
+		cmd := exec.Command("sh", "trial-chat", what, dir)
+		cmd.Env = []string{"HOME=" + bin, "PATH=" + bin + ":/usr/bin:/bin", "YARDR_HOME=" + home}
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
+	install := func(dir string) (string, error) { return run("install", dir) }
 	list := func(dir string) string {
 		var all strings.Builder
 		_ = filepath.Walk(dir, func(path string, info os.FileInfo, _ error) error {
@@ -712,6 +723,21 @@ func TestInstallLeavesAStrangeDirectoryAlone(t *testing.T) {
 	}
 	if after := list(full); after != before {
 		t.Errorf("written through a link: %s", after)
+	}
+
+	// A chat that was killed left its live text, and another's is not its own.
+	live := filepath.Join(home, "live")
+	if err := errors.Join(os.MkdirAll(live, 0o700), os.WriteFile(filepath.Join(live, "trial.json"), nil, 0o600), os.WriteFile(filepath.Join(live, "hal.json"), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("remove", ours); err != nil {
+		t.Errorf("remove: %v: %s", err, out)
+	}
+	if left, err := os.ReadDir(live); err != nil || len(left) != 1 || left[0].Name() != "hal.json" {
+		t.Errorf("after remove the live texts are %v, %v", left, err)
+	}
+	if _, err := os.Stat(ours); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("after remove its directory: %v", err)
 	}
 }
 

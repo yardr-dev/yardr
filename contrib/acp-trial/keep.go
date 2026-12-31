@@ -48,10 +48,16 @@ func (k *keep) change(edit func(*kept)) error {
 	if err != nil {
 		return err
 	}
-	if err := writeNew(k.path+".new", b); err != nil {
+	return putNew(k.path, b)
+}
+
+// putNew puts a file in path's place whole. A link that stands there is
+// replaced and not followed.
+func putNew(path string, b []byte) error {
+	if err := writeNew(path+".new", b); err != nil {
 		return err
 	}
-	return os.Rename(k.path+".new", k.path)
+	return os.Rename(path+".new", path)
 }
 
 // writeNew writes a file that is this program's own: what stood at path, which

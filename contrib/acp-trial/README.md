@@ -53,6 +53,9 @@ appear as they are written and stay in the terminal's scrollback.
 - Opened again, the chat takes up the same session. `-new` starts another.
 - When the yard does not answer, the chat goes on and sends what it owes once
   the yard is back. It never starts the yard's server itself.
+- While it is open, `live/trial.json` in the yard's home says what the agent
+  is writing, and the yard passes that on to whoever follows it (docs/api.md on
+  main, "A crew member's text, live"). See [The live text](#the-live-text).
 - Closing the window ends the agent and the commands it left running. For that
   each command waits a moment until the program has seen it start, at most two
   seconds. A `kill -9` of the program can leave such a command behind, and so
@@ -60,6 +63,36 @@ appear as they are written and stay in the terminal's scrollback.
 
 The member has no handoff, no rotation by age and no journal here. One long
 session goes on until `-new`; Claude Code compacts it by itself.
+
+### The live text
+
+`<yard>/live/<crew member>.json` is one object, in a directory and a file that
+only the user who runs the yard can read:
+
+| field | |
+|---|---|
+| `state` | `writing`, `working` (it runs a tool), `asking` (a question stands in the chat) or `ready` |
+| `tool` | beside `working`: the tool's name |
+| `answers` | the seq of the mail the text answers, the one the finished answer will name. Absent until a line typed in the chat has its number in the yard, and on a text that answers none |
+| `text` | the message being written, without control characters. After the turn it is the answer as it went out, until the next message begins |
+
+It is there from the time the agent is ready. While something changes it is
+put in place anew at most every 100 ms, and else about every 5 seconds. It goes
+when the chat ends, after the last answer has gone out. After a `kill -9` it
+stays, and the yard passes it over 15 seconds later.
+
+A question's command is not in it, nor what the tool was called with: a command
+is answered in the chat alone. The text itself is all there, so whoever the
+yard lets follow it reads what the answer says as it is written.
+
+The yard reads at most 64 KiB, so a longer text ends early there; the letter has
+all of it. A link in the file's place is replaced and one in the directory's
+place refused. When the file cannot be written the chat says so once and goes
+on.
+
+Mail from an app is looked for every 2 seconds, so it waits a second on average
+before the agent has it. Looking takes two `yardr` commands, about 35 ms of
+processor time: four times a second that would be a seventh of a core.
 
 ### Install
 
@@ -131,7 +164,8 @@ contrib/acp-trial/trial-chat remove ~/.yardr/trial-chat
 yardr crew rm trial
 ```
 
-`remove` deletes the program, the `chat` file and the session's id. Files the
+`remove` deletes the program, the `chat` file, the session's id and a live text
+that a killed chat left in the yard. Files the
 agent made in `work` stay, and are listed. Claude Code keeps its own record of
 the session under `~/.claude/projects`, and the yard keeps the mail.
 

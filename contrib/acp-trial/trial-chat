@@ -47,8 +47,9 @@ install() {
     echo "$mark"
     echo "model=$model"
     echo "dir=$(quoted "$dir")"
+    echo "yard=$(quoted "$yard")"
     echo "exec \"\$dir/acp-trial\" -speak stream -chat \"\$dir\" -crew trial -yardr $(quoted "$yardr") \\"
-    echo "  -yard $(quoted "$yard") -home $(quoted "$HOME") \"\$@\" -- $(quoted "$claude") --model \"\$model\""
+    echo "  -yard \"\$yard\" -home $(quoted "$HOME") \"\$@\" -- $(quoted "$claude") --model \"\$model\""
   } >"$dir/chat.new"
   chmod 700 "$dir/chat.new"
   mv "$dir/chat.new" "$dir/chat"
@@ -63,6 +64,12 @@ remove() {
   [ -d "$dir" ] || fail "there is no directory $dir"
   [ -f "$dir/acp-trial" ] || fail "$dir holds no chat that install made"
   "$dir/acp-trial" -free "$dir" || fail "nothing was removed"
+  # The chat takes its live text with it. One that was killed left it there.
+  yard=$(sed -n "s/^yard='\(.*\)'\$/\1/p" "$dir/chat" 2>/dev/null | sed "s/'\\\\''/'/g")
+  if [ -n "$yard" ] && [ ! -L "$yard/live" ]; then
+    rm -f "$yard/live/trial.json" "$yard/live/trial.json.new"
+    rmdir "$yard/live" 2>/dev/null || : # another's text is in it, or none ever was
+  fi
   for file in chat chat.new session.json session.json.new lock acp-trial.new acp-trial; do
     rm -f "$dir/$file"
   done
