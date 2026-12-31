@@ -1793,7 +1793,7 @@ internal/store/asks.go 1419 ask and answer parsing and storage
 internal/store/beads.go 2433 bead CRUD, queries and dispatch reads
 internal/store/crew.go 1186 crew records and their events
 internal/store/flows.go 1257 flow parsing and storage
-internal/store/graph.go 1197 the dependency graph and its queries
+internal/store/graph.go 1168 the dependency graph and its queries
 internal/store/hooks.go 1078 webhook parsing and the say shapes
 internal/store/peerasks.go 1006 peer asks, their answers and ask copies
 internal/store/peerbeads.go 1718 peer bead intake and fetching

@@ -319,7 +319,48 @@ func (k CallerKind) String() string {
 	return "the yard's own process"
 }
 
-// PaneAuthor resolves who would make a write from this caller's pane.
+// paneAuthor keeps a caller that is a session's or a crew member's from
+// writing as the operator: the author is that session's actor or that member,
+// whatever name the call gives. From anyone else the name stands as given. A
+// write resolves its author here before it uses the name.
+func paneAuthor(tx *bolt.Tx, pid int, actor string) (string, error) {
+	author, _, err := paneAuthorSession(tx, pid, actor)
+	return author, err
+}
+
+// paneAuthorSession is paneAuthor that also answers the bead session whose
+// pane the call comes from, for a write that records which session it came
+// from. The session is nil when the author is a crew member, when only the
+// caller's environment names the session, and when the author is the actor as
+// given: a person's, and that of an exec session's command whose parents lead
+// to no pane, which is the operator's own program (CallerScript).
+func paneAuthorSession(tx *bolt.Tx, pid int, actor string) (string, *Session, error) {
+	if sess, err := paneSession(tx, pid); err != nil {
+		return "", nil, err
+	} else if sess != nil && !sess.Manual() {
+		if a := sessionActor(sess); a != "" {
+			return a, sess, nil
+		}
+	}
+	if r, err := paneCrew(tx, pid); err != nil {
+		return "", nil, err
+	} else if r != nil {
+		return r.Name, nil, nil
+	}
+	if pid <= 0 {
+		return actor, nil, nil
+	}
+	kind, author, sess, err := strayCaller(tx, pid)
+	if err != nil {
+		return "", nil, err
+	}
+	if author == "" || kind != CallerCrew && kind != CallerBead {
+		return actor, nil, nil
+	}
+	return author, sess, nil
+}
+
+// PaneAuthor resolves who would make a write from this caller.
 func (s *Store) PaneAuthor(ctx context.Context, actor string) (author string, err error) {
 	err = s.read(func(tx *bolt.Tx) (e error) { author, e = paneAuthor(tx, callerOf(ctx), actor); return e })
 	return author, err
@@ -375,20 +416,22 @@ func callerIn(tx *bolt.Tx, ctx context.Context) (CallerKind, *Session, error) {
 			return sessionCaller(sess), sess, nil
 		}
 	}
-	return strayCaller(tx, pid)
+	kind, _, sess, err := strayCaller(tx, pid)
+	return kind, sess, err
 }
 
 // strayCaller is who a caller is whose parents lead to no pane: a process of
 // a pane all the same where its terminal, or the pane its environment names,
 // is one whose shell still runs, and a session's or a crew member's where its
-// environment names one on record and the pane is gone. Anyone else is a
-// person: a window or a client of theirs has no terminal and no such name, so
-// a caller nothing is known of is not refused. This catches a command that
-// got away by accident (a shared service, a double fork, a daemon a tool
-// starts). An agent that runs as the operator's own user and means to pass as
-// them can clear its environment and call setsid: only isolation by the OS
-// holds that one.
-func strayCaller(tx *bolt.Tx, pid int) (CallerKind, *Session, error) {
+// environment names one on record and the pane is gone. The author is the name
+// such a caller writes under, the member's or the session's actor, and the
+// session is the one whose pane it is. Anyone else is a person: a window or a
+// client of theirs has no terminal and no such name, so a caller nothing is
+// known of is not refused. This catches a command that got away by accident (a
+// shared service, a double fork, a daemon a tool starts). An agent that runs
+// as the operator's own user and means to pass as them can clear its
+// environment and call setsid: only isolation by the OS holds that one.
+func strayCaller(tx *bolt.Tx, pid int) (kind CallerKind, author string, sess *Session, err error) {
 	st, _ := peer.Describe(pid)
 	env, _ := peer.Env(pid, "HERDR_PANE_ID", "HERDR_SESSION", "YARDR_SESSION", "YARDR_CREW")
 	tied := func(h map[string]any) bool {
@@ -405,27 +448,29 @@ func strayCaller(tx *bolt.Tx, pid int) (CallerKind, *Session, error) {
 	for _, k := range slices.Concat(keys(tx, bSessLive, ""), keys(tx, bSessPend, "")) {
 		sess := new(Session)
 		if ok, err := get(tx, bSessions, k[strings.LastIndexByte(k, 0)+1:], sess); err != nil {
-			return CallerPerson, nil, err
+			return CallerPerson, "", nil, err
 		} else if ok && tied(sess.Handle) {
-			return sessionCaller(sess), sess, nil
+			return sessionCaller(sess), sessionActor(sess), sess, nil
 		}
 	}
-	kind, named := CallerPerson, new(Session)
+	kind = CallerPerson
+	named := new(Session)
 	if ok, err := get(tx, bSessions, env["YARDR_SESSION"], named); err != nil {
-		return CallerPerson, nil, err
+		return CallerPerson, "", nil, err
 	} else if ok && !named.Manual() {
-		kind = sessionCaller(named)
+		kind, author = sessionCaller(named), sessionActor(named)
 	}
-	return kind, nil, each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
+	err = each(tx, bCrew, "", func(_ []byte, r *CrewMember) error {
 		of := tied(r.Handle) || tied(r.Starting) || kind == CallerPerson && r.Name == env["YARDR_CREW"]
 		for _, cs := range r.Conversations {
 			of = of || tied(cs.Handle) || tied(cs.Starting)
 		}
 		if of {
-			kind = CallerCrew
+			kind, author = CallerCrew, r.Name
 		}
 		return nil
 	})
+	return kind, author, nil, err
 }
 
 // beadAgent is the session of the bead's agent that made the call ctx

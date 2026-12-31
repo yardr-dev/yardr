@@ -108,6 +108,14 @@ from the caller's environment, and no other variable is kept or logged
 client of theirs has no terminal and no such name, so a caller nothing is known
 of is not refused.
 
+A write is recorded under who the caller is found to be, a crew member's name or
+the actor of a bead's session, whatever actor the call names, and is held to
+what that one may do (`internal/store/caller.go:paneAuthorSession`). A person's
+write is recorded under the actor it names, and so is that of an exec session's
+command whose parents no longer lead to the session's process. A program that
+inherited `YARDR_CREW`, or the id of a pane whose shell runs, from a crew
+member's pane is that member's.
+
 This closes accidental escapes: a shared service, a process whose parent ended,
 a daemon a tool starts. An agent that runs as the operator's own user, clears
 its environment on purpose and calls `setsid` still passes as the person.

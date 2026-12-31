@@ -831,35 +831,6 @@ type Note struct {
 	On *PageAt `json:"on,omitempty"`
 }
 
-// paneAuthor keeps a caller in a known pane from writing as the operator
-// by recording the session's actor or crew member instead of a given name.
-// When the store cannot identify a pane's author, it keeps the given name.
-// A write resolves its author here before it uses the name.
-func paneAuthor(tx *bolt.Tx, pid int, actor string) (string, error) {
-	author, _, err := paneAuthorSession(tx, pid, actor)
-	return author, err
-}
-
-// paneAuthorSession is paneAuthor that also answers the bead session whose
-// pane the call comes from, for a write that records which session it came
-// from. The session is nil when the author is a crew member, and when it is
-// the actor as given.
-func paneAuthorSession(tx *bolt.Tx, pid int, actor string) (string, *Session, error) {
-	if sess, err := paneSession(tx, pid); err != nil {
-		return "", nil, err
-	} else if sess != nil && !sess.Manual() {
-		if a := sessionActor(sess); a != "" {
-			return a, sess, nil
-		}
-	}
-	if r, err := paneCrew(tx, pid); err != nil {
-		return "", nil, err
-	} else if r != nil {
-		return r.Name, nil, nil
-	}
-	return actor, nil, nil
-}
-
 // AddNote puts a plain note on the bead without telling its live session,
 // unlike AddNotedAs. Its files are PutBlob's refs with the sender's names,
 // as yardr bead note --file; none are needed. A note needs words with or

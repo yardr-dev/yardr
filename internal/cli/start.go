@@ -133,13 +133,14 @@ var spawnDaemon = func(environ []string, cfg *config.Config) (exited <-chan erro
 
 // daemonEnv is the environment a daemon started in the background gets,
 // from the starter's environ: all of it but what names the starter (its
-// actor, bead, session, stage, group, crew member: init may be run by an agent, and the
-// daemon is nobody's session), with the home it works for in place of
-// whatever YARDR_HOME said.
+// actor, bead, session, stage, group, crew member, and the herdr pane it is in,
+// by which the store would take the daemon for that pane's agent: init may be
+// run by an agent, and the daemon is nobody's session), with the home it works
+// for in place of whatever YARDR_HOME said.
 func daemonEnv(environ []string, home string) []string {
 	var env []string
 	for _, kv := range environ {
-		if k, _, _ := strings.Cut(kv, "="); !config.IsVar(k, "HOME", "ACTOR", "BEAD", "SESSION", "CREW", "STAGE", "GROUP") {
+		if k, _, _ := strings.Cut(kv, "="); k != "HERDR_PANE_ID" && !config.IsVar(k, "HOME", "ACTOR", "BEAD", "SESSION", "CREW", "STAGE", "GROUP") {
 			env = append(env, kv)
 		}
 	}

@@ -834,9 +834,9 @@ func TestWaitEndsOnAFailedStart(t *testing.T) {
 // variables are the starter's, so it has them.
 func TestDaemonEnv(t *testing.T) {
 	t.Parallel()
-	got := daemonEnv(slices.Concat([]string{"PATH=/bin", "HERDR_SOCKET_PATH=/s", "YARDR_ACTOR=a", "YARDR_BEAD=b", "YARDR_SESSION=s",
+	got := daemonEnv(slices.Concat([]string{"PATH=/bin", "HERDR_SOCKET_PATH=/s", "HERDR_SESSION=yard", "HERDR_PANE_ID=w1:p1", "YARDR_ACTOR=a", "YARDR_BEAD=b", "YARDR_SESSION=s",
 		"YARDR_CREW=r", "YARDR_HOME=/elsewhere", "YARDR_EVENT_RETENTION=9d", "TOKEN=x"}, egressEnviron), "/y")
-	want := slices.Concat([]string{"PATH=/bin", "HERDR_SOCKET_PATH=/s", "YARDR_EVENT_RETENTION=9d", "TOKEN=x"}, egressEnviron, []string{"YARDR_HOME=/y"})
+	want := slices.Concat([]string{"PATH=/bin", "HERDR_SOCKET_PATH=/s", "HERDR_SESSION=yard", "YARDR_EVENT_RETENTION=9d", "TOKEN=x"}, egressEnviron, []string{"YARDR_HOME=/y"})
 	if !slices.Equal(got, want) {
 		t.Fatalf("env = %v", got)
 	}
