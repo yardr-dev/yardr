@@ -209,8 +209,9 @@ func putPermission(ctx context.Context, st store.API, m *store.CrewMember, q str
 }
 
 // permissionCard is the card for q, and the text of its file where what is to
-// run does not stand on the card itself. All of the input is shown: a field
-// beside the command can change what it may do.
+// run does not stand on the card itself. All of the input is shown, but for a
+// switch that is off beside a command on the card: any other field beside the
+// command can change what it may do.
 func permissionCard(member string, q stream.Asked) (store.Ask, string, error) {
 	var input map[string]json.RawMessage
 	if err := json.Unmarshal(q.Input, &input); err != nil || input == nil {
@@ -253,8 +254,14 @@ func permissionCard(member string, q stream.Asked) (store.Ask, string, error) {
 			{Label: "No", Consequence: "the agent is told no and goes on"},
 		},
 	}
+	// Claude Code takes these two as off when they are absent, so one that is
+	// false does not keep the command off the card. No other name: false under
+	// one that yardr does not know can mean something.
+	counted := slices.DeleteFunc(slices.Clone(names), func(n string) bool {
+		return (n == "run_in_background" || n == "dangerouslyDisableSandbox") && string(input[n]) == "false"
+	})
 	file := ""
-	if len(names) == 1 && names[0] == "command" && q.Tool == "Bash" && input["command"][0] == '"' && plainCommand(values["command"]) {
+	if slices.Equal(counted, []string{"command"}) && q.Tool == "Bash" && input["command"][0] == '"' && plainCommand(values["command"]) {
 		// As code: the apps draw a line of the card as Markdown, which would
 		// take the stars out of a command.
 		ask.Context = append(ask.Context, "It is to run: `"+values["command"]+"`")

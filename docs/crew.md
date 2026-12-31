@@ -586,7 +586,10 @@ stays unread.
 A call that Claude Code would ask about in a pane becomes a card among the
 operator's decisions, on the member's journal. It shows what is to run, whole:
 a short command on the card itself, anything else in the file `permission.txt`
-on it, with every field the call has. A character that nobody can see, such as
+on it, with every field the call has. When false, `run_in_background` and
+`dangerouslyDisableSandbox` on a `Bash` command are left off the card; if
+another field sends the call to `permission.txt`, every field stays in that
+file. A character that nobody can see, such as
 one that turns the direction of the text, is written as a code like
 `\u{202e}`. The purpose the agent gave stands on a line of its own.
 
