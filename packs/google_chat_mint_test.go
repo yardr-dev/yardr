@@ -62,20 +62,29 @@ func chatKeyValue(t *testing.T) (value, pemText string, public *rsa.PublicKey) {
 }
 
 // chatTokens is a stand-in https://oauth2.googleapis.com/token: it keeps the
-// forms it was sent and their content types, and answers as mode says.
+// forms it was sent and their content types, and answers as mode says. Only
+// curl's requests are kept, since chat-mint sends with nothing else: a client of
+// another test binary can still be calling the port an earlier server of its own
+// had, and this server was given.
 type chatTokens struct {
 	mu    sync.Mutex
 	mode  string
 	forms []url.Values
 	types []string
+	lines []string // each request's method, path and client, for a failure to name
 }
 
 func (c *chatTokens) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(r.UserAgent(), "curl/") {
+		http.NotFound(w, r)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	form, _ := url.ParseQuery(string(body))
 	c.mu.Lock()
 	c.forms = append(c.forms, form)
 	c.types = append(c.types, r.Header.Get("Content-Type"))
+	c.lines = append(c.lines, r.Method+" "+r.RequestURI+" from "+r.UserAgent())
 	mode := c.mode
 	c.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -108,6 +117,13 @@ func (c *chatTokens) sent() ([]url.Values, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]url.Values(nil), c.forms...), append([]string(nil), c.types...)
+}
+
+// requestLines snapshots the log because the handler may still be serving another client's request.
+func (c *chatTokens) requestLines() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.lines...)
 }
 
 // chatMint runs the script as the core does, {inputs, scope} on stdin, with
@@ -176,7 +192,7 @@ func TestChatMintSignsAndExchanges(t *testing.T) {
 		forms, types := endpoint.sent()
 		if len(forms) != i+1 || types[i] != "application/x-www-form-urlencoded" ||
 			forms[i].Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" {
-			t.Fatalf("%s: sent %v as %v", tc.name, forms, types)
+			t.Fatalf("%s: sent %v as %v: %q", tc.name, forms, types, endpoint.requestLines())
 		}
 		assertion := forms[i].Get("assertion")
 		claims := jwt.MapClaims{}
