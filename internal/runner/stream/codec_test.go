@@ -1,0 +1,89 @@
+package stream
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func TestDecode(t *testing.T) {
+	t.Parallel()
+	raw := func(s string) json.RawMessage { return json.RawMessage(s) }
+	for _, c := range []struct {
+		name  string
+		lines []string // the event of the last one counts
+		want  Event
+	}{
+		{"started", []string{`{"type":"control_response","response":{"subtype":"success","request_id":"initialize"}}`}, Event{Kind: EventReady}},
+		{"answer to an interrupt", []string{`{"type":"control_response","response":{"subtype":"success","request_id":"interrupt-1"}}`}, Event{}},
+		{"message", []string{`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}`}, Event{Kind: EventMessage, Message: "m1"}},
+		{"text", []string{`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m1"}}}`,
+			`{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"a\nb"}}}`},
+			Event{Kind: EventText, Text: "a\nb", Message: "m1"}},
+		{"thinking", []string{`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hm"}}}`}, Event{}},
+		{"tool", []string{`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Bash"}}}`}, Event{Kind: EventTool, Text: "Bash"}},
+		{"a helper's text", []string{`{"type":"stream_event","parent_tool_use_id":"t1","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"a"}}}`}, Event{}},
+		{"a helper's error", []string{`{"type":"assistant","parent_tool_use_id":"t1","error":"rate_limit"}`}, Event{}},
+		{"question", []string{`{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"a  b"},"description":"why"}}`},
+			Event{Kind: EventQuestion, Question: &Question{Request: raw(`"r1"`), Tool: "Bash", Purpose: "why", Input: raw(`{"command":"a  b"}`)}}},
+		{"a helper's question", []string{`{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{},"agent_id":"a1"}}`},
+			Event{Kind: EventQuestion, Question: &Question{Request: raw(`"r1"`), Tool: "Bash", Input: raw(`{}`), Helper: true}}},
+		{"withdrawn", []string{`{"type":"control_cancel_request","request_id":"r1"}`}, Event{Kind: EventWithdrawn, Request: raw(`"r1"`)}},
+		{"another request", []string{`{"type":"control_request","request_id":"r1","request":{"subtype":"hook_callback"}}`}, Event{Kind: EventAsked, Text: "hook_callback", Request: raw(`"r1"`)}},
+		{"state", []string{`{"type":"system","subtype":"session_state_changed","state":"requires_action"}`}, Event{Kind: EventState, Text: StateAsking}},
+		{"end", []string{`{"type":"result","subtype":"success","is_error":false,"result":"the answer","origin":{"kind":"task-notification"}}`},
+			Event{Kind: EventTurnEnd, Turn: &Turn{Result: "success", Origin: "task-notification"}}},
+		{"end in an error", []string{`{"type":"assistant","error":"rate_limit"}`, `{"type":"result","subtype":"success","is_error":true,"result":"limit reached"}`},
+			Event{Kind: EventTurnEnd, Turn: &Turn{Result: "success", Failed: true, Kind: "rate_limit", Reason: "limit reached"}}},
+		{"an error got over", []string{`{"type":"assistant","error":"overloaded"}`, `{"type":"assistant"}`, `{"type":"result","subtype":"error_max_turns","is_error":true,"errors":["a","b"]}`},
+			Event{Kind: EventTurnEnd, Turn: &Turn{Result: "error_max_turns", Failed: true, Reason: "a; b"}}},
+		{"end with a field of another type", []string{`{"type":"result","subtype":"success","is_error":true,"result":{"a":1},"errors":["b"]}`},
+			Event{Kind: EventTurnEnd, Turn: &Turn{Result: "success", Failed: true, Reason: "b"}}},
+		{"error", []string{`{"type":"assistant","error":"authentication_failed"}`}, Event{Kind: EventError, Text: "authentication_failed"}},
+		{"limit", []string{`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":1798700000,"utilization":1}}`},
+			Event{Kind: EventLimit, Limit: &Limit{Status: "rejected", Type: "five_hour", Resets: 1798700000}}},
+		{"unknown", []string{`{"type":"new_in_the_next_version","text":"a"}`}, Event{}},
+		{"no JSON", []string{`Warning: something`}, Event{}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			var d Decoder
+			var got Event
+			for _, l := range c.lines {
+				got = d.Decode([]byte(l))
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Errorf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestLinesOut(t *testing.T) {
+	t.Parallel()
+	q := &Question{Request: json.RawMessage(`"r1"`), Input: json.RawMessage(`{"command":"a  <b> && c"}`)}
+	for want, got := range map[string][]byte{
+		`{"request":{"subtype":"initialize"},"request_id":"initialize","type":"control_request"}`:                                                                 Initialize(),
+		`{"message":{"content":[{"text":"a\nb <c>","type":"text"}],"role":"user"},"type":"user"}`:                                                                 Message("a\nb <c>"),
+		`{"response":{"request_id":"r1","response":{"behavior":"allow","updatedInput":{"command":"a  <b> && c"}},"subtype":"success"},"type":"control_response"}`: Allow(q),
+		`{"response":{"request_id":"r1","response":{"behavior":"deny","message":"no"},"subtype":"success"},"type":"control_response"}`:                            Deny(q, "no"),
+		`{"response":{"error":"not supported","request_id":"r1","subtype":"error"},"type":"control_response"}`:                                                    NotSupported(q.Request),
+	} {
+		if string(got) != want+"\n" {
+			t.Errorf("got  %swant %s", got, want)
+		}
+	}
+	var one, two struct {
+		ID      string `json:"request_id"`
+		Request struct{ Subtype string }
+	}
+	if err := json.Unmarshal(Interrupt(), &one); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(Interrupt(), &two); err != nil {
+		t.Fatal(err)
+	}
+	if one.Request.Subtype != "interrupt" || one.ID == two.ID {
+		t.Errorf("two interrupts: %+v and %+v, want an id for each", one, two)
+	}
+}

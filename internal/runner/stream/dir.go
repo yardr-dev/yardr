@@ -1,0 +1,227 @@
+package stream
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"yardr.dev/yardr/internal/peer"
+)
+
+// Version is the version of the words a holder and its starter say to each
+// other: the status file and the commands. A holder runs the yardr it was
+// started from until its session ends, so a newer starter reads this from the
+// status and goes on speaking the older words.
+const Version = 1
+
+// Dir is the directory of one session, which its holder and whoever started
+// it speak through. The agent runs as the same user of the machine and can
+// write here too. So no command may ever carry the answer to a permission
+// question, and nothing here says who somebody is.
+type Dir string
+
+// DirOf is the directory of the yard's session in the yard at home. A session
+// has one holder, and so has its directory.
+func DirOf(home, session string) (Dir, error) {
+	if session == "" || session == "." || session == ".." || strings.ContainsAny(session, "/\x00") {
+		return "", fmt.Errorf("%q cannot name the directory of a session", session)
+	}
+	if !filepath.IsAbs(home) { // the holder may work in another directory than who asks
+		return "", fmt.Errorf("the yard's home %q is not an absolute path", home)
+	}
+	return Dir(filepath.Join(home, "stream", session)), nil
+}
+
+func (d Dir) statusFile() string { return filepath.Join(string(d), "status.json") }
+func (d Dir) commands() string   { return filepath.Join(string(d), "commands") }
+func (d Dir) shell() string      { return filepath.Join(string(d), "shell") }
+
+// errorsFile gets what the holder itself prints, a crash's trace among it. It
+// holds nothing of the session's.
+func (d Dir) errorsFile() string { return filepath.Join(string(d), "holder.err") }
+
+// Process is a process, told by its start time from a later one with its pid.
+type Process struct {
+	PID   int    `json:"pid"`
+	Start uint64 `json:"start"`
+}
+
+// Alive says whether the process still runs.
+func (p Process) Alive() bool { return p.PID > 1 && peer.Alive(p.PID, p.Start) }
+
+func processOf(pid int) Process {
+	st, _ := peer.Describe(pid) // no start time where the OS tells none
+	return Process{PID: pid, Start: st.Start}
+}
+
+// The states a holder adds to Claude Code's own.
+const (
+	StateStarting = "starting" // Claude Code has not said yet that it takes messages
+	StateEnded    = "ended"    // End says how
+)
+
+// Status is what a holder says of its session. One whose holder was killed
+// stays as it was written last, so a reader asks Holder.Alive first.
+type Status struct {
+	Version int     `json:"version"`
+	Holder  Process `json:"holder"`
+	Claude  Process `json:"claude"`
+	// Session is Claude Code's own id of the session, which resumes it.
+	Session string `json:"session"`
+	State   string `json:"state"`
+	Turn    *Turn  `json:"turn,omitempty"` // how the last turn ended
+	End     *End   `json:"end,omitempty"`
+}
+
+// End is how Claude Code's process ended.
+type End struct {
+	Asked  bool   `json:"asked,omitempty"`  // the end was asked for
+	Code   int    `json:"code"`             // its exit status, -1 where a signal ended it
+	Signal string `json:"signal,omitempty"` // that signal
+	Reason string `json:"reason,omitempty"` // why it did not start, or the last it printed as an error
+}
+
+// Status reads the status. Before the holder has written the first it is
+// fs.ErrNotExist.
+func (d Dir) Status() (Status, error) {
+	b, err := os.ReadFile(d.statusFile())
+	if err != nil {
+		return Status{}, err
+	}
+	var s Status
+	if err := json.Unmarshal(b, &s); err != nil {
+		return Status{}, fmt.Errorf("%s: %w", d.statusFile(), err)
+	}
+	return s, nil
+}
+
+func (d Dir) writeStatus(s Status) error {
+	return writeWhole(d.statusFile(), s)
+}
+
+// writeWhole puts v at path as JSON, whole or not at all: a reader never sees
+// half of it.
+func writeWhole(path string, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".new-") // made with mode 0600
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(b, '\n'))
+	if err = errors.Join(err, f.Close()); err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
+	return err
+}
+
+// The commands a holder takes.
+const (
+	doMessage = "message"
+	doStop    = "stop"
+	doEnd     = "end"
+)
+
+type command struct {
+	Do   string `json:"do"`
+	Text string `json:"text,omitempty"`
+}
+
+// Message hands the session a message, which begins a turn.
+func (d Dir) Message(text string) error { return d.send(command{Do: doMessage, Text: text}) }
+
+// Stop stops the turn. The session goes on.
+func (d Dir) Stop() error { return d.send(command{Do: doStop}) }
+
+// End ends the session and waits until its holder is gone, and with it Claude
+// Code and what its commands left running.
+func (d Dir) End(ctx context.Context) error {
+	if err := d.send(command{Do: doEnd}); err != nil {
+		return err
+	}
+	for {
+		s, err := d.Status()
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		if err == nil && !s.Holder.Alive() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the holder of %s has not ended: %w", d, ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+var sent atomic.Uint64
+
+// send leaves c for the holder and wakes it. A holder that has written no
+// status yet looks for commands once it has, so nobody has to wait for it.
+func (d Dir) send(c command) error {
+	// The names sort in the order the commands were given. The clock can stand
+	// still between two of them, so the count tells them apart.
+	name := fmt.Sprintf("%020d-%d-%d.json", time.Now().UnixNano(), os.Getpid(), sent.Add(1))
+	if err := writeWhole(filepath.Join(d.commands(), name), c); err != nil {
+		return err
+	}
+	s, err := d.Status()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// Asked right before the signal: one to a stranger that has the pid now
+	// would end that stranger.
+	if !s.Holder.Alive() {
+		if c.Do == doEnd {
+			return nil
+		}
+		return fmt.Errorf("the holder of %s has ended", d)
+	}
+	if err := syscall.Kill(s.Holder.PID, syscall.SIGUSR1); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return fmt.Errorf("wake the holder of %s: %w", d, err)
+	}
+	return nil
+}
+
+// take reads the commands that wait, in their order, and removes each. One
+// that cannot be removed is not taken, since it would be carried out again.
+func (d Dir) take() (cs []command, err error) {
+	entries, err := os.ReadDir(d.commands()) // sorted by name
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue // still being written
+		}
+		path := filepath.Join(d.commands(), e.Name())
+		b, rerr := os.ReadFile(path)
+		if rerr == nil {
+			rerr = os.Remove(path)
+		}
+		var c command
+		if rerr == nil {
+			rerr = json.Unmarshal(b, &c)
+		}
+		if rerr != nil {
+			err = errors.Join(err, rerr)
+			continue
+		}
+		cs = append(cs, c)
+	}
+	return cs, err
+}

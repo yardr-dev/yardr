@@ -31,16 +31,17 @@ import (
 // (b) a leaf imports no internal package;
 // (c) no internal package imports internal/cli, and only the root main may.
 const (
-	internalPrefix = "yardr.dev/yardr/internal/"
-	storePkg       = internalPrefix + "store"
-	peerPkg        = internalPrefix + "peer"
-	sourcePkg      = internalPrefix + "source"
-	cliPkg         = internalPrefix + "cli"
-	dispatchPkg    = internalPrefix + "dispatch"
-	runnerPkg      = internalPrefix + "runner"
-	runnerHerdrPkg = internalPrefix + "runner/herdr"
-	serverPkg      = internalPrefix + "server"
-	rootPkg        = "yardr.dev/yardr"
+	internalPrefix  = "yardr.dev/yardr/internal/"
+	storePkg        = internalPrefix + "store"
+	peerPkg         = internalPrefix + "peer"
+	sourcePkg       = internalPrefix + "source"
+	cliPkg          = internalPrefix + "cli"
+	dispatchPkg     = internalPrefix + "dispatch"
+	runnerPkg       = internalPrefix + "runner"
+	runnerHerdrPkg  = internalPrefix + "runner/herdr"
+	runnerStreamPkg = internalPrefix + "runner/stream"
+	serverPkg       = internalPrefix + "server"
+	rootPkg         = "yardr.dev/yardr"
 )
 
 // leafPkgs is every internal package that imports no internal package:
@@ -155,7 +156,7 @@ func TestLayersMatchCode(t *testing.T) {
 			leaves = append(leaves, pkg)
 		}
 	}
-	otherLayers := map[string]bool{storePkg: true, dispatchPkg: true, runnerPkg: true, runnerHerdrPkg: true, serverPkg: true, cliPkg: true}
+	otherLayers := map[string]bool{storePkg: true, dispatchPkg: true, runnerPkg: true, runnerHerdrPkg: true, runnerStreamPkg: true, serverPkg: true, cliPkg: true}
 	leaf := map[string]bool{}
 	for _, pkg := range leaves {
 		leaf[pkg] = true
@@ -215,7 +216,7 @@ func TestLayersMatchCode(t *testing.T) {
 	leavesLine := countOf("- leaves", len(leaves))
 	storeLine := countOf("- store", 1)
 	servicesLine := countOf("- services", len(services))
-	dispatchLine := countOf("- `dispatch`", 4)
+	dispatchLine := countOf("- `dispatch`", 5)
 	cliLine := countOf("- cli", 1)
 	checkLayer := func(line string, want []string) {
 		got := layerNames(line)
@@ -231,7 +232,7 @@ func TestLayersMatchCode(t *testing.T) {
 	checkLayer(leavesLine, slices.Clone(leaves))
 	checkLayer(storeLine, []string{storePkg})
 	checkLayer(servicesLine, slices.Clone(services))
-	checkLayer(dispatchLine, []string{dispatchPkg, runnerPkg, runnerHerdrPkg, serverPkg})
+	checkLayer(dispatchLine, []string{dispatchPkg, runnerPkg, runnerHerdrPkg, runnerStreamPkg, serverPkg})
 	checkLayer(cliLine, []string{cliPkg})
 	// The store's internal-import count and the CLI's imports count.
 	f := strings.Fields(storeLine)

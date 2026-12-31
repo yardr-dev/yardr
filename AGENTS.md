@@ -163,6 +163,12 @@ it lists every exported name with its comment, faster than grepping.
   `builtinRunners` in `internal/cli/runners.go`.
 - `runner/herdr`: the herdr runner: herdr agents in worktrees at
   `<root>/<depot>/<bead>`. It imports `runner`, never the other way.
+- `runner/stream`: Claude Code over its own stream (`claude -p`, JSON lines
+  both ways): the codec, and the holder, the hidden subcommand
+  `yardr stream-hold`, a process that keeps one session's pipes and outlives
+  whoever started it. The two speak through `<home>/stream/<session>/`: a
+  status file, and commands as files with SIGUSR1 as the wake-up, none of which
+  may carry the answer to a permission question. No runner uses it yet.
 - `scripttest`: stand-in scripts for tests (one launcher, symlinks to it), and
   the git environment and seeded repositories the runners' tests share.
 - `server`: the `yardr server` process: owns the store, serves the socket,
