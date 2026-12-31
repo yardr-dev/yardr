@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -46,6 +47,7 @@ func run() error {
 	resume := flag.String("resume", "", "session id to take up instead of starting one")
 	flag.Var(&env, "env", "NAME=value for the agent (repeatable)")
 	flag.Var(&config, "config", "id=value of a session config option, over ACP (repeatable)")
+	meta := flag.String("meta", "", "JSON for the _meta of the session's setup, over ACP")
 	flag.Parse()
 	for name, v := range map[string]string{"-yardr": *yardr, "-yard": *yardHome, "-home": *home, "-cwd": *cwd, "-record": *record} {
 		if v == "" {
@@ -78,7 +80,13 @@ func run() error {
 			}
 			options[id] = value
 		}
-		if agent, err = startACP(flag.Args(), agentEnv, *cwd, *version, options, rec); err != nil {
+		var extra json.RawMessage
+		if *meta != "" {
+			if extra = json.RawMessage(*meta); !json.Valid(extra) {
+				return fmt.Errorf("-meta is not JSON")
+			}
+		}
+		if agent, err = startACP(flag.Args(), agentEnv, *cwd, *version, options, extra, rec); err != nil {
 			return err
 		}
 	case "stream":

@@ -9,7 +9,7 @@ mail to the crew member as a prompt, and sends the last message of the turn
 back with `yardr reply`. It speaks two languages:
 
 - `-speak acp`: the [Agent Client Protocol](https://agentclientprotocol.com),
-  v1 or v2 (`-acp 2`). v2 has met only the stand-in agent of the test so far.
+  v1 or v2 (`-acp 2`). Claude Code speaks it through an adapter.
 - `-speak stream`: Claude Code's own `claude -p` with stream-json both ways.
 
 Every message goes to the `-record` file with its time. A recording holds
@@ -54,6 +54,19 @@ $W/acp-trial -speak stream -yardr $W/bin/yardr -yard $D/y -home "$HOME" -cwd $W/
   -record $W/claude.jsonl -- "$(command -v claude)" --model claude-sonnet-5-6
 ```
 
+Claude Code over ACP, through the standalone file of
+[claude-agent-acp](https://github.com/agentclientprotocol/claude-agent-acp)
+(tried with 0.120.1), unpacked in a directory of its own. `mode=default` is the
+asking mode, and `-meta` keeps the person's MCP servers out:
+
+```sh
+$W/acp-trial -speak acp -acp 2 -yardr $W/bin/yardr -yard $D/y -home "$HOME" -cwd $W/work \
+  -env CLAUDE_CODE_EXECUTABLE="$(command -v claude)" \
+  -config model=claude-sonnet-5-6 -config mode=default \
+  -meta '{"claudeCode":{"options":{"strictMcpConfig":true}}}' \
+  -record $W/adapter.jsonl -- <directory of the adapter>/claude-agent-acp
+```
+
 Write to it from another terminal, and answer a permission question by typing
 the number of a choice into the first:
 
@@ -78,6 +91,6 @@ lead to their own yard. Their hooks and settings still load.
 whose shown parts hold a path or an address.
 
 ```sh
-go run ./contrib/acp-trial/page "opencode over ACP v1|a remark=$W/opencode.jsonl" \
+go run ./contrib/acp-trial/page "Claude Code over ACP v2|a remark=$W/adapter.jsonl" \
   "Claude Code's own stream=$W/claude.jsonl" > page.html
 ```

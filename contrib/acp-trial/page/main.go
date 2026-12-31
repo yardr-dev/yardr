@@ -1,21 +1,21 @@
 // Command page makes one HTML file that plays acp-trial's recordings at the
 // speed they had:
 //
-//	page [-pending "label=why"] "label|remark=recording.jsonl" ... > page.html
+//	page "label|remark=recording.jsonl" ... > page.html
 //
 // A recording is of the four mails of ../mails, in the order of shows. The
-// "today" column is worked out from the last recording named.
+// "today" column is worked out from the first recording and stands third.
 package main
 
 import (
 	"bufio"
 	_ "embed"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"html/template"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -42,15 +42,13 @@ type column struct {
 var private = regexp.MustCompile(`/Users/|/home/|/private/|/tmp/|[\w.]+@[\w-]+\.\w|_ID\b|sk-`)
 
 func main() {
-	pending := flag.String("pending", "", "label=why of a column with no recording yet")
-	flag.Parse()
-	if err := run(*pending, flag.Args()); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "page:", err)
 		os.Exit(1)
 	}
 }
 
-func run(pending string, args []string) error {
+func run(args []string) error {
 	var columns []column
 	for _, arg := range args {
 		label, file, ok := strings.Cut(arg, "=")
@@ -67,10 +65,7 @@ func run(pending string, args []string) error {
 	if len(columns) == 0 {
 		return fmt.Errorf("a recording is needed")
 	}
-	columns = append(columns, today(columns[len(columns)-1]))
-	if label, why, ok := strings.Cut(pending, "="); ok {
-		columns = append(columns, column{Label: label, Note: why})
-	}
+	columns = slices.Insert(columns, min(2, len(columns)), today(columns[0]))
 	data, err := json.Marshal(map[string]any{"shows": shows, "columns": columns})
 	if err != nil {
 		return err
@@ -159,7 +154,12 @@ func toStep(dir, note string, msg json.RawMessage) (step, bool) {
 			} `json:"update"`
 			ToolCall struct {
 				RawInput command `json:"rawInput"`
-			} `json:"toolCall"`
+			} `json:"toolCall"` // v1
+			Subject struct {
+				ToolCall struct {
+					RawInput command `json:"rawInput"`
+				} `json:"toolCall"`
+			} `json:"subject"` // v2
 			Options []struct {
 				Name string `json:"name"`
 			} `json:"options"`
@@ -187,7 +187,7 @@ func toStep(dir, note string, msg json.RawMessage) (step, bool) {
 		_ = json.Unmarshal(m.Params.Update.Content, &block)
 		return step{Kind: "text", Text: block.Text}, block.Text != ""
 	case m.Method == "session/request_permission":
-		s := step{Kind: "ask", Text: m.Params.ToolCall.RawInput.Command}
+		s := step{Kind: "ask", Text: m.Params.ToolCall.RawInput.Command + m.Params.Subject.ToolCall.RawInput.Command}
 		for _, o := range m.Params.Options {
 			s.List = append(s.List, o.Name)
 		}

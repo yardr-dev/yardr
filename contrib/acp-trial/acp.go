@@ -19,6 +19,7 @@ type acpAgent struct {
 	cwd    string
 	want   int               // the version to ask for
 	config map[string]string // session config options to set once open
+	meta   json.RawMessage   // _meta of the session setup, for the options of one agent
 	events chan Event
 
 	mu      sync.Mutex
@@ -27,6 +28,8 @@ type acpAgent struct {
 	nextID  int
 	waiting map[int]chan rpcMessage
 	state   string
+
+	tools map[string]bool // the calls already told of; the reader's alone
 }
 
 type rpcMessage struct {
@@ -47,9 +50,9 @@ func (e *rpcError) Error() string { return fmt.Sprintf("%s (%d)", e.Message, e.C
 
 var errAgentGone = errors.New("the agent is gone")
 
-func startACP(argv, env []string, cwd string, version int, config map[string]string, rec *Record) (*acpAgent, error) {
-	a := &acpAgent{cwd: cwd, want: version, config: config, events: make(chan Event, 4096),
-		waiting: map[int]chan rpcMessage{}, state: stateIdle}
+func startACP(argv, env []string, cwd string, version int, config map[string]string, meta json.RawMessage, rec *Record) (*acpAgent, error) {
+	a := &acpAgent{cwd: cwd, want: version, config: config, meta: meta, events: make(chan Event, 4096),
+		waiting: map[int]chan rpcMessage{}, state: stateIdle, tools: map[string]bool{}}
 	ready := make(chan struct{})
 	p, err := startProc(argv, env, cwd, rec, func(line json.RawMessage) { <-ready; a.handle(line) }, a.gone)
 	if err != nil {
@@ -128,6 +131,9 @@ func (a *acpAgent) Open(resume string) (string, error) {
 	resumes := version == 2 || hello.AgentCapabilities.SessionCapabilities.Resume != nil
 
 	setup := map[string]any{"cwd": a.cwd, "mcpServers": []any{}}
+	if a.meta != nil {
+		setup["_meta"] = a.meta
+	}
 	session := resume
 	if resume != "" {
 		if !resumes {
@@ -153,7 +159,7 @@ func (a *acpAgent) Open(resume string) (string, error) {
 	for id, value := range a.config {
 		option := map[string]any{"sessionId": session, "configId": id, "value": value}
 		if version == 2 {
-			option["type"] = "select"
+			option["type"] = "id"
 		}
 		if err := a.call("session/set_config_option", option, nil); err != nil {
 			return "", err
@@ -285,6 +291,7 @@ func (a *acpAgent) update(params json.RawMessage) {
 			MessageID     string          `json:"messageId"`
 			Content       json.RawMessage `json:"content"` // a block, or a list of them on a tool call
 			Title         string          `json:"title"`
+			ToolCallID    string          `json:"toolCallId"`
 			State         string          `json:"state"`
 			StopReason    string          `json:"stopReason"`
 		} `json:"update"`
@@ -301,7 +308,11 @@ func (a *acpAgent) update(params json.RawMessage) {
 		if json.Unmarshal(u.Content, &block) == nil && block.Text != "" {
 			a.emit(Event{Kind: EventText, Text: block.Text, Message: u.MessageID})
 		}
-	case "tool_call":
+	case "tool_call", "tool_call_update": // v2 has the second alone, also for a new call
+		if a.tools[u.ToolCallID] {
+			return
+		}
+		a.tools[u.ToolCallID] = true
 		a.emit(Event{Kind: EventTool, Text: u.Title})
 	case "state_update":
 		if u.State == stateIdle {

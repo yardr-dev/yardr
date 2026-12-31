@@ -34,14 +34,15 @@ ul.sum { max-width: 44rem; padding-left: 1.2rem; }
 <p>The same four mails, sent to the same crew member of a scratch yard. Each column plays what the agent sent, at the speed it came. Pick a mail and press Play; until then you see how each one ended.</p>
 <div class="bar"><button id="play">Play</button><span id="clock" class="soft"></span><span id="shows" class="bar" style="position:static;padding:0"></span></div>
 <div id="columns"></div>
-<h2 style="margin-top:2rem">What it comes to so far</h2>
+<h2 style="margin-top:2rem">What it comes to</h2>
 <ul class="sum">
-<li>Won: the answer is readable while it is written, and busy, idle and asking come in messages. Nothing is read off a screen.</li>
-<li>Won: a permission question arrives at once, with the command in it. Today a card is made too, but later and from the screen's last lines.</li>
-<li>Claude Code's own stream also says when it goes back to work by itself. ACP v1 has no message for that: the text comes while the state still says idle.</li>
-<li>Over ACP v1, opencode's “Reject” ends the whole turn. Claude Code goes on and says it was not allowed.</li>
-<li>Lost: there is no pane to look at or type into.</li>
-<li>Open: Claude Code over ACP v2, which has a state message of its own. It needs the adapter, and the adapter needs a yes.</li>
+<li>Won: the answer is readable from its first words, after about 0.6 seconds instead of 4.5.</li>
+<li>Won: busy, idle and asking come in messages. Nothing is read off a screen.</li>
+<li>Won: a permission question arrives at once, with the command in it. Today a card is made too, but after a wait and from the screen's last lines.</li>
+<li>ACP v2 and Claude Code's own stream both say when the agent goes back to work by itself. ACP v1 does not, and v1 is all the other agents speak.</li>
+<li>Lost: the pane. A finished session still opens in a terminal, but there is nothing to watch a working one in until somebody builds it.</li>
+<li>Lost: a session that outlives the yard's daemon by itself. Something has to hold the agent's pipes.</li>
+<li>What I would do: Claude Code's own stream for crew. It gave all that ACP v2 gave, with no second program. Leave builders on herdr, and look at ACP again when v2 is final and other agents speak it.</li>
 </ul>
 <script>
 const data = {{.}};
@@ -63,7 +64,6 @@ const cols = data.columns.map(c => {
 // draw shows every column as it stood ms after the mail.
 function draw(ms) {
   for (const {c, body} of cols) {
-    if (!c.shows) continue;
     const answer = $("div", "answer"), log = $("ul", "log");
     let first = null, last = null, ask = null, stray = false, state = "";
     body.replaceChildren(answer);
@@ -88,7 +88,7 @@ function draw(ms) {
     if (c.label !== "Today") { body.append($("span", "soft", "State, from the messages")); body.append(log); }
   }
 }
-const end = () => Math.max(...data.columns.flatMap(c => c.shows ? c.shows[show].map(s => s.ms) : [])) + 300;
+const end = () => Math.max(...data.columns.flatMap(c => c.shows[show].map(s => s.ms))) + 300;
 function rest() {
   cancelAnimationFrame(frame); playing = 0;
   document.getElementById("play").textContent = "Play"; document.getElementById("clock").textContent = "ended";

@@ -163,7 +163,7 @@ func TestACPClient(t *testing.T) {
 			dir := t.TempDir()
 			var record bytes.Buffer
 			start := func(resume string) (Agent, string) {
-				a, err := startACP([]string{exe}, []string{"ACP_TRIAL_STANDIN=1"}, dir, version, nil, newRecord(&record))
+				a, err := startACP([]string{exe}, []string{"ACP_TRIAL_STANDIN=1"}, dir, version, nil, nil, newRecord(&record))
 				if err != nil {
 					t.Fatal(err)
 				}
