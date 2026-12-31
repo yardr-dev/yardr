@@ -91,6 +91,20 @@ running() {
   powershell.exe -NoProfile -Command \
     "Get-Process | Where-Object { \$_.Path -like '$win\\*' -or \$_.Name -eq 'claude' } | ForEach-Object { \"\$(\$_.Id) \$(\$_.Path)\" }" | tr -d '\r' | grep .
 }
+# reaches <seconds> <stage>: waits for the bead to come to the stage, and gives
+# up at the first session that failed. watched holds the last screens that had
+# more than the pane's own shell to show.
+watched=
+reaches() {
+  end=$((SECONDS + $1))
+  until at "$2"; do
+    now=$(screens)
+    [ "$(wc -l <<<"$now")" -le "$(wc -l <<<"$watched")" ] || watched=$now
+    grep -q 'state=failed' "$folder/data/yard/daemon.log" && return 1
+    [ "$SECONDS" -lt "$end" ] || return 1
+    sleep 1
+  done
+}
 none_runs() { ! running >/dev/null; }
 
 echo "== start.cmd"
@@ -122,11 +136,19 @@ if [ "$how" = unsigned ]; then
   check "the bead has a worktree" test -f "$folder/data/yard/worktrees/sample/$bead/notes.txt"
   in_yard yardr session list | show
 else
-  check "it gets to clear" within 240 at clear
+  check "it gets to clear" reaches 240 clear
   note "it is in $(stage)"
-  screens | show
-  check "the page takes the yes at clear" press "$bead" outcome "done"
-  check "it gets to merged" within 180 at merged
+  if [ "$(stage)" != clear ]; then
+    grep -E 'state=(failed|died)' "$folder/data/yard/daemon.log" | show
+    in_yard yardr bead show "$bead" | show
+  fi
+  printf '%s\n' "$watched" | show
+  if at clear; then
+    check "the page takes the yes at clear" press "$bead" outcome "done"
+    check "it gets to merged" within 180 at merged
+  else
+    fail "the yes at clear and the landing were not tried"
+  fi
   note "it is in $(stage)"
   two_lines() { [ "$(tr -d '\r' <"$folder/data/sample/notes.txt" | tr '\n' ' ')" = "one two " ]; }
   check "the sample's notes.txt has the line" two_lines

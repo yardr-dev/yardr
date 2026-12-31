@@ -649,7 +649,7 @@ func (h *Herdr) trainBranch(ctx context.Context, job dispatch.Job) error {
 // before the runner creates a worktree, so an installation error starts no
 // work. Its git opens no editor (GIT_EDITOR).
 func (h *Herdr) agentEnvWithHook(job dispatch.Job, name string, hookEnv []string) []string {
-	env := runner.Env(job, name)
+	env := append(panePath(), runner.Env(job, name)...)
 	// The harness kind and the agent model, beside the bead and group runner.Env
 	// already names: what the yard's commit-msg hook writes into
 	// Yardr-Agent (see commitHook).
