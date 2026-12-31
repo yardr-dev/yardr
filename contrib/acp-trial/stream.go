@@ -30,7 +30,9 @@ const initialize = "initialize"
 func newStream(argv, env []string, cwd string, rec *Record) *streamAgent {
 	return &streamAgent{argv: append(argv[:len(argv):len(argv)], streamFlags...), env: append(env[:len(env):len(env)],
 		// Has the state told in messages of its own (session_state_changed).
-		"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1"),
+		"CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS=1",
+		// Else it reads and writes notes of the person's own sessions.
+		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"),
 		cwd: cwd, rec: rec, events: make(chan Event, 4096)}
 }
 
@@ -121,7 +123,10 @@ func (s *streamAgent) handle(line json.RawMessage) {
 			Description string          `json:"description"`
 		} `json:"request"`
 	}
-	if json.Unmarshal(line, &m) != nil || m.Parent != nil { // a subagent's own talk is not the answer
+	if json.Unmarshal(line, &m) != nil {
+		return
+	}
+	if m.Parent != nil && m.Type != "control_request" { // a subagent's own talk is not the answer
 		return
 	}
 	switch m.Type {
@@ -160,10 +165,16 @@ func (s *streamAgent) handle(line json.RawMessage) {
 			return
 		}
 		// The stream sends the call and leaves the choices to its host.
-		s.events <- Event{Kind: EventAsk, Ask: &Ask{
+		ask := &Ask{
 			Title: fmt.Sprintf("%s: %s", m.Request.ToolName, m.Request.Description), Detail: string(m.Request.Input),
 			Choices: []Choice{{ID: "allow", Name: "Allow once", Kind: "allow_once"}, {ID: "deny", Name: "Deny", Kind: "reject_once"}},
-			Tool:    m.Request.ToolName, Input: m.Request.Input, id: m.RequestID}}
+			Tool:    m.Request.ToolName, Input: m.Request.Input, id: m.RequestID}
+		if m.Parent != nil { // unanswered, it would hold the subagent up for good
+			_ = s.Refuse(ask, "A subagent's call is not put to the person here. Let the main agent make it.")
+			s.events <- Event{Kind: EventRefused, Ask: ask}
+			return
+		}
+		s.events <- Event{Kind: EventAsk, Ask: ask}
 	}
 }
 

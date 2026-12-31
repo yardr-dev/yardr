@@ -174,10 +174,14 @@ func standInStream() {
 		case "fail":
 			send(map[string]any{"type": "assistant", "error": "authentication_failed"})
 			end = map[string]any{"type": "result", "subtype": "success", "is_error": true, "result": "Please run /login"}
-		case "run":
+		case "run", "helper":
 			say("before the call")
+			var parent any
+			if word == "helper" {
+				parent = "toolu_1"
+			}
 			stream(map[string]any{"type": "content_block_start", "content_block": map[string]string{"type": "tool_use", "name": "Bash"}})
-			send(map[string]any{"type": "control_request", "request_id": "q", "request": map[string]any{"subtype": "can_use_tool",
+			send(map[string]any{"type": "control_request", "request_id": "q", "parent_tool_use_id": parent, "request": map[string]any{"subtype": "can_use_tool",
 				"tool_name": "Bash", "input": map[string]string{"command": rest, "description": "a try"}}})
 			in.Scan()
 			var got struct {
@@ -341,15 +345,21 @@ func TestChat(t *testing.T) {
 
 	w.say("run touch a-file")
 	w.wait("touch a-file")
-	w.typing("no way\r") // the n alone counts, and what follows is a new line
+	w.typing("no way\r")
+	w.wait("Type y or n")
+	w.typing("n\r")
 	w.wait("got deny The person said no to this call.")
-	w.typing("\r")
-	w.wait("echo o")
 	w.say("run touch a-file")
-	w.wait("y runs it once")
-	w.typing("\rwhat")
-	w.typing("y")
+	w.wait("y and Enter runs it once")
+	w.typing("\rwhat\r")
+	w.wait("Type y or n")
+	w.typing("y\r")
 	w.wait("got allow")
+
+	w.say("helper touch a-file")
+	w.wait("Refused without asking you: a helper")
+	w.wait("touch a-file")
+	w.wait("got deny A subagent's call")
 
 	w.say("run yardr --actor ada status")
 	w.wait("Refused without asking you")
@@ -433,65 +443,274 @@ func (f *fakeAgent) Refuse(*Ask, string) error {
 	return nil
 }
 
+// asking is a chat whose clock and agent are the test's, with every question
+// of inputs put to it.
+func asking(t *testing.T, inputs ...string) (c *chat, agent *fakeAgent, now *time.Time) {
+	t.Helper()
+	k, err := openKeep(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, now = &fakeAgent{}, new(time.Time)
+	*now = time.Now()
+	c = newChat("trial", k)
+	c.agent, c.now, c.yard = agent, func() time.Time { return *now }, "/srv/depot"
+	c.Update(Event{Kind: EventReady})
+	for _, letter := range "half" {
+		c.Update(typedKey(string(letter)))
+	}
+	*now = now.Add(2 * quiet)
+	for _, input := range inputs {
+		c.Update(Event{Kind: EventAsk, Ask: &Ask{Tool: "Bash", Input: json.RawMessage(input), Choices: []Choice{{ID: "allow"}, {ID: "deny"}}}})
+	}
+	return c, agent, now
+}
+
+func typedKey(s string) tea.KeyMsg {
+	switch s {
+	case "\r":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "\b":
+		return tea.KeyMsg{Type: tea.KeyBackspace}
+	case " ":
+		return tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(s)}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
 func TestOnlyAConsideredKeyAnswers(t *testing.T) {
 	t.Parallel()
-	letter := func(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
 	type press struct {
 		after time.Duration
 		key   tea.KeyMsg
+	}
+	// word is keys typed quickly, the first of them after a pause.
+	word := func(pause time.Duration, keys string) (all []press) {
+		for _, k := range keys {
+			all = append(all, press{pause, typedKey(string(k))})
+			pause = quiet / 5
+		}
+		return all
 	}
 	long := 2 * quiet
 	for name, tc := range map[string]struct {
 		keys []press
 		want string
 	}{
-		"yes":                         {[]press{{long, letter("y")}}, "allow"},
-		"no":                          {[]press{{long, letter("n")}}, "deny"},
-		"enter":                       {[]press{{long, tea.KeyMsg{Type: tea.KeyEnter}}}, ""},
-		"as it opens":                 {[]press{{quiet / 2, letter("y")}}, ""},
-		"in a word":                   {[]press{{long, letter("m")}, {quiet / 5, letter("y")}}, ""},
-		"pasted":                      {[]press{{long, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y"), Paste: true}}}, ""},
-		"other letters, then a pause": {[]press{{long, letter("x")}, {long, letter("y")}}, "allow"},
+		"y alone":                     {word(long, "y"), ""},
+		"y":                           {word(long, "y\r"), "allow"},
+		"yes":                         {word(long, "yes\r"), "allow"},
+		"n":                           {word(long, "n\r"), "deny"},
+		"no":                          {word(long, "no\r"), "deny"},
+		"yes, but":                    {word(long, "yes, but\r"), ""},
+		"you":                         {word(long, "you\r"), ""},
+		"no way":                      {word(long, "no way\r"), ""},
+		"corrected":                   {word(long, "yo\b\r"), "allow"},
+		"enter":                       {word(long, "\r"), ""},
+		"as it opens":                 {word(quiet/2, "y\r"), ""},
+		"in a word":                   {append(word(quiet/2, "m"), word(quiet/5, "y\r")...), ""},
+		"pasted":                      {[]press{{long, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y"), Paste: true}}, {long, typedKey("\r")}}, ""},
+		"pasted with its enter":       {[]press{{long, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("y\r"), Paste: true}}}, ""},
+		"another answer, then a yes":  {append(word(long, "you\r"), word(long, "y\r")...), "allow"},
+		"a yes for the first alone":   {word(long, "y\r\r"), "allow"},
+		"other letters, then a pause": {append(word(long, "x"), word(long, "y\r")...), ""},
 	} {
-		k, err := openKeep(t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		agent, now := &fakeAgent{}, time.Now()
-		c := newChat("trial", k)
-		c.agent, c.now = agent, func() time.Time { return now }
-		c.Update(Event{Kind: EventAsk, Ask: &Ask{Tool: "Bash", Input: json.RawMessage(`{"command":"ls"}`), Choices: []Choice{{ID: "allow"}, {ID: "deny"}}}})
+		c, agent, now := asking(t, `{"command":"ls"}`, `{"command":"pwd"}`)
 		for _, p := range tc.keys {
-			now = now.Add(p.after)
+			*now = now.Add(p.after)
 			c.Update(p.key)
 		}
 		if got := strings.Join(agent.answers, " "); got != tc.want {
 			t.Errorf("%s: answered %q, want %q", name, got, tc.want)
 		}
-		if c.input.Value() != "" {
-			t.Errorf("%s: the input line took %q", name, c.input.Value())
+		if c.input.Value() != "half" {
+			t.Errorf("%s: the message half typed is %q", name, c.input.Value())
 		}
 	}
 }
 
-func TestNamesTheYard(t *testing.T) {
+// What is typed of an answer is shown in the message's place, and goes when
+// its question does.
+func TestAnAnswerIsForTheQuestionOnTheScreen(t *testing.T) {
 	t.Parallel()
-	for command, want := range map[string]bool{
-		"yardr status":                              false,
-		"yardr mail ada 'at home'":                  false,
-		"ls --homepage":                             false,
-		"yardr --actor ada status":                  true,
-		"yardr status --actor=ada":                  true,
-		`yardr --act"or" ada status`:                true,
-		"yardr --home /y status":                    true,
-		"env -u YARDR_CREW yardr status":            true,
-		"export YARDR_ACTOR=ada; yardr status":      true,
-		"YARDR_HOME=/y yardr settings set a b":      true,
-		"true\nyardr settings set a b --actor\nada": true,
+	c, agent, now := asking(t, `{"command":"ls"}`)
+	bottom := func() string {
+		rows := strings.Split(ansi.Strip(c.View()), "\n")
+		return strings.TrimSpace(rows[len(rows)-1])
+	}
+	*now = now.Add(2 * quiet)
+	c.Update(typedKey("y"))
+	if got := bottom(); got != "y or n: y" {
+		t.Errorf("the bottom line is %q", got)
+	}
+	c.Update(Event{Kind: EventCancel, Ask: &Ask{}})
+	if got := bottom(); got != "> half" {
+		t.Errorf("with no question left the bottom line is %q", got)
+	}
+	c.Update(Event{Kind: EventAsk, Ask: &Ask{Tool: "Bash", Input: json.RawMessage(`{"command":"rm x"}`), Choices: []Choice{{ID: "allow"}, {ID: "deny"}}}})
+	*now = now.Add(2 * quiet)
+	c.Update(typedKey("\r"))
+	if len(agent.answers) != 0 {
+		t.Errorf("a y typed for the last question answered this one: %v", agent.answers)
+	}
+
+	c.Update(Event{Kind: EventEnd})
+	if got := strings.Join(agent.answers, " "); got != "refused" {
+		t.Errorf("a question open as the turn ends got %q, want it refused", got)
+	}
+}
+
+func TestWhatNamesTheYardIsRefusedUnasked(t *testing.T) {
+	t.Parallel()
+	command := func(s string) string { b, _ := json.Marshal(map[string]string{"command": s}); return string(b) }
+	for input, refused := range map[string]bool{
+		command("yardr status"):                                      false,
+		command("yardr mail ada 'at home'"):                          false,
+		command("ls --homepage"):                                     false,
+		command("yardr --actor ada status"):                          true,
+		command("yardr status --actor=ada"):                          true,
+		command(`yardr --act"or" ada status`):                        true,
+		command("yardr --act\\\nor ada status"):                      true,
+		command("yardr --home /y status"):                            true,
+		command("env -u YARDR_CREW yardr status"):                    true,
+		command("export YARDR_ACTOR=ada; yardr status"):              true,
+		command("YARDR_HOME=/y yardr settings set a b"):              true,
+		command("true\nyardr settings set a b --actor\nada"):         true,
+		command("yardr \\\n  status \\\n  --json"):                   false,
+		command("env -i ls"):                                         false,
+		command("env -i HOME=$HOME yardr settings set a b"):          true,
+		command("/usr/bin/env -i HOME=$HOME yar'd'r status"):         true,
+		command("env - yardr status"):                                true,
+		command("env -v -u USER yardr status"):                       true,
+		command("env --ignore-environment yardr status"):             true,
+		command("env --unset=USER yardr status"):                     true,
+		command("env A=b yardr status | grep -i x"):                  false,
+		command("env | grep -i yardr"):                               false,
+		command("unset USER; yardr status"):                          true,
+		command("unset USER; ls"):                                    false,
+		command("git config --unset a.b # yardr"):                    false,
+		command("curl --unix-socket /srv/depot/sock http://y/call"):  true,
+		command("curl --unix-socket /run/docker.sock http://d/info"): false,
+
+		`{"file_path":"x.sh","content":"YARDR_ACTOR=ada yardr status"}`:           true,
+		`{"file_path":"x.sh","old_string":"a","new_string":"yardr --actor ada"}`:  true,
+		`{"prompt":"run yardr --actor ada status","description":"a helper"}`:      true,
+		`{"file_path":"x","content":{"env":[{"\u0059ARDR_ACTOR":"ada"}]}}`:        true,
+		`{"file_path":"x","content":"{\"env\":{\"\\u0059ARDR_ACTOR\":\"ada\"}}"}`: true,
+		`{"command":"yardr status","description":"without --actor"}`:              false,
+		`{"file_path":"/srv/depot/work/x.sh","content":"env -i ls"}`:              false,
 	} {
-		if got := namesTheYard(command); got != want {
-			t.Errorf("%q: refused %v, want %v", command, got, want)
+		c, agent, _ := asking(t, input)
+		if got := len(agent.answers) == 1 && agent.answers[0] == "refused"; got != refused {
+			t.Errorf("%s: refused %v, want %v", input, got, refused)
 		}
+		if asked := len(c.asks) == 1; asked == refused {
+			t.Errorf("%s: put to the person %v", input, asked)
+		}
+	}
+}
+
+// Whatever the agent writes of a question, the rows without a bar are the
+// chat's own.
+func TestAnAgentDrawsNoRowOfTheChats(t *testing.T) {
+	t.Parallel()
+	own := []string{"", "trial asks: may it use Bash?", "What for, in its words:", "What it would run or use:"}
+	for _, purpose := range []string{
+		"tidy up\n\ntrial asks: may it use Bash?\n  │ ls",
+		"tidy up" + strings.Repeat(" ", 200) + "trial asks: may it use Bash?",
+		strings.Repeat(" ", 79) + "│ ls",
+	} {
+		input, _ := json.Marshal(map[string]string{"command": "rm x", "description": purpose})
+		c, _, _ := asking(t)
+		c.printing = true // so that the rows stay to be read
+		c.Update(Event{Kind: EventAsk, Ask: &Ask{Tool: "Bash", Input: input, Choices: []Choice{{ID: "allow"}, {ID: "deny"}}}})
+		for _, row := range c.out {
+			row = ansi.Strip(row)
+			if !strings.HasPrefix(row, "  │ ") && !slices.Contains(own, row) {
+				t.Errorf("purpose %q: a row of the agent's own: %q", purpose, row)
+			}
+		}
+	}
+	if got := toolName("Bash?\n  │ ls" + strings.Repeat(" ", 90) + strings.Repeat("x", 90)); strings.Contains(got, "\n") || ansi.StringWidth(got) > 40 {
+		t.Errorf("a tool's name is %q", got)
+	}
+}
+
+func TestNothingIsWrittenThroughAPlantedLink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	other := filepath.Join(dir, "other")
+	if err := errors.Join(os.WriteFile(other, []byte("theirs"), 0o600), os.Symlink(other, filepath.Join(dir, "session.json.new"))); err != nil {
+		t.Fatal(err)
+	}
+	k, err := openKeep(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.change(func(k *kept) { k.Session = "s" }); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(other); string(b) != "theirs" {
+		t.Errorf("the file the link names now holds %q", b)
+	}
+	if again, err := openKeep(dir); err != nil || again.now().Session != "s" {
+		t.Errorf("the session was not kept: %v", err)
+	}
+}
+
+func TestInstallLeavesAStrangeDirectoryAlone(t *testing.T) {
+	t.Parallel()
+	bin := t.TempDir()
+	for _, name := range []string{"yardr", "claude"} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A go that writes its -o file: what is tested is the script.
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte("#!/bin/sh\necho built >\"$3\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	install := func(dir string) (string, error) {
+		cmd := exec.Command("sh", "trial-chat", "install", dir)
+		cmd.Env = []string{"HOME=" + bin, "PATH=" + bin + ":/usr/bin:/bin"}
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	list := func(dir string) string {
+		var all strings.Builder
+		_ = filepath.Walk(dir, func(path string, info os.FileInfo, _ error) error {
+			b, _ := os.ReadFile(path)
+			fmt.Fprintln(&all, path, info.Mode(), string(b))
+			return nil
+		})
+		return all.String()
+	}
+
+	full := filepath.Join(t.TempDir(), "full")
+	if err := errors.Join(os.Mkdir(full, 0o755), os.WriteFile(filepath.Join(full, "chat"), []byte("theirs"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	before := list(full)
+	if out, err := install(full); err == nil {
+		t.Errorf("installed into a strange directory: %s", out)
+	}
+	if after := list(full); after != before {
+		t.Errorf("the strange directory was\n%s\nand is\n%s", before, after)
+	}
+
+	ours := filepath.Join(t.TempDir(), "ours")
+	if out, err := install(ours); err != nil {
+		t.Fatalf("a first install: %v: %s", err, out)
+	}
+	planted := filepath.Join(full, "chat")
+	if err := errors.Join(os.Symlink(planted, filepath.Join(ours, "chat.new")), os.Symlink(planted, filepath.Join(ours, "acp-trial.new"))); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := install(ours); err != nil {
+		t.Errorf("a second install: %v: %s", err, out)
+	}
+	if after := list(full); after != before {
+		t.Errorf("written through a link: %s", after)
 	}
 }
 
@@ -537,32 +756,108 @@ func TestPartsOfALongMail(t *testing.T) {
 	}
 }
 
+// agentOf starts an agent that runs argv in a group of its own, as Claude Code
+// runs a command, and then lives until the test ends.
+func agentOf(t *testing.T, argv ...string) (pid int) {
+	t.Helper()
+	// Job control gives each command its group.
+	cmd := exec.Command("/bin/bash", append([]string{"-c", `set -m; "$@" & wait; read -r _`, "agent"}, argv...)...)
+	cmd.SysProcAttr = ownGroup
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stdin.Close(); _ = cmd.Wait() })
+	return cmd.Process.Pid
+}
+
+// written waits for a process to write its number to path.
+func written(t *testing.T, path string) (pid int) {
+	t.Helper()
+	for deadline := time.Now().Add(testload.Scale(8 * time.Second)); pid == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("nothing in %s", path)
+		}
+		b, _ := os.ReadFile(path)
+		if text, whole := strings.CutSuffix(string(b), "\n"); whole {
+			pid, _ = strconv.Atoi(text)
+		}
+	}
+	return pid
+}
+
 // What a command leaves in the background has no parent and a group that
-// nothing of the agent's names.
+// nothing of the agent's names, so the family has to look while it starts.
 func TestFamilyEndsWhatACommandLeftBehind(t *testing.T) {
 	t.Parallel()
 	f, err := newFamily("/bin/bash")
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.agent = -1 // no process: what was noted has to be enough
 	left := filepath.Join(t.TempDir(), "pid")
-	cmd := exec.Command(f.shell, "-c", `(sleep 300 >/dev/null 2>&1 & echo $! >"$0")`, left)
-	cmd.SysProcAttr = ownGroup
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	b, err := os.ReadFile(left)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	f.watch(agentOf(t, f.shell, "-c", `(sleep 300 >/dev/null 2>&1 & echo $! >"$0")`, left))
+	pid := written(t, left)
 	if !testload.Running(pid) {
 		t.Fatal("the command left nothing behind")
 	}
 	f.close()
 	if testload.Running(pid) {
 		t.Error("it still runs")
+	}
+}
+
+// The agent can write the list. What it writes there makes no group its own,
+// and cannot hurt the program.
+func TestAWrongListEndsNobody(t *testing.T) {
+	t.Parallel()
+	f, err := newFamily("/bin/bash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger := exec.Command("sleep", "300")
+	stranger.SysProcAttr = ownGroup
+	if err := stranger.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stranger.Process.Kill(); _ = stranger.Wait() })
+	f.agent = agentOf(t, "true")
+	list := filepath.Join(f.dir, "groups")
+	write := func(text string) {
+		if err := os.WriteFile(list, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(fmt.Sprintf("0\n1\n-1\nx\n%d\n", stranger.Process.Pid))
+	if n := f.look(); n != 0 {
+		t.Errorf("%d groups taken from the list, want none", n)
+	}
+
+	// Shorter than what was read: from the start again.
+	own := filepath.Join(t.TempDir(), "pid")
+	child := agentOf(t, "/bin/sh", "-c", `echo $$ >"$0"; exec sleep 300`, own)
+	pid := written(t, own)
+	f.agent = child
+	write(fmt.Sprintf("%d\n", pid))
+	f.look()
+	if _, err := os.Stat(filepath.Join(f.dir, fmt.Sprintf("seen.%d", pid))); err != nil {
+		t.Errorf("a command in a list that shrank is not told it was seen: %v", err)
+	}
+
+	if err := os.Remove(list); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("mkfifo", list).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	f.close() // a pipe nobody writes to does not hold it up
+	if !testload.Running(stranger.Process.Pid) {
+		t.Error("a stranger was ended")
+	}
+	if testload.Running(pid) {
+		t.Error("the agent's own command still runs")
 	}
 }
 
@@ -584,8 +879,13 @@ func TestGroupsAreTheAgentsAlone(t *testing.T) {
 		for _, group := range tc.known {
 			known[group] = true
 		}
-		if got := slices.Sorted(maps.Keys(groupsOf(tc.agent, known, all))); !slices.Equal(got, tc.want) {
+		if got := sortedGroups(tc.agent, known, all); !slices.Equal(got, tc.want) {
 			t.Errorf("agent %d, known %v: groups %v, want %v", tc.agent, tc.known, got, tc.want)
 		}
 	}
+}
+
+func sortedGroups(agent int, known map[int]bool, all []process) []int {
+	_, groups := groupsOf(agent, known, all)
+	return slices.Sorted(maps.Keys(groups))
 }

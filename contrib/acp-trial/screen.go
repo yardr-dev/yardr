@@ -21,6 +21,7 @@ var (
 	noticeStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	quietStyle    = lipgloss.NewStyle().Faint(true)
 	plainStyle    = lipgloss.NewStyle()
+	cursorStyle   = lipgloss.NewStyle().Reverse(true)
 )
 
 // firstRow takes the first row of width cells off a line that does not fit in
@@ -120,12 +121,88 @@ func callOf(input json.RawMessage) (command, purpose, others string) {
 	return command, purpose, strings.Join(lines, "\n")
 }
 
-// yardNames finds a command that says who acts or which yard is meant. The
-// quotes and backslashes a shell takes out are out already.
+// yardNames finds text that says who acts or which yard is meant.
 var yardNames = regexp.MustCompile(`--(actor|home)($|[^\w-])|YARDR_(ACTOR|CREW|HOME)`)
 
-func namesTheYard(command string) bool {
-	return yardNames.MatchString(strings.NewReplacer(`"`, "", `'`, "", `\`, "").Replace(command))
+// yardAround finds what takes the crew member's name out of a command's
+// environment, after which yardr takes the login user for the actor, and what
+// speaks to the yard's socket without yardr. It counts only beside the yard.
+var yardAround = regexp.MustCompile(`(^|[^\w.-])env([ \t]+-[^\s;&|]*([ \t]+[^\s;&|-][^\s;&|]*)?)*?[ \t]+(-($|[\s;&|])|-[A-Za-z0]*[iu]|--[iu])` +
+	`|(^|[^\w-])unset($|[^\w-])|--unix-socket`)
+
+// namesTheYard says whether text, a command or a file's, would act as another
+// than the crew member in the yard at home. It is a hint to an agent that
+// means well: there is always another way to write the same.
+func namesTheYard(text, home string) bool {
+	text = strings.ReplaceAll(text, "\\\n", "") // first, as a shell does
+	text = strings.NewReplacer(`"`, "", `'`, "", `\`, "").Replace(text)
+	if yardNames.MatchString(text) {
+		return true
+	}
+	beside := strings.Contains(strings.ToLower(text), "yardr") || home != "" && strings.Contains(text, home)
+	return beside && yardAround.MatchString(text)
+}
+
+// forbidden is the first part of a tool's input that namesTheYard, under the
+// field it is in, or "". The agent's description of the call runs nothing, so
+// what it names is no matter.
+func forbidden(input json.RawMessage, home string) string {
+	var fields map[string]any
+	if json.Unmarshal(input, &fields) != nil {
+		return forbiddenIn(string(input), home)
+	}
+	delete(fields, "description")
+	for _, name := range slices.Sorted(maps.Keys(fields)) {
+		part := forbiddenIn(fields[name], home)
+		switch {
+		case part == "" && namesTheYard(name, home):
+			return name
+		case part != "" && name != "command":
+			return name + ": " + part
+		case part != "":
+			return part
+		}
+	}
+	return ""
+}
+
+// forbiddenIn looks through a decoded value, and through JSON written in a
+// string, where a letter may be escaped.
+func forbiddenIn(value any, home string) string {
+	switch v := value.(type) {
+	case string:
+		if namesTheYard(v, home) {
+			return v
+		}
+		var inner any
+		if t := strings.TrimSpace(v); t != "" && strings.Contains(`{["`, t[:1]) && json.Unmarshal([]byte(t), &inner) == nil {
+			return forbiddenIn(inner, home)
+		}
+	case []any:
+		for _, one := range v {
+			if part := forbiddenIn(one, home); part != "" {
+				return part
+			}
+		}
+	case map[string]any:
+		for _, name := range slices.Sorted(maps.Keys(v)) {
+			if namesTheYard(name, home) {
+				return name
+			}
+			if part := forbiddenIn(v[name], home); part != "" {
+				return part
+			}
+		}
+	}
+	return ""
+}
+
+// oneLine is text that cannot begin a row of its own.
+func oneLine(text string) string { return visible(strings.ReplaceAll(text, "\n", " ")) }
+
+// toolName is a tool's name, short enough to stand in a line of the chat's.
+func toolName(name string) string {
+	return ansi.Truncate(strings.Join(strings.Fields(oneLine(name)), " "), 40, "…")
 }
 
 // bar puts a line in front of every row, so that no text of the agent's can

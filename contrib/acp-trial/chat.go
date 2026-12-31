@@ -42,8 +42,9 @@ You have no handoff and no journal here.
 `
 
 // refusal is what an agent is told of a command the chat does not ask about.
-const refusal = "Refused by the chat, and the person was not asked: the command names an actor or the yard's own variables " +
-	"(--actor, --home, YARDR_ACTOR, YARDR_CREW, YARDR_HOME). A crew member acts as itself. Run yardr without them."
+const refusal = "Refused by the chat, and the person was not asked: the call names an actor or the yard's own variables " +
+	"(--actor, --home, YARDR_ACTOR, YARDR_CREW, YARDR_HOME), or goes round them (env -i, env -u, unset, --unix-socket). " +
+	"A crew member acts as itself. Run yardr without them, and write them into no file."
 
 type chatOptions struct {
 	dir, yardr, yard, home, crew string
@@ -88,6 +89,7 @@ func runChat(ctx context.Context, o chatOptions) error {
 		session = ""
 	}
 	c := newChat(o.crew, k)
+	c.yard = o.yard
 	c.quiet = cmp.Or(o.quiet, quiet)
 	if width, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 		c.resize(width) // what is printed before the first message about it
@@ -187,6 +189,7 @@ type said struct {
 // the row being written, what waits, the state and the input line.
 type chat struct {
 	crew  string
+	yard  string // its home
 	agent chatAgent
 	post  *post
 	keep  *keep
@@ -211,6 +214,7 @@ type chat struct {
 	waiting  []*said
 	asks     []*Ask
 	askedAt  time.Time // when the first of asks was shown
+	answer   string    // what is typed of an answer to it
 	keyAt    time.Time // the last key's
 	stopping bool
 
@@ -221,8 +225,8 @@ type chat struct {
 	gone     bool // the agent
 }
 
-// quiet is how long a question stands, and no key is pressed, before y or n
-// answers it: a word that was being typed when it came must not.
+// quiet is how long a question stands, and no key is pressed, before a key
+// begins an answer: a word that was being typed when it came must not.
 const quiet = time.Second
 
 func newChat(crew string, k *keep) *chat {
@@ -305,7 +309,7 @@ func (c *chat) key(k tea.KeyMsg) tea.Cmd {
 		c.stopping = true
 		c.try(c.agent.Interrupt())
 	case len(c.asks) > 0:
-		c.answer(k.String(), before)
+		c.answerKey(k, before)
 	case k.Type == tea.KeyEnter:
 		c.typed()
 	default:
@@ -316,19 +320,38 @@ func (c *chat) key(k tea.KeyMsg) tea.Cmd {
 	return nil
 }
 
-func (c *chat) answer(key string, before time.Time) {
-	if key != "y" && key != "n" {
+// answerKey takes a key for the answer's own line, which leaves the message
+// in the input line as it is. Only Enter answers.
+func (c *chat) answerKey(k tea.KeyMsg, before time.Time) {
+	if c.answer == "" && (c.keyAt.Sub(c.askedAt) < c.quiet || c.keyAt.Sub(before) < c.quiet) {
 		return
 	}
-	if since := c.keyAt; since.Sub(c.askedAt) < c.quiet || since.Sub(before) < c.quiet {
-		return
+	switch {
+	case k.Paste || k.Alt:
+	case k.Type == tea.KeyRunes || k.Type == tea.KeySpace:
+		c.answer += string(k.Runes)
+	case k.Type == tea.KeyBackspace && c.answer != "":
+		typed := []rune(c.answer)
+		c.answer = string(typed[:len(typed)-1])
+	case k.Type == tea.KeyEnter:
+		c.answered()
 	}
-	a, choice := c.asks[0], c.asks[0].Choices[0]
-	if key == "n" {
+}
+
+func (c *chat) answered() {
+	a, typed := c.asks[0], c.answer
+	c.answer = ""
+	var choice Choice
+	switch typed {
+	case "y", "yes":
+		choice = a.Choices[0]
+		c.print(quietStyle, "Yes, this once.")
+	case "n", "no":
 		choice = a.Choices[1]
 		c.print(quietStyle, "No.")
-	} else {
-		c.print(quietStyle, "Yes, this once.")
+	default:
+		c.notice("That is no answer. Type y or n, and then Enter.")
+		return
 	}
 	c.gap()
 	c.try(c.agent.Answer(a, choice))
@@ -343,13 +366,15 @@ func (c *chat) nextAsk() {
 }
 
 func (c *chat) showAsk() {
-	c.askedAt = c.now()
+	c.askedAt, c.answer = c.now(), "" // what was typed was for another question
 	a := c.asks[0]
 	command, purpose, others := callOf(a.Input)
 	c.gap()
-	c.print(questionStyle, fmt.Sprintf("%s asks: may it use %s?", c.crew, visible(a.Tool)))
+	c.print(questionStyle, fmt.Sprintf("%s asks: may it use %s?", c.crew, toolName(a.Tool)))
 	if purpose != "" {
-		c.print(plainStyle, "What for, in its words: "+visible(purpose))
+		c.print(plainStyle, "What for, in its words:")
+		c.out = append(c.out, bar(oneLine(purpose), c.width)...)
+		c.print(plainStyle, "What it would run or use:")
 	}
 	for _, part := range []string{command, others} {
 		if part != "" {
@@ -444,9 +469,12 @@ func (c *chat) event(e Event) {
 		c.text.Reset() // what was written before a call is not the answer
 		c.endLine()
 		c.tool = e.Text
-		c.print(quietStyle, "· "+visible(e.Text))
+		c.print(quietStyle, "· "+toolName(e.Text))
 	case EventAsk:
 		c.asked(e.Ask)
+	case EventRefused:
+		command, _, others := callOf(e.Ask.Input)
+		c.refused("a helper of the agent's asked to use "+toolName(e.Ask.Tool)+".", strings.TrimSpace(command+"\n"+others))
 	case EventCancel:
 		for i, a := range c.asks {
 			if string(a.id) != string(e.Ask.id) {
@@ -466,11 +494,8 @@ func (c *chat) event(e Event) {
 }
 
 func (c *chat) asked(a *Ask) {
-	command, _, _ := callOf(a.Input)
-	if namesTheYard(command) {
-		c.endLine()
-		c.print(noticeStyle, "Refused without asking you: it names an actor or the yard's own variables.")
-		c.out = append(c.out, bar(command, c.width)...)
+	if part := forbidden(a.Input, c.yard); part != "" {
+		c.refused("it names an actor or the yard's own variables, or goes round them.", part)
 		c.try(c.agent.Refuse(a, refusal))
 		return
 	}
@@ -481,12 +506,21 @@ func (c *chat) asked(a *Ask) {
 	}
 }
 
+func (c *chat) refused(why, part string) {
+	c.print(noticeStyle, "Refused without asking you: "+why)
+	c.out = append(c.out, bar(part, c.width)...)
+}
+
 // ended sends the turn's last message to the yard as the answer.
 func (c *chat) ended(e Event) {
 	if !c.ready {
 		return // it did not start: agentEnded says so
 	}
 	c.endLine()
+	for _, a := range c.asks {
+		c.print(quietStyle, "The turn ended before you answered. The question is refused.")
+		c.try(c.agent.Refuse(a, "The turn ended before the person had answered."))
+	}
 	text := strings.TrimSpace(spoken(c.text.String()))
 	s, stopped := c.turn, c.stopping
 	c.text.Reset()
@@ -609,7 +643,12 @@ func (c *chat) View() string {
 		view = append(view, quietStyle.Render(row))
 	}
 	row, _, _ := firstRow(c.crew+": "+c.status(), c.width-1, false)
-	return strings.Join(append(view, quietStyle.Render(row), c.input.View()), "\n")
+	line := c.input.View()
+	if len(c.asks) > 0 {
+		line, _, _ = firstRow("y or n: "+visible(c.answer), c.width-2, false)
+		line += cursorStyle.Render(" ")
+	}
+	return strings.Join(append(view, quietStyle.Render(row), line), "\n")
 }
 
 func (c *chat) status() string {
@@ -617,11 +656,11 @@ func (c *chat) status() string {
 	case c.gone:
 		return "stopped"
 	case len(c.asks) > 0:
-		return "asking you · y runs it once · n refuses it"
+		return "asking you · y and Enter runs it once · n and Enter refuses it"
 	case c.stopping:
 		return "stopping"
 	case c.tool != "":
-		return "running " + visible(c.tool)
+		return "running " + toolName(c.tool)
 	case !c.ready:
 		return "starting"
 	case c.busy():

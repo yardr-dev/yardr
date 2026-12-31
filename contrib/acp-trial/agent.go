@@ -47,6 +47,7 @@ const (
 	EventReady                    // the agent has started and takes prompts
 	EventMessage                  // the agent began a new message
 	EventCancel                   // the question Ask.id no longer waits
+	EventRefused                  // Ask was refused without being put to anyone
 )
 
 // Event is one thing an agent said.

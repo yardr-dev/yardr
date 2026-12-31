@@ -48,10 +48,24 @@ func (k *keep) change(edit func(*kept)) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(k.path+".new", b, 0o600); err != nil {
+	if err := writeNew(k.path+".new", b); err != nil {
 		return err
 	}
 	return os.Rename(k.path+".new", k.path)
+}
+
+// writeNew writes a file that is this program's own: what stood at path, which
+// may be a link to elsewhere, is taken away first and never written through.
+func writeNew(path string, b []byte) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(b)
+	return errors.Join(err, f.Close())
 }
 
 func (k *keep) now() kept {

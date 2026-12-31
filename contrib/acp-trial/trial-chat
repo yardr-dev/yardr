@@ -18,7 +18,16 @@ quoted() {
   printf "'"
 }
 
+# ours says whether $dir is what an earlier install made.
+ours() {
+  [ -f "$dir/acp-trial" ] && [ ! -L "$dir/acp-trial" ] && [ -f "$dir/chat" ] && [ ! -L "$dir/chat" ] &&
+    grep -qxF "$mark" "$dir/chat"
+}
+
 install() {
+  if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>&1)" ] && ! ours; then
+    fail "$dir is not empty and holds no chat that install made. Nothing in it was changed. Name another directory"
+  fi
   # The chat file holds where things are now, since it may be started from an
   # app or a window that has another PATH.
   yardr=$(command -v yardr) || fail "yardr is not on PATH"
@@ -27,14 +36,15 @@ install() {
   mkdir -p "$dir"
   dir=$(cd "$dir" && pwd)
   chmod 700 "$dir"
-  mkdir -p "$dir/work"
   model=$(sed -n 's/^model=//p' "$dir/chat" 2>/dev/null) || model="claude-opus-5-6" # a first install
   # Renamed into place, so that a chat that is open keeps the program it runs.
+  # What stands at a .new name goes first: it may be a link to elsewhere.
+  rm -f "$dir/acp-trial.new" "$dir/chat.new"
   (cd "$here" && go build -o "$dir/acp-trial.new" .)
   mv "$dir/acp-trial.new" "$dir/acp-trial"
   {
     echo '#!/bin/sh'
-    echo '# A chat with the crew member trial. -new starts a new session.'
+    echo "$mark"
     echo "model=$model"
     echo "dir=$(quoted "$dir")"
     echo "exec \"\$dir/acp-trial\" -speak stream -chat \"\$dir\" -crew trial -yardr $(quoted "$yardr") \\"
@@ -42,6 +52,7 @@ install() {
   } >"$dir/chat.new"
   chmod 700 "$dir/chat.new"
   mv "$dir/chat.new" "$dir/chat"
+  mkdir -p "$dir/work"
   echo "yardr:  $yardr"
   echo "yard:   $yard"
   echo "claude: $claude"
@@ -67,6 +78,7 @@ remove() {
 [ $# -eq 2 ] || { sed -n '5,6s/^# *//p' "$0" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 dir=$2
+mark='# A chat with the crew member trial. -new starts a new session.'
 case $1 in
   install) install ;;
   remove) remove ;;
