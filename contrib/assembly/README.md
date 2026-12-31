@@ -49,12 +49,13 @@ or moves the branch, the base or the worktree. With
 as they are) it then makes the branch one commit, so that the commit the tests
 run on is the commit that lands: a Conventional Commit written from the bead,
 `<type>[(<scope>)][!]: <bead title> (<bead id>)`, then the branch's messages
-without their trailers, then the `BREAKING CHANGE:` lines the branch carried,
-a `Refs:` line for each issue the bead is linked to, `Yardr-Bead:` and the
-distinct `Yardr-Agent:` values (docs/line.md, "Landing by squash", has the
-type, the scope and the rest). Every type of bead is squashed but a train,
-which lands by rebase in either mode so that the base gets the commit of each
-child. Any other value of `YARDR_LAND` holds the bead before anything moves.
+without their trailers, then the `BREAKING CHANGE:` lines the branch carried
+in a paragraph of their own, a `Fixes:` or `Refs:` line for each issue the bead
+is linked to, `Yardr-Bead:` and the distinct `Yardr-Agent:` values
+(docs/line.md, "Landing by squash", has the type, the scope and the rest).
+Every type of bead is squashed but a train, which lands by rebase in either
+mode so that the base gets the commit of each child. Any other value of
+`YARDR_LAND` holds the bead before anything moves.
 It then runs the
 depot's test command (`YARDR_TEST`,
 from `yardr depot add --test`) in the worktree, on exactly what will land,

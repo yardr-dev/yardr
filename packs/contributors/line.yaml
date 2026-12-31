@@ -270,7 +270,7 @@ sources:
       # A close ends the bead in any stage that holds an open one,
       # except approved, which is the assembly's to close. A close for
       # a bead waiting there — the yard's own, from the landing's
-      # "Fixes #n", or a person's — matches no line here, and an event
+      # "Fixes: #n", or a person's — matches no line here, and an event
       # the table has no line for moves and logs nothing, so it can
       # never cut an assembly between its push and its advance to
       # merged, where the assembly closes the bead itself. A manual

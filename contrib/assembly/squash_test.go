@@ -334,7 +334,7 @@ func TestSquashMessage(t *testing.T) {
 				{msg: "Tidy\n\nBREAKING-CHANGE: the old key means something else now\nYardr-Bead: r-7\n" + reviewerTrailer + "\n", files: map[string]string{"internal/store/g.go": "g\n"}},
 			},
 			subject: "feat(store)!: Add the flag (r-7)",
-			body: "Add the flag\n\nTidy\n\nBREAKING CHANGE: --old is gone;\nuse --new.\nBREAKING-CHANGE: the old key means something else now\n" +
+			body: "Add the flag\n\nTidy\n\nBREAKING CHANGE: --old is gone;\nuse --new.\nBREAKING-CHANGE: the old key means something else now\n\n" +
 				"Yardr-Bead: r-7\n" + builderTrailer + "\n" + reviewerTrailer,
 		}, {
 			// A wrapped line of a note that starts with a word and a colon is
@@ -347,7 +347,7 @@ func TestSquashMessage(t *testing.T) {
 			},
 			subject: "feat(store)!: Change the cards (r-21)",
 			body: "Decline once\n\nRename a key\n\nBREAKING CHANGE: a declined card is not offered again, even once\napproved: ask again with\n`yardr bead ask`.\n" +
-				"BREAKING CHANGE: the old key is\ngone: set the other\nYardr-Bead: r-21\n" + builderTrailer + "\n" + reviewerTrailer,
+				"BREAKING CHANGE: the old key is\ngone: set the other\n\nYardr-Bead: r-21\n" + builderTrailer + "\n" + reviewerTrailer,
 		}, {
 			// A wrapped line with no colon, with the trailers straight under
 			// it, is the note's too: the paragraph is the commit's trailers
@@ -355,7 +355,7 @@ func TestSquashMessage(t *testing.T) {
 			id: "r-22", title: "Move the key", typ: "task", labels: []string{"kind:feat"},
 			commits: []commit{{msg: "Move the key\n\nBREAKING CHANGE: the old key is\ngone, set the other\nYardr-Bead: r-22\n" + builderTrailer + "\n", files: map[string]string{"internal/store/f.go": "f\n"}}},
 			subject: "feat(store)!: Move the key (r-22)",
-			body:    "Move the key\n\nBREAKING CHANGE: the old key is\ngone, set the other\nYardr-Bead: r-22\n" + builderTrailer,
+			body:    "Move the key\n\nBREAKING CHANGE: the old key is\ngone, set the other\n\nYardr-Bead: r-22\n" + builderTrailer,
 		}, {
 			// A bead that came back red is squashed again: the first squash
 			// gives up its subject line and its footer, the merge of main
@@ -368,6 +368,20 @@ func TestSquashMessage(t *testing.T) {
 			},
 			subject: "feat(store): Keep the title (r-8)",
 			body:    "Add the thing\n\nMerge main\n\nFix it after the red run\n\nYardr-Bead: r-8\n" + builderTrailer + "\n" + reviewerTrailer,
+		}, {
+			// So is one whose footer has a note and a short issue line: the
+			// second squash knows both and writes each once, the note from the
+			// commits and the issue from the bead's links.
+			id: "r-23", title: "Keep the widget", typ: "task", labels: []string{"kind:feat"}, origin: "https://github.com/acme/widgets.git",
+			links: oneLink("r-23", "tracks", "github", "https://github.com/acme/widgets/issues/7"),
+			commits: []commit{
+				{msg: "feat(store)!: Keep the widget (r-23)\n\nAdd the thing\n\nBREAKING CHANGE: the old key is gone\n\nFixes: #7\nYardr-Bead: r-23\n" + builderTrailer + "\n", files: map[string]string{"internal/store/h.go": "h\n"}},
+				{merge: true},
+				{msg: "Fix it after the red run\n\nYardr-Bead: r-23\n" + reviewerTrailer + "\n", files: map[string]string{"internal/store/i.go": "i\n"}},
+			},
+			subject: "feat(store)!: Keep the widget (r-23)",
+			body: "Add the thing\n\nMerge main\n\nFix it after the red run\n\nBREAKING CHANGE: the old key is gone\n\nFixes: #7\n" +
+				"Yardr-Bead: r-23\n" + builderTrailer + "\n" + reviewerTrailer,
 		}, {
 			// The links of a bead: the tracked issue first, then the related
 			// one, and a bead of another yard it is at is no issue. The one
@@ -383,13 +397,13 @@ func TestSquashMessage(t *testing.T) {
 			links:   oneLink("r-14", "tracks", "github", "https://github.com/acme/widgets/issues/7"),
 			commits: []commit{{msg: "x\n", files: map[string]string{"x.txt": "x\n"}}},
 			subject: "chore: Fix the widget (r-14)",
-			body:    "x\n\nFixes #7\nYardr-Bead: r-14",
+			body:    "x\n\nFixes: #7\nYardr-Bead: r-14",
 		}, {
 			id: "r-15", title: "Note the widget", typ: "task", origin: "https://github.com/acme/widgets.git",
 			links:   oneLink("r-15", "relates", "github", "https://github.com/acme/widgets/issues/7"),
 			commits: []commit{{msg: "x\n", files: map[string]string{"x.txt": "x\n"}}},
 			subject: "chore: Note the widget (r-15)",
-			body:    "x\n\nRefs #7\nYardr-Bead: r-15",
+			body:    "x\n\nRefs: #7\nYardr-Bead: r-15",
 		}, {
 			// Every other linked issue keeps its URL: another repository's,
 			// a pull request, another source's.
@@ -425,7 +439,7 @@ func TestSquashMessage(t *testing.T) {
 			links:   oneLink("r-20", "tracks", "github", "https://github.com/acme/widgets/issues/7"),
 			commits: []commit{{msg: "x\n", files: map[string]string{"x.txt": "x\n"}}},
 			subject: "chore: Fix from the scp clone (r-20)",
-			body:    "x\n\nFixes #7\nYardr-Bead: r-20",
+			body:    "x\n\nFixes: #7\nYardr-Bead: r-20",
 		}, {
 			// The two reads of yardr: its error is on stdout, exit 3 (--json).
 			id: "r-10", title: "Read the bead", typ: "task", yardr: unreadableBead,
@@ -491,6 +505,12 @@ func TestSquashMessage(t *testing.T) {
 
 			if subject != c.subject || body != c.body {
 				t.Errorf("%s:\nsubject %q\nwant    %q\nbody:\n%s\nwant:\n%s", c.id, subject, c.subject, body, c.body)
+			}
+			// Committed as a landing commits it and asked for its trailer as a
+			// builder asks the commit it starts from.
+			landed := y.run(y.repo, "git", subject+"\n\n"+body+"\n", "commit-tree", "-p", "main", "-F", "-", "main^{tree}")
+			if got := y.git(y.repo, "log", "-1", "--format=%(trailers:key=Yardr-Bead,valueonly)", landed); got != c.id {
+				t.Errorf("%s: git reads Yardr-Bead %q from the message, want %q", c.id, got, c.id)
 			}
 		})
 	}
@@ -644,6 +664,7 @@ review: keep the operator's candidates
 Document the withholding
 
 BREAKING CHANGE: a device that is not the operator's no longer receives candidates
+
 Refs: https://github.com/acme/widgets/issues/7
 Refs: https://linear.app/acme/issue/ACM-9
 Yardr-Bead: r-2

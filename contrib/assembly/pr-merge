@@ -168,11 +168,15 @@ head=$(printf '%s' "$pr" | jq -r '.headRefOid // empty')
 #   <each commit's message since <base>, oldest first, its trailers removed>
 #
 #   BREAKING CHANGE: <as a commit carried it, each>
-#   Fixes #<n> for an issue of this repository the bead tracks, Refs #<n>
+#
+#   Fixes: #<n> for an issue of this repository the bead tracks, Refs: #<n>
 #   for one it relates to, one line each; Refs: <url> for every other
 #   linked issue (another repository's, a pull, another source's)
 #   Yardr-Bead: <bead id>
 #   Yardr-Agent: <each distinct one on the branch, first seen first>
+#
+# Git reads a paragraph as trailers only when every line is one, so the notes
+# stand apart from the trailers under them and a short issue line has a colon.
 #
 # The type is the bead's kind: label, else fix for a bug and chore for the
 # rest. The scope is derived from the diff, never chosen: the last element of
@@ -236,7 +240,7 @@ squash_message() {
   # Its error is on stdout as well.
   sq_linkjson=$("$Y" link list "$sq_bead" --json) || { ERR="listing the links of $sq_bead failed: $(printf '%s' "$sq_linkjson" | head -c 500)"; return 1; }
   # The depot's own repository, as owner/repo, read from its origin: an
-  # issue of it that the bead links to is named short (Fixes #n, Refs #n),
+  # issue of it that the bead links to is named short (Fixes: #n, Refs: #n),
   # so the commit shows on the issue's page, where a closing word on
   # another repository's issue could not close. No origin, or one that
   # names no GitHub repository, leaves every link a Refs: URL: the landing
@@ -287,11 +291,11 @@ squash_message() {
     }
     END {
       for (i = 1; i <= nt; i++) {
-        if (tracknum[i] != "") print "Fixes #" tracknum[i]
+        if (tracknum[i] != "") print "Fixes: #" tracknum[i]
         else print "Refs: " tracked[i]
       }
       for (i = 1; i <= nr; i++) {
-        if (relnum[i] != "") print "Refs #" relnum[i]
+        if (relnum[i] != "") print "Refs: #" relnum[i]
         else print "Refs: " related[i]
       }
     }
@@ -405,7 +409,7 @@ squash_message() {
   SQ_SUBJECT="$SQ_SUBJECT: $sq_title ($sq_bead)"
 
   sq_footer=$({
-    [ -z "$sq_break" ] || printf '%s\n' "$sq_break"
+    [ -z "$sq_break" ] || printf '%s\n\n' "$sq_break"
     [ -z "$sq_refs" ] || printf '%s\n' "$sq_refs"
     printf 'Yardr-Bead: %s\n' "$sq_bead"
     [ -z "$sq_agents" ] || printf '%s\n' "$sq_agents" | sed 's/^/Yardr-Agent: /'

@@ -715,12 +715,16 @@ from the bead, with the bead's id as a trailing reference, as GitHub's
 each with its own trailers removed, separated by a blank line>
 
 BREAKING CHANGE: <as a commit carried it>
-Fixes #<n> (an issue of this repository the bead tracks)
-Refs #<n> (one of this repository it relates to)
+
+Fixes: #<n> (an issue of this repository the bead tracks)
+Refs: #<n> (one of this repository it relates to)
 Refs: <any other linked issue's url>
 Yardr-Bead: <bead id>
 Yardr-Agent: <agent>
 ```
+
+The blank line and the colons are for git, which reads a paragraph as
+trailers only when every line is one.
 
 - **type**: the bead's label `kind:<type>` (`feat`, `fix`, `docs`,
   `refactor`, `test`, `perf` or `chore`; the yardmaster sets it with the
@@ -743,10 +747,10 @@ Yardr-Agent: <agent>
   carried it, so a wrapped line that starts `word:` stays with it. A
   builder or a reviewer writes one for a change that breaks a user's setup
   or a command's behaviour.
-- **`Fixes #<n>` / `Refs #<n>` / `Refs:`**: one line for each issue outside
+- **`Fixes: #<n>` / `Refs: #<n>` / `Refs:`**: one line for each issue outside
   the yard the bead is linked to (`yardr link list`), the tracked ones
   first, then each one it relates to. An issue of the depot's own GitHub
-  repository is named short — `Fixes #<n>` when the bead tracks it, `Refs
+  repository is named short — `Fixes: #<n>` when the bead tracks it, `Refs:
   #<n>` when it relates to it — so the commit shows on the issue's page.
   The closing word closes the issue again when the base reaches GitHub,
   beside the hooks that already moved it at the landing
