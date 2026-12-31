@@ -13,7 +13,10 @@
 # seconds of tests. It is also what a wagon of a train passes to land on
 # its train's branch. A plain run is never raced: the race detector runs at
 # landing only (docs/testing.md R4), so a plain run tests with a plain go
-# test. After selection come gofmt and shellcheck, then one compute ticket
+# test. The tests of the changed test files of the store, dispatch, web and cli
+# suites it runs a second time over the socket (plainrun), so that a test that
+# needs the store in its own process fails there, not first at the landing.
+# After selection come gofmt and shellcheck, then one compute ticket
 # for the other checks and the tests: those two compile nothing, so a
 # finding of theirs fails the run without a wait in the queue.
 # A race run or a plain run covering at least 70% of the packages asks
@@ -2524,6 +2527,7 @@ addblackbox() {
 # The suites a landing runs again through the unix-socket client: every yardr
 # command reaches the yard that way, and a refusal comes back as plain text
 # there, so a command that works in the process can fail through the server.
+# A plain run runs their changed tests that way too (plainrun).
 socketsuites='store dispatch web cli'
 # whole is a landing's run, after a line that says why it is that ($1),
 # and the end of the run. Without $2 it is the whole suite; with $2
@@ -2932,6 +2936,15 @@ built() {
   nohostnames
   staticchecked
 }
+# changedtests prints the names of the tests in the changed _test.go files
+# directly in internal/<suite> ($1) that are still there, joined by | as -run
+# takes them, and nothing where there are none. TestMain is no test.
+changedtests() {
+  awk -F/ -v suite="$1" 'NF == 3 && $1 == "internal" && $2 == suite && $3 ~ /_test\.go$/' "$tmp/changed" |
+    while IFS= read -r file; do
+      [ ! -f "$file" ] || sed -n 's/^func \(Test[A-Za-z0-9_]*\)(.*/\1/p' "$file"
+    done | grep -vx TestMain | sort -u | paste -s -d '|' -
+}
 plainrun() {
   built
   if [ "$1" = module ]; then
@@ -2958,9 +2971,22 @@ plainrun() {
   # having ended in whole.
   # shellcheck disable=SC2086
   echo "test: testing, without -race, what changed, what imports it and what reads it:" $pkgs
+  # A test can pass with the store in its own process and fail through the
+  # socket client, which lacks what only the store has, and the landing would
+  # be the first run to say so, after its wait and its race leg. So the tests
+  # of the changed test files run over the socket as well, and those alone:
+  # the whole suites stay the landing's, as the cli suite takes minutes there.
+  over=
+  for s in $socketsuites; do
+    [ -z "$(changedtests "$s")" ] || over="$over $s"
+  done
+  [ -z "$over" ] || echo "test: running the changed tests of$over over the socket too"
   [ -z "$YARDR_TEST_PLAN" ] || exit 0
   # shellcheck disable=SC2086
   again go test $pkgs
+  for s in $over; do
+    again env YARDR_TEST_RPC=1 go test -run="^($(changedtests "$s"))\$" "./internal/$s/"
+  done
 }
 # The outer gate owns the selection, watchdog, summary and the checks ahead
 # of the ticket (ticket). The worker runs only the chosen steps, even when

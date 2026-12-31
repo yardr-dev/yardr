@@ -1296,6 +1296,9 @@ func TestYardTestSelects(t *testing.T) {
 	// base: the row fills it in before it compares.
 	const sincePH = "\x00since\x00"
 	const shortPH = "\x00short\x00"
+	// What a row writes into a test file it changes: two tests, and a TestMain
+	// and a helper, which the socket step runs neither of.
+	const changedTest = "package p\n\nfunc TestMain(m *testing.M) {}\n\nfunc TestCard(t *testing.T) {}\n\nfunc TestAsk(t *testing.T) {}\n\nfunc testHelper(t *testing.T) {}\n"
 	// selectsFixture is one row's copy of the module the script runs
 	// against: its own directory, and the shared base commit with the words
 	// the script prints for them.
@@ -1329,6 +1332,9 @@ func TestYardTestSelects(t *testing.T) {
 		// internal/web stands alone: touching it selects web itself, and the
 		// gate runs the socket leg for a selection that holds it.
 		write("internal/web/p.go", "package p\n")
+		// A test file of internal/cli that no row changes: the socket step over
+		// a changed one leaves its test out.
+		write("internal/cli/other_test.go", "package p\n\nfunc TestOther(t *testing.T) {}\n")
 		// A package that embeds a file, one that imports it, and one alone.
 		write("emb/p.go", "package emb\n\nimport _ \"embed\"\n\n//go:embed a.txt\nvar A string\n")
 		write("emb/a.txt", "a\n")
@@ -1399,6 +1405,9 @@ func TestYardTestSelects(t *testing.T) {
 			text := "changed\n"
 			if strings.HasSuffix(name, ".go") {
 				text = "package p\n\nvar Changed int\n"
+			}
+			if strings.HasSuffix(name, "_test.go") {
+				text = changedTest
 			}
 			if name == "go.mod" {
 				text = "module m.test/m\n\ngo 1.21\n\n// changed\n"
@@ -1501,10 +1510,12 @@ func TestYardTestSelects(t *testing.T) {
 		// writers, and rpc imports only the store: the reads row runs it on
 		// any .go change under internal/, here a package nothing imports. A
 		// non-Go file under internal/ that no row of its own names matches
-		// no row, as before the internal/ row, and tests everything.
-		{"a go file under internal/", []string{"internal/dispatch/p.go"}, []string{
-			pre + "internal/dispatch/p.go changed: read by the tests of internal/rpc",
-			testedNoRace + " m.test/m/internal/dispatch m.test/m/internal/rpc"}},
+		// no row, as before the internal/ row, and tests everything. The package
+		// is a socket suite with a test file the change leaves alone, so
+		// product code alone runs nothing over the socket.
+		{"a go file under internal/", []string{"internal/cli/p.go"}, []string{
+			pre + "internal/cli/p.go changed: read by the tests of internal/rpc",
+			testedNoRace + " m.test/m/internal/cli m.test/m/internal/rpc"}},
 		{"a testdata file under internal/ with no row of its own", []string{"internal/dispatch/testdata/probe.json"}, []string{
 			pre + "internal/dispatch/testdata/probe.json is read by no known package: testing everything"}},
 		// The root package's scans read every .go file and every import, and
@@ -1569,6 +1580,15 @@ func TestYardTestSelects(t *testing.T) {
 		{"a test file", []string{"alone/p_test.go", "docs/web.md"}, []string{
 			pre + "docs/web.md changed: read by the tests of .",
 			testedNoRace + " m.test/m m.test/m/alone"}},
+		// The tests of a changed test file of a socket suite run over the socket
+		// too: a file directly in the suite, not below it, and still there.
+		{"test files of two socket suites, and one below a third", []string{"internal/cli/p_test.go", "internal/store/p_test.go", "internal/web/testdata/p_test.go"}, []string{
+			pre + "internal/cli/p_test.go and 2 more under internal/ changed: read by the tests of internal/rpc",
+			testedNoRace + " m.test/m/internal/cli m.test/m/internal/rpc m.test/m/internal/store",
+			pre + "running the changed tests of store cli over the socket too"}},
+		{"a deleted test file of a socket suite", []string{"-internal/cli/other_test.go"}, []string{
+			pre + "internal/cli/other_test.go changed: read by the tests of internal/rpc",
+			testedNoRace + " m.test/m/internal/cli m.test/m/internal/rpc"}},
 		// go.mod moves every package: no selection, and no go list for one.
 		{"go.mod", []string{"go.mod", "docs/web.md"}, []string{
 			pre + "go.mod or go.sum changed; testing every package"}},
@@ -1705,7 +1725,9 @@ func TestYardTestSelects(t *testing.T) {
 	}
 	// Run, not planned, a plain run tests its selection with a go test that
 	// has no -race, whatever it changed (docs/testing.md R4), and so does a
-	// landing of nothing compiled: without vet for linux or socket suites.
+	// landing of nothing compiled: without vet for linux or a socket leg. A
+	// plain run then runs the tests of a changed test file of a socket suite,
+	// and those alone, over the socket.
 	// The selection is the packages the table's rows name for the changed
 	// files, the root package's among them; a file no row knows and go.mod
 	// make it every package. Each run shares the fixture's ticket. The go
@@ -1730,10 +1752,11 @@ func TestYardTestSelects(t *testing.T) {
 			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test m.test/m"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m"}},
 		// A landing races compiled code; a plain run does not.
-		{"a plain run of a go file runs without -race", nil, []string{"alone/p.go"},
+		{"a plain run of a go file and a cli test runs without -race, the test over the socket too", nil, []string{"alone/p.go", "internal/cli/p_test.go"},
 			pre + "what changed" + sincePH + plainWhy,
-			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test m.test/m/alone"},
-			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m/alone"}},
+			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test m.test/m/alone m.test/m/internal/cli m.test/m/internal/rpc", "rpc test -run=^(TestAsk|TestCard)$ ./internal/cli/"},
+			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "go build ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test m.test/m/alone m.test/m/internal/cli m.test/m/internal/rpc",
+				"env YARDR_TEST_RPC=1 go test -run=^(TestAsk|TestCard)$ ./internal/cli/"}},
 		{"a plain run of a file no row knows tests every package without -race", nil, []string{"contrib/x.txt"},
 			pre + "what changed" + sincePH + plainWhy,
 			[]string{"vet ./...", "build ./...", hostScanCall, staticCall, "test ./..."},
@@ -1751,7 +1774,7 @@ func TestYardTestSelects(t *testing.T) {
 			fx := rowFixture(t)
 			realGo := needTool(t, "go")
 			fake, _ := fakeBins(t, map[string]string{
-				"go": "#!/bin/sh\nif [ \"$1\" = list ]; then HOME=$REAL_HOME exec \"$REAL_GO\" \"$@\"; fi\necho \"${GOOS:+$GOOS }$*\" >>\"$FAKE/calls\"\n",
+				"go": "#!/bin/sh\nif [ \"$1\" = list ]; then HOME=$REAL_HOME exec \"$REAL_GO\" \"$@\"; fi\necho \"${YARDR_TEST_RPC:+rpc }${GOOS:+$GOOS }$*\" >>\"$FAKE/calls\"\n",
 			})
 			home := t.TempDir()
 			env := append([]string{"YARDR_TEST_PLAN=", "HOME=" + home, "REAL_HOME=" + os.Getenv("HOME"), "FAKE=" + fake, "REAL_GO=" + realGo, pathWith(fake)}, c.env...)
@@ -1800,7 +1823,7 @@ func TestYardTestSelects(t *testing.T) {
 		steps   []string
 		load    []string // the machine's load, where a row means one: else the quiet one scriptEnv pins
 	}{
-		{"a landing over internal/cli starts the socket leg over internal/cli alone", "internal/cli/p.go", "internal/cli/p.go changed", selectionSuffix, runSocketCLI,
+		{"a landing over a cli test starts the socket leg over internal/cli alone, with no step of its own for the test", "internal/cli/p_test.go", "internal/cli/p_test.go changed", selectionSuffix, runSocketCLI,
 			[]string{"vet ./...", "linux vet ./...", hostScanCall, staticCall, "test -race " + selCLI, "rpc test ./internal/cli/"},
 			[]string{"go list -test ./...", "gofmt -l .", "shellcheck", "go vet ./...", "env GOOS=linux go vet ./...", "sleep budgets", "file size budgets", "tell sites", "redaction marker scan", hostScanStep, staticStep, "go test -race " + selCLI,
 				"env YARDR_TEST_RPC=1 go test ./internal/cli/"}, nil},

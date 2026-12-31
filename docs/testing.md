@@ -292,7 +292,12 @@ quiet whole-suite run (R6). A builder or reviewer can request an earlier race
 check with `contrib/burn/burn -r` (R2). A plain `.yardr/test` run by a builder
 or reviewer tests the same selection without `-race`, says so in its first
 line (`testing without -race (race runs at landing only, docs/testing.md
-R4)`), and leaves R1 to the quiet run. A race fails the landing without a
+R4)`), and leaves R1 to the quiet run. After a selection (not a run that tests
+every package), it also runs over the socket (`YARDR_TEST_RPC=1`) the tests of
+the changed `_test.go` files of the `store`, `dispatch`, `web` and `cli`
+suites, those files' tests alone, and says so in a line, so that a test that
+needs the store in its own process fails there, not first in the landing's
+socket leg (R5). A race fails the landing without a
 rerun and sends the bead back to its builder. A builder checking concurrent
 code can run `YARDR_LANDING=1 sh .yardr/test` to check for races earlier.
 The reason for leaving the detector to landing was the cost of waiting.
