@@ -348,17 +348,17 @@ func TestDevicePairOverTheLinkWithNoListener(t *testing.T) {
 	cfg := config.At(yardEnv(t, st)["YARDR_HOME"])
 	ctx := context.Background()
 
-	sayLink(t, cfg, edgelink.State{URL: srv.URL, Handle: "mckean", Since: time.Now(), Reason: edgelink.DownPings, Ups: 1})
+	sayLink(t, cfg, edgelink.State{URL: srv.URL, Handle: "noor", Since: time.Now(), Reason: edgelink.DownPings, Ups: 1})
 	refusedAs(t, st, "jo", "this yard has no listener, so no device can call it with a code: ", "user", "device", "pair", "jo", "phone")
 
-	sayLink(t, cfg, edgelink.State{URL: srv.URL, Handle: "mckean", Up: true, Since: time.Now(), Ups: 1})
+	sayLink(t, cfg, edgelink.State{URL: srv.URL, Handle: "noor", Up: true, Since: time.Now(), Ups: 1})
 	yard, err := store.Load(cfg.PeerKey())
 	if err != nil {
 		t.Fatal(err)
 	}
 	u := rpc.NewUserServer(own, func(context.Context) string { return "south" }, nil)
 	l := &edgelink.Link{
-		Edge: store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "mckean"},
+		Edge: store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "noor"},
 		Key:  yard, Handler: u.Handler(), HTTP: srv.Client(),
 		Backoff: 10 * time.Millisecond, BackoffMax: 20 * time.Millisecond,
 	}
@@ -369,8 +369,8 @@ func TestDevicePairOverTheLinkWithNoListener(t *testing.T) {
 
 	out := mustAs(t, st, "jo", "user", "device", "pair", "jo", "phone", "--qr")
 	m := devicePairShown.FindStringSubmatch(out)
-	if m == nil || m[1] != srv.URL || m[2] != "mckean/edgeyard" {
-		t.Fatalf("device pair over the link shows no code at %s, for the yard mckean/edgeyard:\n%s", srv.URL, out)
+	if m == nil || m[1] != srv.URL || m[2] != "noor/edgeyard" {
+		t.Fatalf("device pair over the link shows no code at %s, for the yard noor/edgeyard:\n%s", srv.URL, out)
 	}
 	if !strings.Contains(out, "█") {
 		t.Fatalf("device pair over the link --qr draws no QR code:\n%s", out)
@@ -419,8 +419,8 @@ func TestDevicePairOverTheLinkWithNoListener(t *testing.T) {
 	// address, and the QR code holds both with the code.
 	var opened devicePaired
 	out = mustAs(t, st, "jo", "user", "device", "pair", "jo", "laptop", "--json")
-	if err := json.Unmarshal([]byte(out), &opened); err != nil || opened.Address != srv.URL || opened.Yard != "mckean/edgeyard" ||
-		opened.QR != srv.URL+"#"+opened.Code+"#mckean/edgeyard#"+opened.ChannelKey || len(opened.ChannelKey) != 43 {
+	if err := json.Unmarshal([]byte(out), &opened); err != nil || opened.Address != srv.URL || opened.Yard != "noor/edgeyard" ||
+		opened.QR != srv.URL+"#"+opened.Code+"#noor/edgeyard#"+opened.ChannelKey || len(opened.ChannelKey) != 43 {
 		t.Fatalf("device pair over the link --json: %+v, %v\n%s", opened, err, out)
 	}
 	if err := yardkey.VerifyChannelKey(store.Public(yard), opened.ChannelKey, opened.ChannelSignature); err != nil {

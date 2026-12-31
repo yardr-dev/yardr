@@ -45,8 +45,8 @@ with --json it is the field token.
 --url is the address the device will reach this yard at. The yard does not
 know it, since a proxy or a tunnel of yours may stand in front: it is
 printed with the token, to hand both over together.`,
-		Example: `  yardr user device add mckean phone
-  yardr user device add mckean laptop --url https://mac.example.net`,
+		Example: `  yardr user device add noor phone
+  yardr user device add noor laptop --url https://mac.example.net`,
 		RunE: func(c *cobra.Command, args []string) error {
 			st, err := a.store(c.Context())
 			if err != nil {

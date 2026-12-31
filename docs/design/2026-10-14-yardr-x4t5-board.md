@@ -81,7 +81,7 @@ Nothing in the store marks a page scripted — `BlobRef` carries hash, type and 
 
 ```sh
 $ yardr bead note yardr-9c2k "Footplate head mockup, third pass." --file page.html
-note 12 on yardr-9c2k  ◆ 1 page: /home/mckean/.yardr/blobs/9f31…
+note 12 on yardr-9c2k  ◆ 1 page: /home/noor/.yardr/blobs/9f31…
 ```
 
 On `/beads/yardr-9c2k` the note's words stand with `page 9f31…` beneath them; following it opens the mockup, scripts dead, in the reader's browser. In footplate the same note on the bead's card is a row — `page, 41 KB` with Open — and Open shows the same bytes in the system browser; the same file on mail is the row without Open, saying pages open from notes. In `--json` the note has `files: [{hash, type: "text/html; charset=utf-8", bytes}]`, as images do.

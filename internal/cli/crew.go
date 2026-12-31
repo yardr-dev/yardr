@@ -111,9 +111,9 @@ when it fails. With both, the command's value wins for a key in both. The
 command line is stored and shown (yardr crew show): never put a secret
 in it. docs/crew.md has both.
 
---set for=jo,mckean2 serves those users alone: mail from anyone else is
+--set for=jo,mira serves those users alone: mail from anyone else is
 refused at write, and the line session runs only where the operator is
-served. Unset, it serves everyone. --set env_for_mckean2=<path> names a
+served. Unset, it serves everyone. --set env_for_mira=<path> names a
 file of KEY=VALUE lines (mode 0600) for that user's conversation session,
 under the env_file rule: the daemon keeps one session per served user
 with its file set, on that env, besides the line session. Each session
@@ -1113,8 +1113,8 @@ Mail from a yard that is linked no
 more (yardr peer rm) is shown as from "<name> at a yard no longer linked (was
 <peer>)", with no address: a yard added under that name later is another yard.`,
 		Example: `  yardr mail yardmaster - < freeze.md
-  yardr mail mckean - < assembly-red.md
-  yardr mail mckean - --file yard.png < painted.md
+  yardr mail noor - < assembly-red.md
+  yardr mail noor - --file yard.png < painted.md
   yardr mail --with yardmaster
   yardr mail --with yardmaster --after 412 --json
   yardr mail yardmaster@north - < go-version.md

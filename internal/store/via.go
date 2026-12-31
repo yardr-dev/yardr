@@ -12,7 +12,7 @@ import (
 // the device's user, and says how it came: every event the call writes as
 // that user carries "via", the device's name, and so does a note it puts on
 // a bead. Whoever reads the writer reads the mark with it, an agent too:
-// "mckean (via phone)". Down the link from the edge the mark says that
+// "noor (via phone)". Down the link from the edge the mark says that
 // too: "phone via edge". It is a record of the way in, nothing is decided
 // by it.
 
@@ -293,7 +293,7 @@ func (w *wtx) addAnswerNoted(ctx context.Context, row *beadRow, text string, ans
 }
 
 // ViaMark is who with the device a write came through behind it,
-// "mckean (via phone)", and who alone for a write that came through none.
+// "noor (via phone)", and who alone for a write that came through none.
 func ViaMark(who, device string) string {
 	if device == "" {
 		return who

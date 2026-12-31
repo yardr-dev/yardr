@@ -33,7 +33,7 @@ card, its presets and grants, and the operator checking and trying what they
 set up. This page has what the six share: signing in with yardr, using your
 own `gws` login, the account (step 3), the mint (step 4), and calling as a
 user. The steps
-use `ada` for a second person, `mckean` for the operator's user name
+use `ada` for a second person, `noor` for the operator's user name
 and `yardmaster` for the crew member; replace each with this yard's
 where they differ.
 
@@ -471,17 +471,17 @@ yardr source key google-mail --as ada
 # ada gave GOOGLE_ACCOUNT · it is set in ~/.yardr/users/ada.env · yardr source check google-mail --as ada
 ```
 
-The operator called as needs an address of his own: once he is a
-user (step 0), the same card with `--as mckean` gives his second
-address into `~/.yardr/users/mckean.env`, with its own login under
+The operator called as needs a second address: once the operator is a
+user (step 0), the same card with `--as noor` gives that address into
+`~/.yardr/users/noor.env`, with its own login under
 `~/.config/gws-accounts/<account>` for that address. The yard's address cannot be
-given again as his — it is the yard's already, and the giving is
-refused — so calls as him take a second Google account, or are not
+given again for the operator — it is the yard's already, and the giving is
+refused — so calls as the operator take a second Google account, or are not
 set up at all: with only the yard's address, drop the `--as` card
 and make the plain calls.
 
 ```sh
-yardr bead ask <bead> - --secret google-mail --as mckean <<'ASK'
+yardr bead ask <bead> - --secret google-mail --as noor <<'ASK'
 Your Google account, to be called as
 Your second address, not the yard's: the address alone, no token.
 Kept apart from the yard's own: one address for its calls, one for calls as you.

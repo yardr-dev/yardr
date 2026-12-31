@@ -298,7 +298,7 @@ stays in PostHog's pages.
    Each feedback delivery is heard through a subscription on its
    type and its survey, delivering to the yardmaster's inbox, with
    the feedback survey's id in the survey field — for this yard,
-   the one mckean's mail names; it lives here, never in connector code:
+   the one the operator's mail names; it lives here, never in connector code:
    ```sh
    yardr subscribe yardmaster posthog --scope all --where type=feedback --where survey=<the feedback survey's id>
    ```

@@ -121,7 +121,7 @@ packages plus importers and path-readers, the landing suite), the
 isolation section (now `contrib/isolated-yard/isolated-yard up/down`
 with `D/e`, claude-only stand-ins), and the push/install section (now
 the never-`go install`-from-a-worktree ban); names are concrete
-(`Christopher`, `yardmaster`, `main`, `--depot yardr`) where the
+(`Noor`, `yardmaster`, `main`, `--depot yardr`) where the
 starter's has placeholders. The merger's delta is smaller (the base
 named `main`, the note and outcomes deferred to the stage file, shorter
 train and when-not-to sections). The yardmaster's is mostly deletion
@@ -178,7 +178,7 @@ You implement one bead, in its own worktree on branch `yard/<bead>`.
 ## Working in yardr
 
 Anything that starts agents is tested in an isolated yard, never
-Christopher's herdr session or yard. From your worktree:
+Noor's herdr session or yard. From your worktree:
 `contrib/isolated-yard/isolated-yard up` builds one in a directory D…
 …the depot's file, whole…
 

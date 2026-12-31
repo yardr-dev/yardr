@@ -513,7 +513,7 @@ yardmaster):
   yardr group add webapp/builders --runner herdr --limit 2 --set kind=claude --set prompt=roles/builder.md
   yardr group add webapp/merger --runner exec --set cmd='make merge-bead'
   yardr group add humans --runner manual --set notify=true   # herdr notification per waiting bead
-  yardr group add approvers --runner manual --members mckean,yardmaster   # only they may advance beads it holds
+  yardr group add approvers --runner manual --members noor,yardmaster   # only they may advance beads it holds
   yardr group add at-north --runner peer --set peer=north --limit 3   # the linked yard north works its beads`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -801,7 +801,7 @@ named like a secret (token, secret, password, key) is not printed.`,
   yardr group set webapp/builders --limit 3
   yardr group set webapp/builders --limit 0   # pause: nothing new starts; set back to resume
   yardr group set webapp/builders 'args=["--permission-mode","auto"]' --unset idle
-  yardr group set approvers --members mckean,yardmaster`,
+  yardr group set approvers --members noor,yardmaster`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			ctx := c.Context()
@@ -1021,7 +1021,7 @@ cannot: why this route is there. route list prints it.`,
   yardr route add --stage new --group 'builders@machine.load<80' --else wait
   yardr route add --stage new --label difficulty:3 --label size:large --group builders
   yardr route add --stage new --bead-priority 0 --group builders --note 'P0 reserve'
-  yardr route add --stage new --depot web --originator mckean2 --group mckean2-builders
+  yardr route add --stage new --depot web --originator mira --group mira-builders
   yardr route add --stage approved --group '{depot}-assembly'`,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {

@@ -535,10 +535,11 @@ release bead of any user is worked, not only the operator's. The build tags
 the base and waits for CI's draft release, then builds the darwin archives
 itself and adds them to it; it refuses a checkout that is not clean at the
 remote's `main`, so the script it runs is `main`'s.
-`sign` goes to the manual group mckean is in, whose Done says the signature
-is uploaded; `backlog` and `decide` ride the depot's existing routes. The
-group runs where `jq`, `git`, `gh` (logged in) and `minisign` are, and on a
-Mac that holds the Developer ID, with Go and the Xcode command line tools:
+`sign` goes to the manual group the maintainer is in, whose Done says the
+signature is uploaded; `backlog` and `decide` ride the depot's existing
+routes. The group runs where `jq`, `git`, `gh` (logged in) and `minisign`
+are, and on a Mac that holds the Developer ID, with Go and the Xcode
+command line tools:
 the darwin binaries are signed and notarized there, and `build` refuses
 before it tags until the `env_file` above names the identity and the notary
 profile (`YARDR_RELEASE_SIGN_IDENTITY` and `YARDR_RELEASE_NOTARY_PROFILE`;

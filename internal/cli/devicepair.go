@@ -147,7 +147,7 @@ that scans the QR code is sealed from that carrier either way.
 Only the operator opens a pairing, and never from the pane of an agent, as
 for yardr user device add: whoever enrols a device decides who may speak as
 a person.`,
-		Example: `  yardr user device pair mckean phone --url https://mac.example.net --qr
+		Example: `  yardr user device pair noor phone --url https://mac.example.net --qr
   yardr user device pair --end`,
 		Args: func(_ *cobra.Command, args []string) error {
 			if len(args) != 0 && len(args) != 2 {

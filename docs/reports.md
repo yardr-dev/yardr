@@ -22,7 +22,7 @@ yard](peers.md#the-sending-side-a-stage-worked-by-a-linked-yard).
 ```sh
 mkdir -p ~/reports
 yardr depot add reports ~/reports --kind dir
-yardr group add report-readers --runner manual --members mckean
+yardr group add report-readers --runner manual --members noor
 yardr flow set report -f report.flow
 yardr route add --stage accepted --depot reports --group report-readers --originator any
 ```
@@ -54,7 +54,7 @@ group's configuration whole, and the line uses `maintainers` for issue
 and pull-request triage, so reusing that name would let setting this
 queue's members rewrite those flows, or a line apply rewrite this queue.
 Its members are people and only people — no crew member is ever a
-member, so no agent can move a report on. At first the member is mckean
+member, so no agent can move a report on. At first the member is the operator
 alone; adding a reader later is a member change to `report-readers`
 alone (`yardr group set report-readers --members …`). With a `wait`
 setting, a bead that waits longer than the group's `wait` raises one
@@ -180,7 +180,7 @@ yardr peer rm <yard>                        # the operator's; removes the link
 
 After the intake command, `yardr peer show <yard>` must say, of the
 intake, that its beads "arrive in the stage arrived, which people work:
-a member of the group report-readers (mckean) moves each on (yardr bead
+a member of the group report-readers (noor) moves each on (yardr bead
 done) or closes it" — read from the routes as they stand — and `yardr
 doctor` must note nothing about the intake. If either says work starts
 unseen, the link is not finished being set up, however the beads would

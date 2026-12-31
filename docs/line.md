@@ -14,7 +14,7 @@ backlog ──pick──▶ shape ──shaper──▶ new ──builder──�
    │                       └──── changes ────┴──────────────┘                 │
    │                       └──────────────── red check or conflict ───────────┘
    ├──────── siding, ready to backlog by hand
-   └──────── decide (Christopher) ◀── a question from backlog, shape, new, review, review-security or approved
+   └──────── decide (the operator) ◀── a question from backlog, shape, new, review, review-security or approved
 ```
 
 ## 1. Backlog and shape: the bead gets specified
@@ -27,7 +27,7 @@ well enough for a builder to finish it without asking skips that step and
 goes straight on: a small one to `siding`, any other to `new`. The
 yardmaster advances it by hand: to `siding` for a small one
 (`yardr bead advance <id> --to siding`), or to `new` for any other
-(`yardr bead advance <id> --to new`); Christopher can do the same from
+(`yardr bead advance <id> --to new`); the operator can do the same from
 `yardr review -g backlog`.
 
 In `shape`, a shaper reads the bead and the code it names, and specifies it
@@ -420,7 +420,7 @@ runs any other build, baseline or burn that takes longer than a few seconds as
   the bead returns to
   the builders, in the same worktree. After two send-backs it holds the bead
   instead of a third, so the yardmaster looks;
-- **asks**: a question only Christopher can answer goes to `decide`
+- **asks**: a question only the operator can answer goes to `decide`
   (`--outcome question`).
 
 In a flow with a `merge` stage (section 5; depot yardr's has none), when a
@@ -865,7 +865,7 @@ moved again in the meantime and conflicts again, the bead goes back to
 When both intents cannot be kept, or keeping them needs a real design choice,
 the merger aborts the rebase, notes why, and reports `--outcome rework` (to
 `new`: the builders rework the bead) or `--outcome question` (to `decide`:
-Christopher chooses). It never touches `main`,
+the operator chooses). It never touches `main`,
 never pushes, and never forces anything but its own branch.
 
 A red run of the tests (not a conflict) still sends the bead to `new`: the change, not
@@ -951,7 +951,7 @@ stopped anyway and the bead released with a note; see
 ## Decide
 
 `decide` is routed to the manual group `decisions`. Backlog, new, review, review-security and approved may
-send a bead there with the question and the options written into the bead. Christopher
+send a bead there with the question and the options written into the bead. The operator
 answers in `yardr review -g decisions` (or with a note and
 `yardr bead advance`), and the bead goes back to `backlog` or `new`.
 
@@ -1585,7 +1585,7 @@ commit, pushed after the review, is not merged, and the train is held in
   commit as `pr_reviewed_sha`, and reports `done`,
   to `in-pr`. No bound PR, a refused push, or a PR GitHub reports as
   conflicting with the base reports `failed`, to `open`, for the integrator.
-- **in-pr**, `decisions` (members mckean, yardmaster): a manual stage. Look at
+- **in-pr**, `decisions` (members noor, yardmaster): a manual stage. Look at
   the PR and its checks; `yardr bead done <train>` means "merge it" (to
   `land`), `--outcome changes` sends it back to `open` (add the fix as a
   child first), `--outcome question` to `decide`. The daemon does this
@@ -1821,7 +1821,7 @@ yardr group add yardr-pr-merge --runner exec --limit 1 \
   --set cmd='YARDR_PUSH=origin YARDR_PR=1 ~/.yardr/scripts/pr-merge' \
   --set log="$HOME/.yardr/logs/pr-merge.log"
 yardr route add --stage approved --type train --depot yardr --group yardr-pr --originator any
-yardr group add decisions --runner manual --limit 50 --members mckean,yardmaster,yard   # yard: the daemon, for the hook rules
+yardr group add decisions --runner manual --limit 50 --members noor,yardmaster,yard   # yard: the daemon, for the hook rules
 yardr route add --stage in-pr --type train --depot yardr --group decisions --originator any
 yardr route add --stage land --type train --depot yardr --group yardr-pr-merge --originator any
 ```

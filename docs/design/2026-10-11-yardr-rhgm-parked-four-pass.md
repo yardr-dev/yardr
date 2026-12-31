@@ -45,7 +45,7 @@ docs/web.md ("The lists") makes it a rule that whatever a list command
 prints with `--json`, the view answers at a route of the same name, and a
 second front end is one more client of that and the stream. That second
 front end exists: signalbox (depot signalbox,
-/Users/mckean/projects/repos/signalbox), a railway picture of the yard
+~/projects/repos/signalbox), a railway picture of the yard
 that reads only the view's JSON and stream. One design bead carries an
 open end: yardr-zyzp (`yardr web serve --ui <dir>`, serving another
 front end's files so no Node process runs). The proxy side is settled,

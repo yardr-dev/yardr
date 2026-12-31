@@ -121,10 +121,10 @@ func TestEdgeConnect(t *testing.T) {
 		"This yard's key: ed25519:"+yard,
 		"This yard's name: y",
 		"Open "+srv.URL+"/connect and enter the code  WQ4F-7K2M  (10 minutes)",
-		"… approved by chris@mckean.co as mckean/mckean",
+		"… approved by noor@example.net as noor/noor",
 		"If the owner will sign in on the web, their address belongs in web_jwt_users",
-		"Connected: webhooks reach this yard at "+srv.URL+"/hooks/mckean/mckean/<hook>",
-		"hook_public_url set to "+srv.URL+"/hooks/mckean/mckean",
+		"Connected: webhooks reach this yard at "+srv.URL+"/hooks/noor/noor/<hook>",
+		"hook_public_url set to "+srv.URL+"/hooks/noor/noor",
 		"The server opens the link to the edge now: yardr edge status says when it is up.")
 	if errs != "" || strings.Contains(out, "was ") {
 		t.Errorf("a connect that replaced nothing says more than that:\n%s\nstderr: %s", out, errs)
@@ -134,10 +134,10 @@ func TestEdgeConnect(t *testing.T) {
 	}
 
 	got := edgeSetting(t, st)
-	if want := (store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "mckean", Name: "mckean"}); got != want {
+	if want := (store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "noor", Name: "noor"}); got != want {
 		t.Errorf("the edge setting = %+v, want %+v", got, want)
 	}
-	if hook := settingsOf(t, st)[store.HookPublicURLSetting]; hook != srv.URL+"/hooks/mckean/mckean" {
+	if hook := settingsOf(t, st)[store.HookPublicURLSetting]; hook != srv.URL+"/hooks/noor/noor" {
 		t.Errorf("hook_public_url = %q, want the edge's address for this yard", hook)
 	}
 	// The edge was asked as this yard, by the name it goes by, signed.
@@ -164,13 +164,13 @@ func edgeConnectAs(t *testing.T) {
 	out, _ := mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL, "--as", "airy")
 	edgeLines(t, out,
 		"This yard's name: airy",
-		"… approved by chris@mckean.co as mckean/airy",
-		"Connected: webhooks reach this yard at "+srv.URL+"/hooks/mckean/airy/<hook>",
-		"hook_public_url set to "+srv.URL+"/hooks/mckean/airy")
-	if want := (store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "mckean", Name: "airy"}); edgeSetting(t, st) != want {
+		"… approved by noor@example.net as noor/airy",
+		"Connected: webhooks reach this yard at "+srv.URL+"/hooks/noor/airy/<hook>",
+		"hook_public_url set to "+srv.URL+"/hooks/noor/airy")
+	if want := (store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "noor", Name: "airy"}); edgeSetting(t, st) != want {
 		t.Errorf("the edge setting = %+v, want %+v", edgeSetting(t, st), want)
 	}
-	if hook := settingsOf(t, st)[store.HookPublicURLSetting]; hook != srv.URL+"/hooks/mckean/airy" {
+	if hook := settingsOf(t, st)[store.HookPublicURLSetting]; hook != srv.URL+"/hooks/noor/airy" {
 		t.Errorf("hook_public_url = %q, want it under the account and the yard", hook)
 	}
 	if enrols := edge.State().Enrols; len(enrols) == 0 || enrols[0].Name != "airy" {
@@ -187,8 +187,8 @@ func edgeConnectAs(t *testing.T) {
 	if err := dec.Decode(&first); err != nil || first["name"] != "airy" {
 		t.Fatalf("first document = %v, %v; want the proposal airy", first, err)
 	}
-	if err := dec.Decode(&result); err != nil || result.Name != "airy" || result.Handle != "mckean" ||
-		result.HooksURL != srv.URL+"/hooks/mckean/airy" || result.HookPublicURL != srv.URL+"/hooks/mckean/airy" {
+	if err := dec.Decode(&result); err != nil || result.Name != "airy" || result.Handle != "noor" ||
+		result.HooksURL != srv.URL+"/hooks/noor/airy" || result.HookPublicURL != srv.URL+"/hooks/noor/airy" {
 		t.Fatalf("result = %+v, %v; want the account, yard and hook URL", result, err)
 	}
 
@@ -236,7 +236,7 @@ func TestEdgeDisconnectPutsBackAHookPublicURLSetByHand(t *testing.T) {
 
 	out, _ := mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
 	edgeLines(t, out,
-		"hook_public_url set to "+srv.URL+"/hooks/mckean/mckean",
+		"hook_public_url set to "+srv.URL+"/hooks/noor/noor",
 		"hook_public_url was https://hooks.example.net/hooks; restored on disconnect")
 	if got := edgeSetting(t, st).HookPublicURL; got != "https://hooks.example.net/hooks" {
 		t.Errorf("the edge setting keeps %q of the hook_public_url it replaced", got)
@@ -267,7 +267,7 @@ func TestEdgeDisconnectPutsBackAHookPublicURLSetByHand(t *testing.T) {
 func TestEdgeDisconnectRestoresMatchingHandSetHookPublicURL(t *testing.T) {
 	t.Parallel()
 	st, _, srv := edgeYard(t)
-	prior := srv.URL + "/hooks/mckean/mckean"
+	prior := srv.URL + "/hooks/noor/noor"
 	mustAs(t, st, "jo", "settings", "set", store.HookPublicURLSetting, prior)
 
 	mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
@@ -313,12 +313,12 @@ func TestEdgeConnectAgainAfterDisconnect(t *testing.T) {
 	out, _ := mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
 	edgeLines(t, out,
 		"Open "+srv.URL+"/connect and enter the code  WQ4F-7K2M  (10 minutes)",
-		"… approved by chris@mckean.co as mckean/mckean")
-	want := store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "mckean", Name: "mckean"}
+		"… approved by noor@example.net as noor/noor")
+	want := store.Edge{URL: srv.URL, Key: edge.PublicKey(), Handle: "noor", Name: "noor"}
 	if got := edgeSetting(t, st); got != want {
 		t.Errorf("the edge setting = %+v, want %+v", got, want)
 	}
-	if got := settingsOf(t, st)[store.HookPublicURLSetting]; got != srv.URL+"/hooks/mckean/mckean" {
+	if got := settingsOf(t, st)[store.HookPublicURLSetting]; got != srv.URL+"/hooks/noor/noor" {
 		t.Errorf("hook_public_url = %q, want the edge's address for this yard", got)
 	}
 }
@@ -367,7 +367,7 @@ func TestEdgeDisconnectWhenTheEdgeCannotBeTold(t *testing.T) {
 		t.Fatalf("disconnect with the edge gone: %v", err)
 	}
 	var left edgeLeft
-	if err := json.Unmarshal([]byte(out), &left); err != nil || left.Connected || left.EdgeTold || left.EdgeError == "" || left.Was == nil || left.Was.Handle != "mckean" || left.Was.Name != "mckean" {
+	if err := json.Unmarshal([]byte(out), &left); err != nil || left.Connected || left.EdgeTold || left.EdgeError == "" || left.Was == nil || left.Was.Handle != "noor" || left.Was.Name != "noor" {
 		t.Errorf("disconnect --json = %+v, %v\n%s", left, err, out)
 	}
 	if errs != "" {
@@ -496,7 +496,7 @@ func TestEdgeConnectPinsTheKeyItFetchedFirst(t *testing.T) {
 	// is connected, and connecting again is refused, so that the pin only
 	// moves with a new connection.
 	_, _, err = edgeAs(t, st, srv.Client(), "jo", "edge", "connect", srv.URL)
-	if err == nil || !strings.Contains(err.Error(), "this yard is already connected to "+srv.URL+" as mckean/mckean: run yardr edge disconnect first") {
+	if err == nil || !strings.Contains(err.Error(), "this yard is already connected to "+srv.URL+" as noor/noor: run yardr edge disconnect first") {
 		t.Errorf("edge connect to a yard that is connected = %v", err)
 	}
 	if got := edgeSetting(t, st).Key; got != edge.PublicKey() {
@@ -527,7 +527,7 @@ func TestEdgeConnectWhenTheEdgeRefusesOrKnowsTheYard(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "what it answered cannot be kept") || !strings.Contains(err.Error(), "nothing was written") {
 		t.Errorf("edge connect, answered with a handle that is a path = %v", err)
 	}
-	edge.Behave(func(b *standin.EdgeBehaviour) { b.Handle, b.Name = "mckean", "../y" })
+	edge.Behave(func(b *standin.EdgeBehaviour) { b.Handle, b.Name = "noor", "../y" })
 	_, _, err = edgeAs(t, st, srv.Client(), "jo", "edge", "connect", srv.URL)
 	if err == nil || !strings.Contains(err.Error(), "what it answered cannot be kept") || !strings.Contains(err.Error(), "nothing was written") {
 		t.Errorf("edge connect, answered with a name that is a path = %v", err)
@@ -536,12 +536,12 @@ func TestEdgeConnectWhenTheEdgeRefusesOrKnowsTheYard(t *testing.T) {
 		t.Errorf("settings written by a refused connect: %v", all)
 	}
 
-	edge.Behave(func(b *standin.EdgeBehaviour) { b.Handle, b.Name = "mckean", "mckean" })
+	edge.Behave(func(b *standin.EdgeBehaviour) { b.Handle, b.Name = "noor", "noor" })
 	out, _ := mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
 	if strings.Contains(out, "enter the code") || strings.Contains(out, "This yard's name:") {
 		t.Errorf("a yard the edge knows is asked for a code, or given a name to check:\n%s", out)
 	}
-	edgeLines(t, out, "… approved by chris@mckean.co as mckean/mckean")
+	edgeLines(t, out, "… approved by noor@example.net as noor/noor")
 }
 
 // Only the operator connects a yard or disconnects it, and before the edge
@@ -563,7 +563,7 @@ func TestEdgeIsTheOperatorsOnly(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "only the operator (jo) may disconnect this yard from the edge; this is yardmaster") {
 		t.Errorf("edge disconnect as the yardmaster = %v", err)
 	}
-	if len(edge.State().Drops) != 0 || edgeSetting(t, st).Handle != "mckean" {
+	if len(edge.State().Drops) != 0 || edgeSetting(t, st).Handle != "noor" {
 		t.Error("a refused disconnect changed the yard or the edge")
 	}
 	// Publishing the yard is gated as connecting it is, and the edge is asked
@@ -577,7 +577,7 @@ func TestEdgeIsTheOperatorsOnly(t *testing.T) {
 		t.Error("a refused findable changed the yard or the edge")
 	}
 	// Reading is anyone's.
-	if out, _, err := edgeAs(t, st, srv.Client(), "yardmaster", "edge", "status"); err != nil || !strings.Contains(out, "as mckean/mckean") {
+	if out, _, err := edgeAs(t, st, srv.Client(), "yardmaster", "edge", "status"); err != nil || !strings.Contains(out, "as noor/noor") {
 		t.Errorf("edge status as the yardmaster = %q, %v", out, err)
 	}
 }
@@ -610,8 +610,8 @@ func TestEdgeConnectJSON(t *testing.T) {
 	if first["expires"] == nil {
 		t.Errorf("the first document has no expiry: %v", first)
 	}
-	want := edgeView{Connected: true, URL: srv.URL, Key: edge.PublicKey(), Handle: "mckean", Name: "mckean", HooksURL: srv.URL + "/hooks/mckean/mckean",
-		MCPURL: srv.URL + "/mcp/mckean/mckean", HookPublicURL: srv.URL + "/hooks/mckean/mckean", ApprovedBy: "chris@mckean.co"}
+	want := edgeView{Connected: true, URL: srv.URL, Key: edge.PublicKey(), Handle: "noor", Name: "noor", HooksURL: srv.URL + "/hooks/noor/noor",
+		MCPURL: srv.URL + "/mcp/noor/noor", HookPublicURL: srv.URL + "/hooks/noor/noor", ApprovedBy: "noor@example.net"}
 	if result != want {
 		t.Errorf("result = %+v, want %+v", result, want)
 	}
@@ -675,17 +675,17 @@ func TestEdgeStatus(t *testing.T) {
 	mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
 	out, _ = mustEdge(t, st, nothing, "edge", "status")
 	edgeLines(t, out,
-		"edge      "+srv.URL+"  (key ed25519:"+edge.PublicKey()+", as mckean/mckean)",
-		"hooks     "+srv.URL+"/hooks/mckean/mckean/<hook>",
-		"mcp       "+srv.URL+"/mcp/mckean/mckean",
+		"edge      "+srv.URL+"  (key ed25519:"+edge.PublicKey()+", as noor/noor)",
+		"hooks     "+srv.URL+"/hooks/noor/noor/<hook>",
+		"mcp       "+srv.URL+"/mcp/noor/noor",
 		"findable  no",
 		"          hook_public_url was https://hooks.example.net/hooks before connecting; yardr edge disconnect puts it back")
 	if strings.Contains(out, "note ") {
 		t.Errorf("status of a connected yard whose hook_public_url is the edge's has a note:\n%s", out)
 	}
 	out, _ = mustEdge(t, st, nothing, "edge", "status", "--json")
-	want := edgeView{Connected: true, URL: srv.URL, Key: edge.PublicKey(), Handle: "mckean", Name: "mckean", HooksURL: srv.URL + "/hooks/mckean/mckean",
-		MCPURL: srv.URL + "/mcp/mckean/mckean", HookPublicURL: srv.URL + "/hooks/mckean/mckean", Replaced: "https://hooks.example.net/hooks"}
+	want := edgeView{Connected: true, URL: srv.URL, Key: edge.PublicKey(), Handle: "noor", Name: "noor", HooksURL: srv.URL + "/hooks/noor/noor",
+		MCPURL: srv.URL + "/mcp/noor/noor", HookPublicURL: srv.URL + "/hooks/noor/noor", Replaced: "https://hooks.example.net/hooks"}
 	if err := json.Unmarshal([]byte(out), &view); err != nil || view != want {
 		t.Errorf("status --json = %+v, %v; want %+v", view, err, want)
 	}
@@ -694,9 +694,9 @@ func TestEdgeStatus(t *testing.T) {
 	}
 	mustEdge(t, st, srv.Client(), "edge", "findable", "on")
 	out, _ = mustEdge(t, st, nothing, "edge", "status")
-	edgeLines(t, out, "findable  yes, at "+srv.URL+"/mckean/mckean")
+	edgeLines(t, out, "findable  yes, at "+srv.URL+"/noor/noor")
 	out, _ = mustEdge(t, st, nothing, "edge", "status", "--json")
-	want.Findable, want.Address = true, srv.URL+"/mckean/mckean"
+	want.Findable, want.Address = true, srv.URL+"/noor/noor"
 	if err := json.Unmarshal([]byte(out), &view); err != nil || view != want {
 		t.Errorf("status --json of a findable yard = %+v, %v; want %+v", view, err, want)
 	}

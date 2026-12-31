@@ -73,7 +73,7 @@ What no card may propose is `aloneList` in `runask_alone.go`.
 shows them (`RunAsked`, `SecretAsked`, `SetupAsked`, `IdentityAsked`);
 `docs/api.md` documents each under `UserAsks` and `Bead`.
 
-- footplate (`/Users/mckean/projects/repos/footplate`, Rust and gpui)
+- footplate (`~/projects/repos/footplate`, Rust and gpui)
   draws one open card at a time and approves it with ⌘↵
   (`window.rs` `approve`, `send_approve`, `APPROVE_KEY`; `run_keys` says
   "enter alone approves nothing"). It has no LocalAuthentication, Touch ID

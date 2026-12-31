@@ -107,7 +107,7 @@ func TestPushQueuedWithAForeignAsk(t *testing.T) {
 	if _, err := y.api.PutSource(y.ctx, "pushover.yaml", sourceFile, "jo"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.api.SetUser(y.ctx, "mckean", map[string]string{store.UserNotify: "pushover", store.UserEnvFile: "/home/mckean/mckean.env"}, "mckean"); err != nil {
+	if _, err := y.api.SetUser(y.ctx, "mckean", map[string]string{store.UserNotify: "pushover", store.UserEnvFile: "/home/noor/mckean.env"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	y.allow(t, store.PeerAllow{Receive: []string{"ask"}, Send: []string{"ask"}, Expose: []string{"mckean", "bob"}})

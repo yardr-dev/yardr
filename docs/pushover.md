@@ -20,7 +20,7 @@ JSON body.
   list`. Someone else is added by the operator with `yardr user add <name>`.
 - A Pushover account, and its app on the phone, logged in.
 
-The steps use `mckean` as the user. Put your own name there.
+The steps use `noor` as the user. Put your own name there.
 
 ## 1. Two keys from Pushover
 
@@ -40,14 +40,14 @@ sends one user at most 20 an hour.
 As the operator, with the user told through it:
 
 ```sh
-yardr connector apply pushover --notify mckean=pushover
+yardr connector apply pushover --notify noor=pushover
 ```
 
 It answers with the source and the user, who is not reached yet:
 
 ```
 source pushover is declared: 1 call under https://api.pushover.net/1 (yardr source show pushover)
-user mckean: told outside the yard: through pushover, which is not set up: user mckean has no env_file: yardr user key mckean pushover gives PUSHOVER_USER
+user noor: told outside the yard: through pushover, which is not set up: user noor has no env_file: yardr user key noor pushover gives PUSHOVER_USER
 ```
 
 then the connector's setup notes (`yardr connector show pushover` prints them
@@ -62,15 +62,15 @@ bead or a connector.
 
 ```sh
 yardr source key pushover           # PUSHOVER_TOKEN, the application token
-yardr user key mckean pushover      # PUSHOVER_USER, your user key
+yardr user key noor pushover        # PUSHOVER_USER, your user key
 ```
 
 ```
 PUSHOVER_TOKEN for the source pushover (nothing is shown as you type):
 source pushover: PUSHOVER_TOKEN is set in ~/.yardr/sources/pushover.env
 PUSHOVER_USER for the source pushover (nothing is shown as you type):
-user mckean: PUSHOVER_USER is set in ~/.yardr/users/mckean.env
-next: yardr source check pushover --user mckean sends one test message
+user noor: PUSHOVER_USER is set in ~/.yardr/users/noor.env
+next: yardr source check pushover --user noor sends one test message
 ```
 
 The application token is the yard's and the operator's to give
@@ -90,23 +90,23 @@ yardr bead ask <bead> - --secret pushover <<'ASK'
 Pushover's application token
 Create one at pushover.net/apps/build, with any name.
 ASK
-yardr bead ask <bead> - --secret pushover --for-user mckean <<'ASK'
+yardr bead ask <bead> - --secret pushover --for-user noor <<'ASK'
 Your Pushover user key
 It is on the first page of pushover.net after login: Your User Key.
 ASK
 ```
 
-The first asks the operator; the second asks `mckean`, and is theirs or
+The first asks the operator; the second asks `noor`, and is theirs or
 the operator's to answer.
 
 ## 4. One test message
 
 ```sh
-yardr source check pushover --user mckean
+yardr source check pushover --user noor
 ```
 
 The phone buzzes with "yardr: a test", and the command prints `pushover:
-told mckean: 200 in …ms`. This is one real message through Pushover, sent
+told noor: 200 in …ms`. This is one real message through Pushover, sent
 by the command itself. Anything but 200 fails the command with the status:
 400 from Pushover is a token or a user key it does not take, so give the
 two keys again (step 3): a key given again replaces the one before.
@@ -117,7 +117,7 @@ Mail to the user and their own timers are told from now on. A bead that
 needs a person is a subscription:
 
 ```sh
-yardr subscribe mckean yardr --where stage=decide      # every bead that enters decide
+yardr subscribe noor yardr --where stage=decide      # every bead that enters decide
 ```
 
 Then, to see it end to end without waiting for a bead, send a line of mail.
@@ -125,7 +125,7 @@ The words come on stdin: type them (say, the tests are green, come and look)
 and end with ctrl-D.
 
 ```sh
-yardr mail mckean -
+yardr mail noor -
 ```
 
 About 20 seconds later the phone shows `mail from <you>` and the text.
@@ -134,12 +134,12 @@ About 20 seconds later the phone shows `mail from <you>` and the text.
 
 - **What**: mail to the user (their own too, and a timer set for them), the
   notifications of their subscriptions, and every ask for them. Nothing
-  else, and nothing for a crew member. Fewer with `yardr user set mckean
+  else, and nothing for a crew member. Fewer with `yardr user set noor
   tell=notifications` (a list of `notifications`, `mail`, `asks`): only
   what was subscribed to, and no push for each mail
   ([users.md](users.md#told-outside-the-yard)).
 - **What leaves the machine**: a fixed line that says who and what kind
-  (`mail from yardmaster`, `timer from mckean`, `web-hk7z advanced`), and
+  (`mail from yardmaster`, `timer from noor`, `web-hk7z advanced`), and
   the first words: of mail the first 200 characters (`(with files)` for
   mail of files alone), of a notification its line as `yardr inbox` shows
   it, with the bead's title, of an ask
@@ -170,7 +170,7 @@ About 20 seconds later the phone shows `mail from <you>` and the text.
   it never waits for a source. The daemon tries again after 30 seconds,
   then with doubling waits, for up to 8 tries and 6 hours, then gives up
   with a `push_failed` event. A 4xx other than 408 and 429 is final at
-  once. `yardr user show mckean` has how the last one ended (`last told:
+  once. `yardr user show noor` has how the last one ended (`last told:
   …`), and `yardr doctor` notes a user who was not told.
 
 Of these only the first is a setting (`tell`); the rest is not yet.
@@ -178,7 +178,7 @@ Of these only the first is a setting (`tell`); the rest is not yet.
 ## Ending it
 
 ```sh
-yardr user set mckean notify=        # nobody is told; what was still waiting is dropped
+yardr user set noor notify=          # nobody is told; what was still waiting is dropped
 yardr source rm pushover             # the source; the two files stay, and are yours to delete
 ```
 
@@ -250,7 +250,7 @@ and that the file sets it. It never prints the value:
 ```
 pushover  https://api.pushover.net/1
   A push to a person's phone through Pushover.
-  credential: PUSHOVER_TOKEN is set in /home/mckean/.yardr/sources/pushover.env
+  credential: PUSHOVER_TOKEN is set in /home/noor/.yardr/sources/pushover.env
   check: the file names no call for it
   call message  update  POST /messages.json  One push to one person
     user  string  matching ^[A-Za-z0-9]{30}$
@@ -258,19 +258,19 @@ pushover  https://api.pushover.net/1
     text  string  at most 1024 characters
     link  string  at most 512 characters  optional
   notify: the call message tells a user, at the PUSHOVER_USER of their env_file (yardr user set <name> notify=pushover)
-  added 10-07 01:08 by mckean
+  added 10-07 01:08 by noor
 ```
 
 The user themselves or the operator:
 
 ```sh
-yardr user key mckean pushover      # PUSHOVER_USER, typed unseen
-yardr user set mckean notify=pushover
+yardr user key noor pushover      # PUSHOVER_USER, typed unseen
+yardr user set noor notify=pushover
 ```
 
-The second answers `user mckean: told outside the yard: through pushover
-(PUSHOVER_USER is set in …/mckean.env)`. A file you keep yourself is named
-instead with `yardr user set mckean env_file=<file>`, as a source's is
+The second answers `user noor: told outside the yard: through pushover
+(PUSHOVER_USER is set in …/noor.env)`. A file you keep yourself is named
+instead with `yardr user set noor env_file=<file>`, as a source's is
 with `yardr source set pushover env_file=<file>`.
 
 Then step 4's test message and step 5's subscriptions above.

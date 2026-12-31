@@ -496,8 +496,8 @@ build() {
     [ -z "$run_url" ] || run_line=" CI's run is at $run_url."
   fi
   url="https://github.com/$GHREPO/releases/tag/$v"
-  # A literal ~ for the note below: mckean pastes those commands into a
-  # shell of their own, where the tilde expands to their home, not this one's.
+  # A literal ~ for the note below: the maintainer pastes those commands into
+  # a shell of their own, where the tilde expands to their home, not this one's.
   # shellcheck disable=SC2088
   dir="~/releases/$v"
   done_with sign "build: $PRODUCT $v is drafted ($url, $built_by): the four archives and checksums.txt, the checksums not yet signed.$run_line Sign them with the five commands, in order (minisign asks for the key's password; each names $v):

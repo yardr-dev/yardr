@@ -309,18 +309,18 @@ func TestMemoryOff(t *testing.T) {
 // digits and "-" as "-", and nothing else names one (yardr-2eka).
 func TestMemoryDir(t *testing.T) {
 	t.Parallel()
-	claude, ok := MemoryDir("claude", "/Users/mckean", "/Users/mckean")
-	if !ok || claude != "/Users/mckean/.claude/projects/-Users-mckean/memory" {
+	claude, ok := MemoryDir("claude", "/Users/noor", "/Users/noor")
+	if !ok || claude != "/Users/noor/.claude/projects/-Users-noor/memory" {
 		t.Errorf("claude home: %q, %v", claude, ok)
 	}
-	project, ok := MemoryDir("claude", "/Users/mckean", "/Users/mckean/projects/repos/yardr")
-	if !ok || project != "/Users/mckean/.claude/projects/-Users-mckean-projects-repos-yardr/memory" {
+	project, ok := MemoryDir("claude", "/Users/noor", "/Users/noor/projects/repos/yardr")
+	if !ok || project != "/Users/noor/.claude/projects/-Users-noor-projects-repos-yardr/memory" {
 		t.Errorf("claude project: %q, %v", project, ok)
 	}
-	if dir, ok := MemoryDir("codex", "/Users/mckean", "/Users/mckean"); ok || dir != "" {
+	if dir, ok := MemoryDir("codex", "/Users/noor", "/Users/noor"); ok || dir != "" {
 		t.Errorf("codex: %q, %v, want none", dir, ok)
 	}
-	if dir, ok := MemoryDir("cursor", "/Users/mckean", "/Users/mckean"); ok || dir != "" {
+	if dir, ok := MemoryDir("cursor", "/Users/noor", "/Users/noor"); ok || dir != "" {
 		t.Errorf("cursor: %q, %v, want none", dir, ok)
 	}
 }

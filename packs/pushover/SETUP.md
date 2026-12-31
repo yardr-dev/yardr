@@ -12,20 +12,20 @@ phone. Docs has the longer telling: `yardr docs pushover`.
    *yard's*. Pushover's free allowance is 10,000 messages a month for
    an account; yardr sends one user at most 20 an hour.
 2. **Apply the connector.** As the operator, with the user told through it.
-   The steps use `mckean` as the user; put the told person's name there.
+   The steps use `noor` as the user; put the told person's name there.
    ```sh
-   yardr connector apply pushover --notify mckean=pushover
+   yardr connector apply pushover --notify noor=pushover
    # source pushover is declared: 1 call under https://api.pushover.net/1 (yardr source show pushover)
-   # user mckean: told outside the yard: through pushover, which is not set up: user mckean has no env_file: yardr user key mckean pushover gives PUSHOVER_USER
+   # user noor: told outside the yard: through pushover, which is not set up: user noor has no env_file: yardr user key noor pushover gives PUSHOVER_USER
    ```
 3. **Give the yard the two keys.** No file is written by hand: each
    command asks for its key and shows nothing as it is typed or pasted,
    and the yard's server writes it to a file only you can read
-   (`~/.yardr/sources/pushover.env`, `~/.yardr/users/mckean.env`).
+   (`~/.yardr/sources/pushover.env`, `~/.yardr/users/noor.env`).
    ```sh
    yardr source key pushover           # PUSHOVER_TOKEN, the application token: the operator's to give
-   yardr user key mckean pushover      # PUSHOVER_USER, your user key: yours to give, or the operator's
-   # user mckean: PUSHOVER_USER is set in …/mckean.env
+   yardr user key noor pushover        # PUSHOVER_USER, your user key: yours to give, or the operator's
+   # user noor: PUSHOVER_USER is set in …/noor.env
    ```
    Or have a crew member ask for them, and answer each on its card, in
    footplate or in `yardr chat` (`ctrl+o`), where the field shows dots:
@@ -34,7 +34,7 @@ phone. Docs has the longer telling: `yardr docs pushover`.
    Pushover's application token
    pushover.net/apps/build
    ASK
-   yardr bead ask <bead> - --secret pushover --for-user mckean <<'ASK'
+   yardr bead ask <bead> - --secret pushover --for-user noor <<'ASK'
    Your Pushover user key
    The first page of pushover.net after login.
    ASK
@@ -42,16 +42,16 @@ phone. Docs has the longer telling: `yardr docs pushover`.
    The keys go nowhere else: not into mail, chat, a bead or a connector.
 4. **One test message.**
    ```sh
-   yardr source check pushover --user mckean
+   yardr source check pushover --user noor
    ```
    The phone buzzes with "yardr: a test", and the command prints
-   `pushover: told mckean: 200 in …ms`. This is one real message
+   `pushover: told noor: 200 in …ms`. This is one real message
    through Pushover, sent by the command itself. Anything but 200
    fails the command with the status: 400 is a token or a user key it
    does not take, so give the two keys again (step 3).
 
 Mail to the user and their own timers are told from now on. `yardr user
-list` shows who is told through what; `yardr user set mckean notify=`
+list` shows who is told through what; `yardr user set noor notify=`
 ends it, and drops what was still waiting.
 
 A tell carries a picture too: the first image of a mail, or of the newest

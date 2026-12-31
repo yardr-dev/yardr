@@ -124,8 +124,8 @@ func TestTelegramPackDeclaration(t *testing.T) {
 func TestTelegramPackNormalize(t *testing.T) {
 	ad, _ := telegramDecl(t)
 	may := append(append([]string{}, store.WhereKeys...), ad.D.Hook.Keys...)
-	op := hooks.Party{ID: "123456789", Name: "Christopher"}
-	opThread := hooks.Thread{ID: "123456789", Title: "Christopher"}
+	op := hooks.Party{ID: "123456789", Name: "Noor"}
+	opThread := hooks.Thread{ID: "123456789", Title: "Noor"}
 	opFields := map[string][]string{"chat": {"123456789"}}
 	msg := func(message, parent, text string, mentions []string) hooks.Envelope {
 		return hooks.Envelope{Source: "telegram", Type: "message", Action: "create",
@@ -203,8 +203,8 @@ func TestTelegramPackNormalize(t *testing.T) {
 // type update, with the chat where one names it.
 func TestTelegramPackNormalizeNotes(t *testing.T) {
 	ad, _ := telegramDecl(t)
-	chat := `"chat":{"id":123456789,"first_name":"Christopher","type":"private"}`
-	from := `"from":{"id":123456789,"first_name":"Christopher"}`
+	chat := `"chat":{"id":123456789,"first_name":"Noor","type":"private"}`
+	from := `"from":{"id":123456789,"first_name":"Noor"}`
 	msg := func(id int, rest string) []byte {
 		return []byte(fmt.Sprintf(`{"update_id":%d,"message":{"message_id":1,%s,%s,"date":1760379600,%s}}`,
 			9100+id, from, chat, rest))
@@ -216,7 +216,7 @@ func TestTelegramPackNormalizeNotes(t *testing.T) {
 		wantType string
 		wantText string
 		wantChat string // "" for no fields
-		wantName string // "" for the actor Christopher
+		wantName string // "" for the actor Noor
 		// wantFiles are the kinds of the refs the envelope names, "" for
 		// none: a sticker, an animation and a video note stay their note
 		// alone.
@@ -231,8 +231,8 @@ func TestTelegramPackNormalizeNotes(t *testing.T) {
 		{"voice without a length", msg(7, `"voice":{"file_id":"x"}`), "message", "[voice message]", "123456789", "", "voice"},
 		{"caption wins over the photo", msg(8, `"photo":[{"file_id":"x"}],"caption":"look"`), "message", "look", "123456789", "", "photo"},
 		{"text wins over media", msg(9, `"text":"hi","photo":[{"file_id":"x"}]`), "message", "hi", "123456789", "", "photo"},
-		{"last name", []byte(fmt.Sprintf(`{"update_id":9110,"message":{"message_id":1,"from":{"id":123456789,"first_name":"Christopher","last_name":"McKean"},%s,"date":1760379600,"text":"hi"}}`, chat)),
-			"message", "hi", "123456789", "Christopher McKean", ""},
+		{"last name", []byte(fmt.Sprintf(`{"update_id":9110,"message":{"message_id":1,"from":{"id":123456789,"first_name":"Noor","last_name":"Example"},%s,"date":1760379600,"text":"hi"}}`, chat)),
+			"message", "hi", "123456789", "Noor Example", ""},
 		{"username where no name", []byte(`{"update_id":9111,"message":{"message_id":1,"from":{"id":123456789,"username":"zed"},"chat":{"id":123456789,"username":"zed","type":"private"},"date":1760379600,"text":"hi"}}`),
 			"message", "hi", "123456789", "zed", ""},
 		{"long text is cut", msg(12, `"text":"`+long+`"`), "message", "", "123456789", "", ""}, // want computed below
@@ -442,7 +442,7 @@ func TestTelegramPackThread(t *testing.T) {
 	defer srv.Close()
 	ad.D.Base = srv.URL
 	ctx := context.Background()
-	env := hooks.Envelope{Source: "telegram", Type: "message", Thread: hooks.Thread{ID: "123456789", Title: "Christopher"}}
+	env := hooks.Envelope{Source: "telegram", Type: "message", Thread: hooks.Thread{ID: "123456789", Title: "Noor"}}
 	m, err := ad.Reply(ctx, env, "", "the shed lands Monday", "key-1", cred)
 	if err != nil {
 		t.Fatal(err)

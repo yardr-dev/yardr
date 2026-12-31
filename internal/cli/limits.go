@@ -206,7 +206,7 @@ window and resets_at, or the reason under limits_unknown.`,
 		Example: `  yardr limits
   yardr limits kimi
   yardr limits machine
-  yardr limits --group mckean2-builders
+  yardr limits --group mira-builders
   yardr limits kimi --json | jq -r '.limits[0].resets_at'`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {

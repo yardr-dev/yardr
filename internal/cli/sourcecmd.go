@@ -1523,7 +1523,7 @@ process for it. A check the service answered is logged as a source_call
 with its status, and nothing of the request is written anywhere.`,
 		Example: `  yardr source check crm
   yardr source check crm --as ada
-  yardr source check phone --user mckean`,
+  yardr source check phone --user noor`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			st, err := a.store(c.Context())

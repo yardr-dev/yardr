@@ -141,7 +141,7 @@ this machine. Both answers carry Retry-After.`,
 		Example: `  yardr web serve                          # http://127.0.0.1:8791/
   yardr web serve --addr 127.0.0.1:9000
   yardr web serve --host yard.example.net  # on loopback, for a proxy that forwards that name
-  yardr web serve --as mckean              # acts as mckean: talk, asks, moves; prints a URL to open once
+  yardr web serve --as noor                # acts as noor: talk, asks, moves; prints a URL to open once
   yardr web open                           # opens the view in your browser, where it acts too
   yardr web serve --unsafe                 # http://<this machine's IP>:8791/
   yardr web serve --unsafe --addr 192.168.178.90:9000   # that interface only
@@ -419,7 +419,7 @@ opens the view with it. --local-read is handed on too, and opens the
 local-read listener on loopback (docs/web.md, "Behind an auth gateway").`
 	v.start.Example = `  yardr web start                          # http://127.0.0.1:8791/
   yardr web start --host yard.example.net  # the same, for a proxy that forwards that name
-  yardr web start --as mckean              # acts as mckean: talk, asks, moves
+  yardr web start --as noor                # acts as noor: talk, asks, moves
   yardr web start --local-read 127.0.0.1:8793   # and a read-only door for a reader on this machine`
 	v.stop.Long = `Tell every web view that runs on this yard to stop, however it was started
 (yardr web serve in a terminal, yardr web start, or the service that starts
@@ -453,7 +453,7 @@ yours in front of it (docs/web.md, "Behind a proxy").
 	v.install.Example = `  yardr web install                       # http://127.0.0.1:8791/
   yardr web install --addr 127.0.0.1:9000
   yardr web install --host yard.example.net   # for a proxy that forwards that name
-  yardr web install --host yard.tailnet-name.ts.net --as mckean
+  yardr web install --host yard.tailnet-name.ts.net --as noor
   yardr web install --local-read 127.0.0.1:8793   # and a read-only door for a reader on this machine
   yardr web uninstall`
 	return cmd

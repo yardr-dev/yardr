@@ -14,7 +14,7 @@ The yardmaster, 13 Oct 2026, writing to mckean of several footplate landings und
 
 `yardr flow show signalbox.look` prints the flow the bead names: `review -> preview on done`, `preview -> look on done | decide on failed`, `look -> approved | new`. It is pointed at by depot signalbox, type `look`: beads of that type travel it, and the rest of the depot follows the plain `default` flow from its repository (`yardr depot show signalbox`: `flow: default (repo@adc7a9e)`). So the yard already answers "for which beads it runs" twice over: a type selects a flow, and a route selects beads by stage, type, depot, label and priority (`yardr route add --help`).
 
-The stage files live in the yard at `/Users/mckean/.yardr/flows/signalbox.look/<stage>.md`. `preview.md`: a script, not an agent, runs `deploy-dokku preview`, which pushes the bead's branch to the app `preview-<bead>` on the yard's Dokku host and notes the address on the bead (contrib/deploy/deploy-dokku; contrib/deploy/README.md, "A preview of a bead that has not landed"). `look.md`: "This stage is a person's. The last note of stage `preview` has the address: open it and try the change the bead describes. The code is already reviewed; this look is for what only a person sees." The person sends the bead to `approved`, or back to `new` with words for the builder, and the bead comes through review and the preview again at the same address.
+The stage files live in the yard at `~/.yardr/flows/signalbox.look/<stage>.md`. `preview.md`: a script, not an agent, runs `deploy-dokku preview`, which pushes the bead's branch to the app `preview-<bead>` on the yard's Dokku host and notes the address on the bead (contrib/deploy/deploy-dokku; contrib/deploy/README.md, "A preview of a bead that has not landed"). `look.md`: "This stage is a person's. The last note of stage `preview` has the address: open it and try the change the bead describes. The code is already reviewed; this look is for what only a person sees." The person sends the bead to `approved`, or back to `new` with words for the builder, and the bead comes through review and the preview again at the same address.
 
 What it costs is a person's minutes on every bead of the type, plus the Dokku host the preview runs on. What it covers is one depot's web pages: only signalbox has the preview wiring, and only beads someone typed as `look`.
 
@@ -96,7 +96,7 @@ kill "$(cat /tmp/serve.pid)"
 yardr bead note signalbox-ab12 "the cards page at 1280x800, scrolled to the third card, shot at 9bf658a" --file shot.png
 ```
 
-The reviewer, in its session, reads the note through `prime` — `1 image: /Users/mckean/.yardr/blobs/<sha>` — opens the path, checks the named commit against the branch tip, and writes what it saw.
+The reviewer, in its session, reads the note through `prime` — `1 image: /Users/noor/.yardr/blobs/<sha>` — opens the path, checks the named commit against the branch tip, and writes what it saw.
 
 A person at the terminal:
 

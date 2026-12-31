@@ -195,7 +195,7 @@ func (a *app) askAnswers(ctx context.Context, st store.API, plan *pack.Plan, ans
 		}
 		if open("members") {
 			var v string
-			if err := ask(huh.NewInput().Title("Members of group " + o.Name).Placeholder("mckean, yardmaster").
+			if err := ask(huh.NewInput().Title("Members of group " + o.Name).Placeholder("noor, yardmaster").
 				Description("Optional, comma-separated actors (YARDR_ACTOR). If set, only they may advance beads out of this group's stages.").
 				Value(&v)); err != nil {
 				return err

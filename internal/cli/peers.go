@@ -553,12 +553,12 @@ what came in the hour.`,
 		Example: `  yardr peer allow north --send ping --receive ping
   yardr peer allow north --send mail --receive mail
   yardr peer allow north --send file --receive file
-  yardr peer allow north --expose yardmaster,mckean
-  yardr peer allow north --no-expose mckean
-  yardr peer allow north --trust mckean@north=mckean
-  yardr peer allow north --no-trust mckean@north
-  yardr peer allow north --reach mckean@north=mckean
-  yardr peer allow north --no-reach mckean@north
+  yardr peer allow north --expose yardmaster,noor
+  yardr peer allow north --no-expose noor
+  yardr peer allow north --trust noor@north=noor
+  yardr peer allow north --no-trust noor@north
+  yardr peer allow north --reach noor@north=noor
+  yardr peer allow north --no-reach noor@north
   yardr peer allow north --mail-limit 100
   yardr peer allow north --receive bead
   yardr peer allow north --send ask --receive ask
@@ -1165,7 +1165,7 @@ func mailLine(p store.Peer, at time.Time) string {
 }
 
 // trustLine is whose mail from the peer counts as a user of this yard
-// speaking (store.Peer.Trust): "mckean@north -> mckean", "" when nobody's.
+// speaking (store.Peer.Trust): "noor@north -> noor", "" when nobody's.
 func trustLine(p store.Peer) string {
 	var out []string
 	for _, t := range p.Trusted() {

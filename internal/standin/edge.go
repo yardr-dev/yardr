@@ -215,14 +215,14 @@ type EdgeState struct {
 }
 
 // NewEdge makes an edge with a key of its own, which approves a yard on its
-// second enrolling call as mckean, and answers every call as it should.
+// second enrolling call as noor, and answers every call as it should.
 func NewEdge() (*Edge, error) {
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
 	return &Edge{key: key, asked: map[string]int{}, members: map[string]bool{}, previews: map[string]int{}, pageLinks: map[string]int{}, rows: map[string]edgeRow{},
-		b: EdgeBehaviour{Served: key, Signer: key, ApproveAfter: 1, Handle: "mckean", Name: "mckean", Email: "chris@mckean.co"}}, nil
+		b: EdgeBehaviour{Served: key, Signer: key, ApproveAfter: 1, Handle: "noor", Name: "noor", Email: "noor@example.net"}}, nil
 }
 
 // PublicKey is the edge's own key as yards write one.

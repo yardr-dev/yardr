@@ -71,12 +71,12 @@ func TestEdgeFindable(t *testing.T) {
 	}
 
 	mustEdge(t, st, srv.Client(), "edge", "connect", srv.URL)
-	address := srv.URL + "/mckean/mckean"
+	address := srv.URL + "/noor/noor"
 	// The keys as yardr peer key prints them: the signing key alone on its
 	// line, then "encryption: <key>".
 	printed := strings.Fields(mustAs(t, st, "jo", "peer", "key"))
 	record := map[string]string{
-		"https://yardr.dev/peers/endpoint":       srv.URL + "/peers/mckean/mckean",
+		"https://yardr.dev/peers/endpoint":       srv.URL + "/peers/noor/noor",
 		"https://yardr.dev/peers/signing-key":    "data:," + printed[0],
 		"https://yardr.dev/peers/encryption-key": "data:," + printed[2],
 	}
@@ -111,9 +111,9 @@ func TestEdgeFindable(t *testing.T) {
 		{"a code", func(b *standin.EdgeBehaviour) { b.ApproveAfter = 1 << 20 },
 			[]string{"the edge no longer knows this yard", "Nothing was written", "yardr edge disconnect", "yardr edge connect " + srv.URL}},
 		{"another name", func(b *standin.EdgeBehaviour) { b.Name = "other" },
-			[]string{`answered for "mckean/other"`, `names "mckean/mckean"`, "nothing was written", "yardr edge disconnect", "yardr edge connect " + srv.URL}},
+			[]string{`answered for "noor/other"`, `names "noor/noor"`, "nothing was written", "yardr edge disconnect", "yardr edge connect " + srv.URL}},
 		{"another account", func(b *standin.EdgeBehaviour) { b.Handle = "other" },
-			[]string{`answered for "other/mckean"`, "nothing was written"}},
+			[]string{`answered for "other/noor"`, "nothing was written"}},
 		{"a 503", func(b *standin.EdgeBehaviour) { b.Refuse = http.StatusServiceUnavailable },
 			[]string{"(503)", "nothing was written", "ask again with yardr edge findable off"}},
 	} {
@@ -128,7 +128,7 @@ func TestEdgeFindable(t *testing.T) {
 		if got := settingsOf(t, st)[store.EdgeSetting]; got != before {
 			t.Errorf("%s: the edge setting = %q, want it left as %q", tc.name, got, before)
 		}
-		edge.Behave(func(b *standin.EdgeBehaviour) { b.ApproveAfter, b.Handle, b.Name, b.Refuse = 1, "mckean", "mckean", 0 })
+		edge.Behave(func(b *standin.EdgeBehaviour) { b.ApproveAfter, b.Handle, b.Name, b.Refuse = 1, "noor", "noor", 0 })
 	}
 
 	out, _ = mustEdge(t, st, srv.Client(), "edge", "findable", "off")

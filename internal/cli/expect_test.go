@@ -76,7 +76,7 @@ func TestBeadMovesCarryTheSession(t *testing.T) {
 		t.Fatalf("a stale command left a note: %+v", notes)
 	}
 
-	// Outside any session (Christopher at a shell) nothing is expected,
+	// Outside any session (the operator at a shell) nothing is expected,
 	// except the revision when one is given.
 	env["YARDR_SESSION"] = ""
 	a.actor = "mckean"

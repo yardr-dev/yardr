@@ -67,7 +67,7 @@ bead stands.`,
 		Example: `  yardr timer add --in 40m - <<'TIMER'
   look at the deploy again
   TIMER
-  yardr timer add --in 30m --to mckean --unless bead=yardr-1a2b,stage=review - <<'TIMER'
+  yardr timer add --in 30m --to noor --unless bead=yardr-1a2b,stage=review - <<'TIMER'
   yardr-1a2b is stuck in new
   TIMER
   yardr timer add --at 09:00 - <<'TIMER'

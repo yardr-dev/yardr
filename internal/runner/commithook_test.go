@@ -663,7 +663,7 @@ func carryYardrTrailers(t *testing.T, kind, model string) {
 	msg := "web-3: carry the yard's trailers\n\nA body naming no trailers.\n\n" +
 		"Co-Authored-By: Claude Opus 4.5 <noreply@anthropic.com>\n" +
 		"co-authored-by: second <two@example.com>\n" +
-		"Signed-off-by: Christopher Scott <c@example.com>\n" +
+		"Signed-off-by: Noor Example <c@example.com>\n" +
 		"Reviewed-by: Zed <z@example.com>\n"
 	sessionGitT(t, repo, env, "commit", "-q", "--allow-empty", "-m", msg)
 	body := sessionLog(t, repo, env)
@@ -787,7 +787,7 @@ func TestSessionCommitRunsRepoHook(t *testing.T) {
 	job := sessionJob("web-3", "builders", "codex", "luna")
 	env := sessionTestEnv(t, home, job, "web-3-new")
 	sessionGitT(t, repo, env, "commit", "-q", "--allow-empty",
-		"-m", "web-3: chained\n\nSigned-off-by: Christopher Scott <c@example.com>\n")
+		"-m", "web-3: chained\n\nSigned-off-by: Noor Example <c@example.com>\n")
 	if _, err := os.Stat(ran); err != nil {
 		t.Fatal("the repo's commit-msg hook did not run")
 	}
@@ -845,7 +845,7 @@ func TestSessionCommitInLinkedWorktreeCarriesTrailers(t *testing.T) {
 	job := sessionJob("web-3", "builders", "codex", "luna")
 	env := sessionTestEnv(t, home, job, "web-3-new")
 	sessionGitT(t, wt, env, "commit", "-q", "--allow-empty",
-		"-m", "web-3: from the worktree\n\nSigned-off-by: Christopher Scott <c@example.com>\n")
+		"-m", "web-3: from the worktree\n\nSigned-off-by: Noor Example <c@example.com>\n")
 	body := sessionLog(t, wt, env)
 	for _, want := range []string{"Yardr-Bead: web-3", "Yardr-Agent: builders (codex luna)"} {
 		if n := strings.Count(body, want); n != 1 {
@@ -906,7 +906,7 @@ func TestExecSessionCommitNamesExec(t *testing.T) {
 			t.Errorf("exec env lacks %q", want)
 		}
 	}
-	sessionGitT(t, repo, env, "commit", "-q", "--allow-empty", "-m", "yd-7: land\n\nSigned-off-by: Christopher Scott <c@example.com>\n")
+	sessionGitT(t, repo, env, "commit", "-q", "--allow-empty", "-m", "yd-7: land\n\nSigned-off-by: Noor Example <c@example.com>\n")
 	if body := sessionLog(t, repo, env); strings.Count(body, "Yardr-Agent: assembly (exec omni)") != 1 ||
 		strings.Contains(strings.ToLower(body), "signed-off-by") {
 		t.Fatalf("exec commit:\n%s", body)
@@ -1967,7 +1967,7 @@ func TestSessionOpsResolveHooksWithoutGit(t *testing.T) {
 			name: "commit",
 			op: func(t *testing.T, repo string, env []string, run func(args ...string) string) {
 				run("commit", "-q", "--allow-empty", "-m", "web-3: plain")
-				run("commit", "-q", "--allow-empty", "-m", "web-3: signed\n\nSigned-off-by: Christopher Scott <c@example.com>\n")
+				run("commit", "-q", "--allow-empty", "-m", "web-3: signed\n\nSigned-off-by: Noor Example <c@example.com>\n")
 				body := run("log", "-1", "--format=%B")
 				for _, want := range []string{"Yardr-Bead: web-3", "Yardr-Agent: builders (claude opus)"} {
 					if n := strings.Count(body, want); n != 1 {
@@ -2020,7 +2020,7 @@ func TestSessionOpsResolveHooksWithoutGit(t *testing.T) {
 			op: func(t *testing.T, repo string, env []string, run func(args ...string) string) {
 				run("commit", "-q", "--allow-empty", "-m", "web-3: base")
 				run("checkout", "-q", "-b", "feature")
-				run("commit", "-q", "--allow-empty", "-m", "web-3: feature\n\nSigned-off-by: Christopher Scott <c@example.com>\n")
+				run("commit", "-q", "--allow-empty", "-m", "web-3: feature\n\nSigned-off-by: Noor Example <c@example.com>\n")
 				run("rebase", "-q", "main")
 				body := run("log", "-1", "--format=%B")
 				for _, want := range []string{"Yardr-Bead: web-3", "Yardr-Agent: builders (claude opus)"} {

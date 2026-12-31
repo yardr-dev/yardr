@@ -69,7 +69,7 @@ func TestTheLinkIsShownWhereTheListenerIs(t *testing.T) {
 	if noAddress() {
 		t.Error("doctor speaks of the receiver's address on a yard whose hooks come through the edge")
 	}
-	r := &statusReport{Home: cfg.Home, Hooks: &hookStatus{Hooks: []hookEndpoint{{Name: "adhoc", Source: "token"}}}, Edge: &edgeStatus{URL: srv.URL, Handle: "mckean", Name: "mckean"}}
+	r := &statusReport{Home: cfg.Home, Hooks: &hookStatus{Hooks: []hookEndpoint{{Name: "adhoc", Source: "token"}}}, Edge: &edgeStatus{URL: srv.URL, Handle: "noor", Name: "noor"}}
 	if got := r.parts(); !slices.ContainsFunc(got, func(p statusPart) bool {
 		return p.name == "hooks" && p.lines[0] == "the server takes webhooks through the edge alone: it has no address of its own"
 	}) {
@@ -93,7 +93,7 @@ func TestTheLinkIsShownWhereTheListenerIs(t *testing.T) {
 		return ""
 	}
 	statusLines := func(s *edgelink.State) []string {
-		r := &statusReport{Home: cfg.Home, Edge: &edgeStatus{URL: srv.URL, Handle: "mckean", Name: "mckean", Link: s}}
+		r := &statusReport{Home: cfg.Home, Edge: &edgeStatus{URL: srv.URL, Handle: "noor", Name: "noor", Link: s}}
 		for _, p := range r.parts() {
 			if p.name == "edge" {
 				return p.lines
@@ -106,12 +106,12 @@ func TestTheLinkIsShownWhereTheListenerIs(t *testing.T) {
 	silent := "the server has not said how its link is: it dials the edge while it runs with the edge set"
 	out, _ := mustEdge(t, st, nothing, "edge", "status")
 	edgeLines(t, out, "link      "+silent)
-	if n := doctorNote(); n != "the link to the edge "+srv.URL+", as mckean/mckean: "+silent {
+	if n := doctorNote(); n != "the link to the edge "+srv.URL+", as noor/noor: "+silent {
 		t.Errorf("doctor before the server said = %q", n)
 	}
 
 	since := time.Date(2026, 10, 20, 9, 12, 0, 0, time.Local)
-	up := edgelink.State{URL: srv.URL, Handle: "mckean", Up: true, Since: since, Ups: 4}
+	up := edgelink.State{URL: srv.URL, Handle: "noor", Up: true, Since: since, Ups: 4}
 	sayLink(t, cfg, up)
 	upLine := "up since 10-20 09:12 (3 reconnects since the server started)"
 	out, _ = mustEdge(t, st, nothing, "edge", "status")
@@ -119,7 +119,7 @@ func TestTheLinkIsShownWhereTheListenerIs(t *testing.T) {
 	if n := doctorNote(); !strings.HasSuffix(n, ": "+upLine) {
 		t.Errorf("doctor with the link up = %q", n)
 	}
-	if got := statusLines(&up); len(got) != 2 || got[0] != srv.URL+" as mckean/mckean" || got[1] != "link "+upLine {
+	if got := statusLines(&up); len(got) != 2 || got[0] != srv.URL+" as noor/noor" || got[1] != "link "+upLine {
 		t.Errorf("status with the link up = %q", got)
 	}
 	out, _ = mustEdge(t, st, nothing, "edge", "status", "--json")
@@ -128,7 +128,7 @@ func TestTheLinkIsShownWhereTheListenerIs(t *testing.T) {
 		t.Errorf("edge status --json = %s (%v)", out, err)
 	}
 
-	down := edgelink.State{URL: srv.URL, Handle: "mckean", Since: since, Reason: edgelink.DownRefusedKey, Detail: "the challenge is not signed by the edge's key this yard pinned, over this link's nonces", Ups: 1}
+	down := edgelink.State{URL: srv.URL, Handle: "noor", Since: since, Reason: edgelink.DownRefusedKey, Detail: "the challenge is not signed by the edge's key this yard pinned, over this link's nonces", Ups: 1}
 	sayLink(t, cfg, down)
 	out, _ = mustEdge(t, st, nothing, "edge", "status")
 	if !strings.Contains(out, "link      down since 10-20 09:12: refused key (the challenge is not signed by the edge's key this yard pinned") ||

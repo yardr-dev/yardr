@@ -207,7 +207,7 @@ hook and no identity.
 
 ```sh
 yardr subscribe yardmaster peer --scope all --where peer=north   # every bead this yard has at north
-yardr subscribe mckean peer --where action=held --where action=gave_up
+yardr subscribe noor peer --where action=held --where action=gave_up
 yardr thread follow yardmaster --source peer web-d5zc            # one bead, heard with --scope involved
 ```
 
@@ -415,8 +415,8 @@ them in a row of their own.
 <name> notify=<source> env_file=<file>`) is sent what lands in their inbox
 through it, to a phone, and beside it to their routine where
 `webhook=<source>` names one: every notification of their subscriptions, and
-their mail. So `yardr subscribe mckean yardr --where stage=decide` is "my
-phone buzzes when a bead needs me", and with `yardr user set mckean
+their mail. So `yardr subscribe noor yardr --where stage=decide` is "my
+phone buzzes when a bead needs me", and with `yardr user set noor
 tell=notifications` it buzzes for nothing else: no mail, no asks. There is
 no second kind of subscription for it and no switch on one: what a user
 subscribes to is what they are told, 20 seconds after it arrived if it is still unread, everything due as

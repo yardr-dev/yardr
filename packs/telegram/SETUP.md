@@ -20,13 +20,13 @@ inbox.
    send it anything. Until that user
    has written to it there is no chat, and the yard's messages have
    nowhere to go.
-3. **Apply the connector.** As an operator. The steps use `mckean` as the
+3. **Apply the connector.** As an operator. The steps use `noor` as the
    user named by the `operator` setting; replace it with that user's
    name in this yard.
    ```sh
-   yardr connector apply telegram --notify mckean=telegram
+   yardr connector apply telegram --notify noor=telegram
    # source telegram is declared: 4 calls under https://api.telegram.org (yardr source show telegram)
-   # user mckean: told outside the yard: through telegram, which is not set up: user mckean has no env_file: yardr user key mckean telegram gives TELEGRAM_CHAT_ID
+   # user noor: told outside the yard: through telegram, which is not set up: user noor has no env_file: yardr user key noor telegram gives TELEGRAM_CHAT_ID
    ```
    `--notify` is telling, and telling through telegram is optional:
    hearing the chat back (steps 8 on) wants only the chat id in that
@@ -71,20 +71,20 @@ inbox.
 6. **Confirm the card, and the yard has the chat id.** Approving the
    card (`yardr bead answer <bead> <ask> --approve`, or the card's
    button in footplate) writes `TELEGRAM_CHAT_ID` into that user's
-   env file (`~/.yardr/users/mckean.env`, mode 0600), exactly where
+   env file (`~/.yardr/users/noor.env`, mode 0600), exactly where
    this command writes it. If the `hearer` setting names a crew member,
    the same approval subscribes that member to messages from this chat;
    the card names who will hear it. `yardr init` sets `hearer` to
    `yardmaster` unless it was already set:
    ```sh
-   yardr user key mckean telegram      # TELEGRAM_CHAT_ID, that user's chat id
-   # user mckean: TELEGRAM_CHAT_ID is set in …/mckean.env
+   yardr user key noor telegram      # TELEGRAM_CHAT_ID, that user's chat id
+   # user noor: TELEGRAM_CHAT_ID is set in …/noor.env
    ```
    That command, typed unseen, is still the way to give or replace
    the chat id by hand, and a crew member can still ask for it on a
    card, answered where the field shows dots:
    ```sh
-   yardr bead ask <bead> - --secret telegram --for-user mckean <<'ASK'
+   yardr bead ask <bead> - --secret telegram --for-user noor <<'ASK'
    Your Telegram chat id
    The chat id the claim card showed, or the one under result at getUpdates.
    ASK
@@ -99,20 +99,20 @@ inbox.
    yardr bead ask <bead> - <<'ASK'
    Q: May the yard send the test message?
    C: Approving sends one real test message to the chat.
-   R: source check telegram --user mckean
+   R: source check telegram --user noor
    ASK
    ```
    Its card says it will send one real test message to that user's
    chat, with the message whole, and on approval the yard sends it. The
    phone shows "yardr: a test", and the approval records `telegram:
-   told mckean: 200 in …ms`. This is one real message through Telegram.
+   told noor: 200 in …ms`. This is one real message through Telegram.
    Anything but 200 fails the approval with the status, and the ask
    stays open: 401 is a token it does not take, 400 a chat id it does
    not take or a chat that never wrote to the bot, so look at steps 1,
    2, 4 and 5 again; approving again retries it. By hand it is yours
    instead:
    ```sh
-   yardr source check telegram --user mckean
+   yardr source check telegram --user noor
    ```
 
 Where a user is told through telegram, mail to them and
@@ -274,7 +274,7 @@ There is no `thread open telegram`, no status and no bead link to a chat.
     ```
     The yardmaster's inbox has it as a thread delivery:
     ```text
-    4211 10-13 17:40  hook (all) telegram message create by mckean on "mckean": Can the shed land on Monday?
+    4211 10-13 17:40  hook (all) telegram message create by noor on "noor": Can the shed land on Monday?
     ```
     Answer it where it came from, with the words on stdin (here: Noted; I
     will post here when it lands.):
@@ -311,8 +311,8 @@ There is no `thread open telegram`, no status and no bead link to a chat.
     printf 'url = "https://api.telegram.org/bot%s/deleteWebhook"\n' "$(grep TELEGRAM_BOT_TOKEN ~/.yardr/sources/telegram.env | cut -d= -f2-)" | curl -K -
     ```
     So does taking the address out of that user's env file: delete
-    the `TELEGRAM_CHAT_ID` line from `~/.yardr/users/mckean.env` (the
-    `mckean` from step 3), and that user's chat is heard no more.
+    the `TELEGRAM_CHAT_ID` line from `~/.yardr/users/noor.env` (the
+    `noor` from step 3), and that user's chat is heard no more.
     Setting that user's `notify` to empty ends telling alone now: hearing
     follows the address, not `notify`, so the chat is heard while the
     address is set, whatever the user is told through.

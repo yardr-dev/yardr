@@ -1247,7 +1247,7 @@ calls:
 const aiquokka = `name: aiquokka
 about: Usage limits of the subscriptions the agents' CLIs are logged in to (github.com/McKean/aiquokka).
 limits:
-  command: [/Users/mckean/go/bin/aiquokka, "{provider}", --json]
+  command: [/Users/noor/go/bin/aiquokka, "{provider}", --json]
   kinds:              # harness kind -> the provider's own name for it
     claude: claude
     codex: codex
@@ -1269,13 +1269,13 @@ func TestParseLimits(t *testing.T) {
 		t.Fatalf("kinds = %q", got)
 	}
 	argv, ok := d.Limits.Argv("kimi")
-	if !ok || strings.Join(argv, " ") != "/Users/mckean/go/bin/aiquokka kimi --json" {
+	if !ok || strings.Join(argv, " ") != "/Users/noor/go/bin/aiquokka kimi --json" {
 		t.Fatalf("Argv(kimi) = %q, %v", argv, ok)
 	}
 	if _, ok := d.Limits.Argv("gemini"); ok {
 		t.Fatal("Argv of a kind the file does not list")
 	}
-	if argv = d.Limits.ArgvName("zai"); strings.Join(argv, " ") != "/Users/mckean/go/bin/aiquokka zai --json" {
+	if argv = d.Limits.ArgvName("zai"); strings.Join(argv, " ") != "/Users/noor/go/bin/aiquokka zai --json" {
 		t.Fatalf("ArgvName(zai) = %q", argv)
 	}
 	// The provider's name is its own: it need not be the kind's.
@@ -1284,7 +1284,7 @@ func TestParseLimits(t *testing.T) {
 	if d, err = Parse("f", []byte(other)); err != nil {
 		t.Fatal(err)
 	}
-	if argv, _ = d.Limits.Argv("kimi"); strings.Join(argv, " ") != "/Users/mckean/go/bin/aiquokka --provider=moonshot-ai --as=moonshot-ai.json" {
+	if argv, _ = d.Limits.Argv("kimi"); strings.Join(argv, " ") != "/Users/noor/go/bin/aiquokka --provider=moonshot-ai --as=moonshot-ai.json" {
 		t.Fatalf("Argv = %q", argv)
 	}
 	// With calls it is a source as before, which says limits too.

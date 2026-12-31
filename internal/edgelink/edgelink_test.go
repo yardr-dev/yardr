@@ -97,8 +97,8 @@ func TestEnrolIsSignedToTheFetchedKeyAtEachCallsOwnMoment(t *testing.T) {
 	if err := en.Wait(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if en.Handle != "mckean" || en.Name != "mckean" || en.Email != "chris@mckean.co" {
-		t.Errorf("approved as %q/%q by %q, want mckean/mckean by chris@mckean.co", en.Handle, en.Name, en.Email)
+	if en.Handle != "noor" || en.Name != "noor" || en.Email != "noor@example.net" {
+		t.Errorf("approved as %q/%q by %q, want noor/noor by noor@example.net", en.Handle, en.Name, en.Email)
 	}
 	calls := edge.State().Enrols
 	if len(calls) != 4 {
@@ -176,7 +176,7 @@ func TestEnrolAnsweredWithAHandleNeedsNoWait(t *testing.T) {
 	})
 	c := &Client{URL: srv.URL, HTTP: hc, Poll: time.Millisecond}
 	en, err := c.Enrol(context.Background(), edge.PublicKey(), newKey(t), "enc-laptop", "laptop", false)
-	if err != nil || en.Handle != "mckean" || en.Name != "airy" || en.Code != "" {
+	if err != nil || en.Handle != "noor" || en.Name != "airy" || en.Code != "" {
 		t.Fatalf("Enrol = %+v, %v; want the handle and name and no code", en, err)
 	}
 	if err := en.Wait(context.Background()); err != nil || len(edge.State().Enrols) != 1 {

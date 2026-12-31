@@ -94,12 +94,12 @@ Signalbox's repository gains the small build declaration Dokku needs to turn its
 
 ### 3.2. The key the push and the calls use
 
-One ssh key pair serves the first build. The operator makes it for this host alone (`ssh-keygen -t ed25519 -N '' -f ~/.ssh/yardr-dokku`, no passphrase: nothing is there to type one), keeps the file 0600, and adds the public half on the host (`dokku ssh-keys:add deploy`). The yard never holds the key's material: both holdings keep its path. A source credential cannot hold the key itself — `yardr source key` refuses a value with a line break in it (`yardr source key --help`; internal/config/envfile.go, `WriteEnvFile`), and a private key is many lines. So the declaration names `credential.env: DOKKU_KEY_FILE`, the operator types the path unseen, and the scripts pass it to ssh as `-i`. The deploy script reads the same variable: under 5.2's `env_file` the operator writes the one line `DOKKU_KEY_FILE=/Users/mckean/.ssh/yardr-dokku` into a 0600 file of its own (a path, not a secret, but out of the store all the same, since an exec group's `cmd` is in the store) and sets it on the group:
+One ssh key pair serves the first build. The operator makes it for this host alone (`ssh-keygen -t ed25519 -N '' -f ~/.ssh/yardr-dokku`, no passphrase: nothing is there to type one), keeps the file 0600, and adds the public half on the host (`dokku ssh-keys:add deploy`). The yard never holds the key's material: both holdings keep its path. A source credential cannot hold the key itself — `yardr source key` refuses a value with a line break in it (`yardr source key --help`; internal/config/envfile.go, `WriteEnvFile`), and a private key is many lines. So the declaration names `credential.env: DOKKU_KEY_FILE`, the operator types the path unseen, and the scripts pass it to ssh as `-i`. The deploy script reads the same variable: under 5.2's `env_file` the operator writes the one line `DOKKU_KEY_FILE=/Users/noor/.ssh/yardr-dokku` into a 0600 file of its own (a path, not a secret, but out of the store all the same, since an exec group's `cmd` is in the store) and sets it on the group:
 
 ```sh
-printf '%s\n' 'DOKKU_KEY_FILE=/Users/mckean/.ssh/yardr-dokku' > ~/.yardr/deploy/signalbox.env
+printf '%s\n' 'DOKKU_KEY_FILE=/Users/noor/.ssh/yardr-dokku' > ~/.yardr/deploy/signalbox.env
 chmod 600 ~/.yardr/deploy/signalbox.env
-yardr group set signalbox-deploy env_file=/Users/mckean/.yardr/deploy/signalbox.env
+yardr group set signalbox-deploy env_file=~/.yardr/deploy/signalbox.env
 ```
 
 Under ambient ssh the variable is unset and ssh uses the daemon user's default keys. Every script refuses a missing or unreadable key file before trying; ssh itself refuses one open to others. Rotation is one file replaced and the host's key removed and added again. Where the yard puts the variable in the script's environment is open question 5.2; the script is written for either holding.
@@ -134,7 +134,7 @@ ssh-keygen -t ed25519 -N '' -f ~/.ssh/yardr-dokku   # the operator, once; the pu
 yardr pack apply dokku
 # pack dokku (embedded in yardr …), kind source, into the yard
 # …prints SETUP.md…
-yardr source key dokku            # type the key's path: /Users/mckean/.ssh/yardr-dokku, unseen, into ~/.yardr/sources/dokku.env
+yardr source key dokku            # type the key's path: /Users/noor/.ssh/yardr-dokku, unseen, into ~/.yardr/sources/dokku.env
 yardr call dokku version host=dokku.example.com        # the operator tries it: proves key and host
 yardr source grant dokku read --crew yardmaster
 yardr source grant dokku restart --crew yardmaster     # only if the operator wants the yardmaster able to restart

@@ -1452,7 +1452,7 @@ FLOW default · 10 stages (context: your stage's file below says what you must d
   shape             agents   A shaper reads the bead and the code it names, and shapes it for a builder.
   siding            people   Shaped small beads wait here for company, and leave folded into one bead.
 > new               agents   A builder implements the bead here, on branch `yard/<bead>` in the bead's own worktree.   <- you are here
-  decide            people   A bead here waits for a person: Christopher decides.
+  decide            people   A bead here waits for a person: the operator decides.
   ready             people   Folded carriers wait here for a person to send them to build.
   review            agents   The finished bead is reviewed against its goal; what the reviewer can fix is fixed, not sent back.
   review-security   agents   The reviewed bead is reviewed once more, for security alone, by another agent.
@@ -1631,17 +1631,17 @@ move:
 
 ```
 flow default (repo@2c2a589)
-STAGE            GROUP            MEMBERS            NEXT
-backlog          backlog          mckean,yardmaster  shape | siding | new | decide
-shape            shapers          -                  siding on small | new on done | decide on question | backlog
-siding           siding           mckean,yardmaster  new | ready | backlog
-new              yardr-builders   -                  review on done | decide on question | backlog
-decide           decisions        mckean,yardmaster  backlog | new
-ready            ready            mckean,yardmaster  new | backlog
-review           yardr-reviewers  -                  review-security on done | approved on done-safe | new on changes | decide on question
-review-security  yardr-security   -                  approved on done | new on changes | decide on question
-approved         yardr-refinery   -                  merged on done | new on failed | decide on question
-merged           -                -                  (terminal: closes the bead)
+STAGE            GROUP            MEMBERS          NEXT
+backlog          backlog          noor,yardmaster  shape | siding | new | decide
+shape            shapers          -                siding on small | new on done | decide on question | backlog
+siding           siding           noor,yardmaster  new | ready | backlog
+new              yardr-builders   -                review on done | decide on question | backlog
+decide           decisions        noor,yardmaster  backlog | new
+ready            ready            noor,yardmaster  new | backlog
+review           yardr-reviewers  -                review-security on done | approved on done-safe | new on changes | decide on question
+review-security  yardr-security   -                approved on done | new on changes | decide on question
+approved         yardr-refinery   -                merged on done | new on failed | decide on question
+merged           -                -                (terminal: closes the bead)
 ```
 
 The depot's flow is the repository's
@@ -1669,15 +1669,15 @@ do.
 
 | stage | group | runner |
 |---|---|---|
-| backlog | `backlog` | manual (Christopher and the yardmaster, who picks which beads go to `shape`) |
+| backlog | `backlog` | manual (the operator and the yardmaster, who picks which beads go to `shape`) |
 | shape | `shapers` | herdr, Muse, limit 2, `prompt=roles/shaper.md` |
-| siding | `siding` | manual (Christopher and the yardmaster; `fold=4`, `fold_after=8h`, `fold_max=6`: the yard folds the waiting beads into one carrier by itself) |
-| ready | `ready` | manual (Christopher and the yardmaster; for a bead a person sends to `new` by hand — carriers no longer wait here) |
+| siding | `siding` | manual (the operator and the yardmaster; `fold=4`, `fold_after=8h`, `fold_max=6`: the yard folds the waiting beads into one carrier by itself) |
+| ready | `ready` | manual (the operator and the yardmaster; for a bead a person sends to `new` by hand — carriers no longer wait here) |
 | new | `yardr-builders` | herdr, Claude Code, limit 5, `prompt=roles/builder.md` |
 | review | `yardr-reviewers` | herdr, Codex, limit 3, `prompt=roles/reviewer.md` |
 | review-security | `yardr-security` | herdr, `prompt=roles/review-security.md`: the second review, for security alone ([line.md](line.md#then-once-more-for-security-alone)) |
 | approved | `yardr-refinery` | exec, limit 1, [`contrib/assembly/merge-local`](../contrib/assembly/merge-local) |
-| decide | `decisions` | manual (Christopher and the yardmaster) |
+| decide | `decisions` | manual (the operator and the yardmaster) |
 
 `shape` is where a backlog bead is specified before a builder takes it: a
 shaper reads the bead and the code it names, rewrites the body in the yard's

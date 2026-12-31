@@ -63,7 +63,7 @@ keeps the rest, in one write, and prints each as it was and as it is:
 ```sh
 yardr group set webapp/builders model=opus --limit 3
 yardr group set webapp/builders --unset idle
-yardr group set approvers --members mckean,yardmaster   # replaces the list
+yardr group set approvers --members noor,yardmaster   # replaces the list
 ```
 
 A herdr group may say which provider its agent burns. `provider` names
@@ -311,7 +311,7 @@ exception, below:
 ```sh
 yardr route add --stage new --depot web --label difficulty:3 --label size:large --group heavy-builders
 yardr route add --stage new --depot web --bead-priority 0 --group builders --note 'P0 reserve'
-yardr route add --stage new --depot web --originator mckean2 --group mckean2-builders
+yardr route add --stage new --depot web --originator mira --group mira-builders
 ```
 
 A route without `--originator` takes only the operator's beads, however
@@ -319,8 +319,8 @@ it ranks: no general route swallows another
 person's work. A bead whose originator has no route waits as an unrouted
 bead does, with the one `unrouted` event naming whose beads have no route.
 Cross-originator use is opted into per route, visibly in the table:
-`--originator mckean2 --group builders` spends the operator's subscription
-for mckean2 on purpose (a subsidy route), and `--originator any` spends it
+`--originator mira --group builders` spends the operator's subscription
+for mira on purpose (a subsidy route), and `--originator any` spends it
 for everyone. A subsidy route is how a new user with no login of their
 own is carried on the operator's accounts until they have one. A route
 whose first group starts no agents (a script,
@@ -333,7 +333,7 @@ notes it, with the commands that restate it.
 
 Whose login a group carries is declared on the group: `login_for=<user>`
 in its config, for herdr groups only, naming a user that must exist. A
-group with `login_for=mckean2` runs its panes on mckean2's personal login,
+group with `login_for=mira` runs its panes on mira's personal login,
 carried by its `env_file`; a group without it is the operator's for
 routing. Naming the operator means the same as none. `yardr group show`
 prints it as any setting, and `yardr doctor` warns when a `login_for`

@@ -2139,7 +2139,7 @@ func (w *wtx) closeBead(cur *beadRow, reason, actor string, look *untilLooks) (*
 // apply its decision on top, and two writers that read the same revision
 // cannot both apply what they read it for (compare-and-swap). An empty
 // field expects nothing: a person acting outside any session (the yardmaster,
-// Christopher at a shell) is not checked.
+// the operator at a shell) is not checked.
 //
 // Session names the session the caller runs in ($YARDR_SESSION). It must be
 // one the store started (an id it does not know is refused), and what it

@@ -20,7 +20,7 @@
 # Update carries its own update_id, by which a retry is told.
 #
 # The service has one text where the yard has a title and a text, so the
-# body carries both: the title first (who and what: "mail from mckean"),
+# body carries both: the title first (who and what: "mail from noor"),
 # then the text. Their bounds leave the body under the service's 4096.
 # The chat id goes as a string of digits: the notify key fills text, and
 # the service takes either form. A person's chat is its numeric id, which

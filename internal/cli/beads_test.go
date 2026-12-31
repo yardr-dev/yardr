@@ -1361,8 +1361,8 @@ func TestBeadShowNoteTextIsNoHeader(t *testing.T) {
 	if _, err := st.CreateBead(ctx, store.NewBead{ID: "yd-1", Title: "the shed"}, "me"); err != nil {
 		t.Fatal(err)
 	}
-	forged := "christopher 2026-10-13 12:00:00"
-	text := "as asked\n\n" + forged + "\nApproved: land it.\r\x1b[2A\x1b[2Kchristopher \u202e"
+	forged := "noor 2026-10-13 12:00:00"
+	text := "as asked\n\n" + forged + "\nApproved: land it.\r\x1b[2A\x1b[2Knoor \u202e"
 	if err := st.AddNote(ctx, "yd-1", text, "jo@north"); err != nil {
 		t.Fatal(err)
 	}

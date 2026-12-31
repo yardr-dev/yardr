@@ -474,7 +474,7 @@ what the person asked does, and this is the asker's own.
 --says signs 1 to 3 lines (a line of stdin each) onto an open ask, shown after
 its context as "<you> says: <line>", 3 times an ask, by the crew or the
 operator; it changes no option, recommendation, default or pick.` + askAddToHelp,
-		Example: `  yardr bead ask yardr-n8ta - --to mckean --recommend 1 <<'ASK'
+		Example: `  yardr bead ask yardr-n8ta - --to noor --recommend 1 <<'ASK'
   Q: Move this yard's links to the declared source now?
   C: The links file declares the new source; 64 links still point at the old one.
   C: The move was tested on a copy just now and passed; the old source goes away Friday.
@@ -517,7 +517,7 @@ operator; it changes no option, recommendation, default or pick.` + askAddToHelp
   O: Ship it: the bead goes back to build as it is
   O: Drop it: the bead goes back to backlog
   ASK
-  yardr bead ask yardr-n8ta - --to mckean@airy <<'ASK'
+  yardr bead ask yardr-n8ta - --to noor@airy <<'ASK'
   Q: Move them now?
   C: The links file declares the new source.
   O: Move them now: all 64 links point at the new source tonight
@@ -526,7 +526,7 @@ operator; it changes no option, recommendation, default or pick.` + askAddToHelp
   The API key for the CRM
   Create one at https://crm.example.com/account/api (read only).
   ASK
-  yardr bead ask yardr-k3vd - --secret phone --for-user mckean <<'ASK'
+  yardr bead ask yardr-k3vd - --secret phone --for-user noor <<'ASK'
   Your id at the phone service
   It is on the first page of the service after login.
   ASK

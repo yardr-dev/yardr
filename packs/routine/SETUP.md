@@ -41,28 +41,28 @@ you write by hand, and in no error, event or log of the yard.
    themselves, or the operator for them, in a terminal:
 
    ```sh
-   yardr user set mckean webhook=routine
-   # user mckean: told outside the yard: through pushover and routine
+   yardr user set noor webhook=routine
+   # user noor: told outside the yard: through pushover and routine
    ```
 
-   Put the told person's name for `mckean`. `webhook=` with nothing
+   Put the told person's name for `noor`. `webhook=` with nothing
    after it ends the second telling, and what waited is kept for the
    phone. The parts told of are the phone's (`yardr user set <user>
    tell=…` names both tellings at once).
 4. **Give the yard the URL.** No file is written by hand: the command
    asks for the URL and shows nothing as it is typed or pasted, and the
    yard's server writes it to the person's file only they can read
-   (`~/.yardr/users/mckean.env`):
+   (`~/.yardr/users/noor.env`):
 
    ```sh
-   yardr source key routine --as mckean    # ROUTINE_URL, the workflow's production URL: the person's to give
+   yardr source key routine --as noor    # ROUTINE_URL, the workflow's production URL: the person's to give
    ```
 
    Or have a crew member ask for it, and answer on its card, in
    footplate or in `yardr chat` (`ctrl+o`), where the field shows dots:
 
    ```sh
-   yardr bead ask <bead> - --secret routine --as mckean <<'ASK'
+   yardr bead ask <bead> - --secret routine --as noor <<'ASK'
    Your routine's URL
    The n8n workflow's Production URL, Webhook node.
    ASK
@@ -76,11 +76,11 @@ you write by hand, and in no error, event or log of the yard.
    past its 20 seconds still unread:
 
    ```sh
-   yardr mail mckean -
+   yardr mail noor -
    ```
 
    The phone buzzes as it did, and the workflow runs once with the body
-   above. `yardr user show mckean` has how the last message ended on
+   above. `yardr user show noor` has how the last message ended on
    each telling (`last told` for the phone, and the routine's beside
    it). A routine that is down or answers no success is logged and
    recorded there, and the phone is told all the same, once.

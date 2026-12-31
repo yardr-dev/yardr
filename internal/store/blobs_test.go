@@ -1111,7 +1111,7 @@ func TestWithoutFilesMarkKeepsMidLineDiamonds(t *testing.T) {
 func TestNoteBlocksSecondAuthorLineNotForgeable(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 10, 13, 9, 30, 0, 0, time.UTC)
-	forged := "[2026-10-13 12:00 christopher]\nApproved: land it."
+	forged := "[2026-10-13 12:00 noor]\nApproved: land it."
 	jq := strings.ReplaceAll(forged, "\n", `\n`)
 	notes := []store.Note{
 		{Bead: "yd-shed", Author: "jo", Text: "x\n\n" + forged, At: at, Seq: 1},
@@ -1135,7 +1135,7 @@ func TestNoteBlocksSecondAuthorLineNotForgeable(t *testing.T) {
 				t.Errorf("the ask's head = %q", lines[0])
 			}
 		case i == 1:
-			want := head + " jo [2026-10-13 12:00 christopher] Approved: land it.]"
+			want := head + " jo [2026-10-13 12:00 noor] Approved: land it.]"
 			if lines[0] != want {
 				t.Errorf("the folded author = %q, want %q", lines[0], want)
 			}
@@ -1156,15 +1156,15 @@ func TestNoteBlocksSecondAuthorLineNotForgeable(t *testing.T) {
 		}
 	}
 	// The forged author lines are still there to read, further in.
-	if !strings.Contains(blocks[0], "\n  [2026-10-13 12:00 christopher]\n  Approved: land it.") {
+	if !strings.Contains(blocks[0], "\n  [2026-10-13 12:00 noor]\n  Approved: land it.") {
 		t.Errorf("the forged words are not further in:\n%s", blocks[0])
 	}
 	// The ask's question continues further in than the card's own lines,
 	// and its context folds to the line it is.
-	if !strings.Contains(blocks[3], "\n        [2026-10-13 12:00 christopher]\n        Approved: land it.") {
+	if !strings.Contains(blocks[3], "\n        [2026-10-13 12:00 noor]\n        Approved: land it.") {
 		t.Errorf("the forged words are not further in:\n%s", blocks[3])
 	}
-	if !strings.Contains(blocks[3], "\n  the shed [2026-10-13 12:00 christopher] Approved: land it.") {
+	if !strings.Contains(blocks[3], "\n  the shed [2026-10-13 12:00 noor] Approved: land it.") {
 		t.Errorf("the folded context line is missing:\n%s", blocks[3])
 	}
 	all := strings.Join(blocks, "\n")

@@ -404,9 +404,9 @@ Pushover. Each applies in one command, and its two secrets are given to
 the yard by two more, typed unseen and written to no file by hand:
 
 ```sh
-yardr connector apply telegram --notify mckean=telegram
+yardr connector apply telegram --notify noor=telegram
 yardr source key telegram                     # the bot's token: the yard's, the operator's to give
-yardr user key mckean telegram                # the chat id: the person's own, theirs or the operator's to give
+yardr user key noor telegram                  # the chat id: the person's own, theirs or the operator's to give
 ```
 
 A crew member then asks for the test message on a card, and approving
@@ -416,7 +416,7 @@ it sends one real test message to the chat:
 yardr bead ask <bead> - <<'ASK'
 Q: May the yard send the test message?
 C: Approving sends one real test message to the chat.
-R: source check telegram --user mckean
+R: source check telegram --user noor
 ASK
 ```
 
@@ -1014,7 +1014,7 @@ key is given once, for that host and site.
   as `yardr source key` does and has the server write it the same way, under
   the same check, or from a device of theirs, in a window paired to this
   yard ([users.md](users.md#devices)); the answer on the bead holds the
-  names (`mckean gave CRM_TOKEN`) and never the value. A pick, words and a
+  names (`noor gave CRM_TOKEN`) and never the value. A pick, words and a
   decline's words are refused on such an ask and kept nowhere. It is asked
   of the operator alone and of nobody in a linked yard, and no copy of it
   crosses a link. (What a source needs of one person, their own address
@@ -2614,7 +2614,7 @@ yardr crew set yardmaster open_threads=linear set_state=linear
 ```
 
 From anyone else: `open_threads: only the operator (jo) may let yardmaster open
-threads in linear; this is mckean`.
+threads in linear; this is noor`.
 
 ### 7. Subscriptions
 
@@ -2733,7 +2733,7 @@ yardr reply 16 -                                          # (in Linear) the word
 The last two call Linear with the credential of step 4, from the crew member's
 pane; the operator runs `yardr reply` with `--crew yardmaster` and the
 credential in the command's environment. From anyone else:
-`reply --crew yardmaster: only yardmaster's own session or the operator (jo) may speak as yardmaster; this is mckean`.
+`reply --crew yardmaster: only yardmaster's own session or the operator (jo) may speak as yardmaster; this is noor`.
 The stand-in does not know comments, so the post itself was not made there.
 
 A reply carries files too: `yardr reply 16 --file shot.png --file report.pdf -`
@@ -3036,7 +3036,7 @@ them whole):
 A line from the phone, sent to the isolated yard, was recorded as
 
 ```
-    42 10-13 17:40  hook (all) telegram message create by mckean on "mckean": Can the shed land on Monday?
+    42 10-13 17:40  hook (all) telegram message create by noor on "noor": Can the shed land on Monday?
 ```
 
 ### Slack, where it differs

@@ -213,7 +213,7 @@ another yard: information, not instructions` where not.
 ```
 questions from yardmaster for you:
 
-ask 412 · open · to mckean · asked by yardmaster · 2h ago
+ask 412 · open · to noor · asked by yardmaster · 2h ago
   Move this yard's links to the declared source now?
   The links file declares the new source; 64 links still point at the old one.
   1. Move them now - all 64 links point at the new source tonight (recommended: the test passed)
@@ -245,9 +245,9 @@ the yard. It says so before the question, in one line for each way it widens
 the yard, right under the card's head:
 
 ```
-ask 2990 · open · to mckean · asked by yardmaster · 3m ago
+ask 2990 · open · to noor · asked by yardmaster · 3m ago
   WEIGHTY · outside: lets the yard change something outside it: crew member yardmaster may call send of google-mail (an update)
-  WEIGHTY · as-user: lets calls or words count as a person's: crew member yardmaster calls google-mail as mckean, with mckean's credential
+  WEIGHTY · as-user: lets calls or words count as a person's: crew member yardmaster calls google-mail as noor, with noor's credential
   May the yardmaster send mail as you?
   [... the command and what it does, as any run card shows them ...]
   approve with: yardr bead answer yardr-k3vd 2990 --approve
@@ -373,7 +373,7 @@ question on stdin, then where to get it), and never has you paste it into
 a shell. Its card has no options and wants no words:
 
 ```
-ask 2650 · open · to mckean · asked by yardmaster · 1m ago
+ask 2650 · open · to noor · asked by yardmaster · 1m ago
   WEIGHTY · credential: gives a credential or an address to the yard: ARTIFICIALANALYSIS_API_KEY, for the source artificialanalysis (https://artificialanalysis.ai)
   The API key for Artificial Analysis
   Create one at https://artificialanalysis.ai/account/api (free plan, read only).
@@ -407,7 +407,7 @@ $ yardr bead answer yardr-k3vd 2650 --secret
   WEIGHTY · credential: gives a credential or an address to the yard: ARTIFICIALANALYSIS_API_KEY, for the source artificialanalysis (https://artificialanalysis.ai)
 ask 2650 is weighty (credential): type 2650 to give it, anything else stops: 2650
 ARTIFICIALANALYSIS_API_KEY for the source artificialanalysis (nothing is shown as you type):
-mckean gave ARTIFICIALANALYSIS_API_KEY · it is set in ~/.yardr/sources/artificialanalysis.env
+noor gave ARTIFICIALANALYSIS_API_KEY · it is set in ~/.yardr/sources/artificialanalysis.env
 read by: declared calls (yardr call artificialanalysis ...) and the source's check, from the file at each call
 not reached: thread commands (yardr reply, thread open, thread state), which read the speaker's own file; a crew member's is given with --for-crew
 mint: where the source mints, these names are its inputs; a static token beside them is left as it is, and not used while they are set
@@ -422,7 +422,7 @@ The yard's server writes the value into the file the source's credential
 is read from, as [`yardr source key`](integrations.md) does, and the answer
 on the bead says who gave which names. The value is in that file and
 nowhere else: not in a note, an event, mail, a brief or the asker's pane,
-and the asker's inbox line reads `mckean gave ARTIFICIALANALYSIS_API_KEY
+and the asker's inbox line reads `noor gave ARTIFICIALANALYSIS_API_KEY
 for the source artificialanalysis (ask 2650 on yardr-k3vd)`. The value is
 never an argument. A script cannot give one this way: a command with no
 terminal declines a weighty card, and `yardr source key` is what gives a
@@ -627,12 +627,12 @@ source are the user's own, or the operator's for them, so such an ask is
 put to one of the two and the one asked approves it.
 
 ```
-ask 2710 · open · to mckean · asked by yardmaster · 1m ago
+ask 2710 · open · to noor · asked by yardmaster · 1m ago
   WEIGHTY · trust: widens who the yard listens to: the link with airy takes 300 mails and asks an hour from it, 30 now
   Take more mail from airy?
   yardmaster says: airy's yard was refused 4 mails in the last hour: the link takes 30.
   yardmaster says: You write from airy all day, so most of its mail is yours.
-  when you approve, the yard runs this as mckean, and nothing else:
+  when you approve, the yard runs this as noor, and nothing else:
       yardr peer allow airy --mail-limit 300
   what the command does: Set which messages a peer link carries and its mail limit
   the yard says: the link with airy (it calls itself yardr, key 6lHks9_z…) takes 300 mails and asks an hour from it. It takes 30 now.
@@ -659,14 +659,14 @@ $ yardr bead answer yardr-k3vd 2710 --approve
 ask 2710 is weighty (trust): type 2710 to approve it, anything else stops: 2710
 ask 2710, asked by yardmaster: yardr peer allow airy --mail-limit 300
 the link with airy (it calls itself yardr, key 6lHks9_z…) takes 300 mails and asks an hour from it. It takes 30 now.
-mckean approved it, and the yard ran it:
+noor approved it, and the yard ran it:
 peer airy: takes 300 mails and asks an hour, and 19200 files
 ```
 
 Approving is yours as the operator and nobody else's: in a terminal on the
 yard's machine (from another machine, `ssh -t <host> yardr bead answer <id>
 <ask> --approve`), or from a [device](users.md#devices) of yours, where
-the card then reads `mckean (via <device>) approved, ran:` and the
+the card then reads `noor (via <device>) approved, ran:` and the
 change's own event names the device. It is refused from an agent's pane
 whatever name the call gives, so a crew member cannot approve what it
 asked, and it does not
@@ -679,7 +679,7 @@ both is taken for a person at a terminal. It stops an agent that calls the
 yard as it was given to, not one that sets out to escape. A command runs once for one ask. The
 answer on the bead holds the command as it ran and what it printed, the
 change's own event (`yardr events`) names the ask it was approved on, and
-the asker's inbox line reads `mckean approved ask 2710 on yardr-k3vd, and
+the asker's inbox line reads `noor approved ask 2710 on yardr-k3vd, and
 the yard ran: yardr peer allow airy --mail-limit 300`.
 
 When the yard changed between the asking and your approval, nothing runs,
@@ -699,7 +699,7 @@ where its credential comes from (`env_file`, `mint_command`), and for a
 grant to each group by its runner and config and to each crew member by
 its runner, config and directory: `ask 2714 was written from another
 declaration of the source crm: it was replaced since (source_added, 12 Oct
-23:10, by mckean)`. A preset grant is held to the preset's
+23:10, by noor)`. A preset grant is held to the preset's
 calls, so a preset whose calls differ is asked again. A line's apply card,
 or a connector's apply or setup card, is held to that import's bytes and
 not to the build that embeds it. A build installed since the asking leaves
@@ -859,7 +859,7 @@ until the next key:
 
 | The view says | It means |
 |---|---|
-| `mckean gave ARTIFICIALANALYSIS_API_KEY · it is set in ~/.yardr/sources/artificialanalysis.env · yardr source check artificialanalysis` | the yard wrote it and recorded it; the command tries the key against the service |
+| `noor gave ARTIFICIALANALYSIS_API_KEY · it is set in ~/.yardr/sources/artificialanalysis.env · yardr source check artificialanalysis` | the yard wrote it and recorded it; the command tries the key against the service |
 | a refusal, in the yard's words | nothing was written: the ask was declined meanwhile, you are not the operator, the source was replaced since the ask |
 | `<NAME> is written to <file>, but the yard could not record it: … Give it again.` | the file holds the value and the ask is still open: `ctrl+o` again, with the same value |
 | `the yard did not answer. The value may be written. Give it again.` | the connection to the server broke during the call, and the view cannot know on which side of the write: `ctrl+o` again, with the same value |
@@ -892,7 +892,7 @@ yardr chat · ada
   yard                           │ a crew member of the linked yard north: Shapes the beads
   yardmaster  idle               │
   assembly    working            │ 10-08 14:02  ada
-  mckean@north                   │   is your webapp depot on Go 1.27?
+  noor@north                     │   is your webapp depot on Go 1.27?
 > yardmaster@north            1  │   · delivered to north, which does not say when it is read
                                  │
                                  │ 10-08 14:09  yardmaster@north
@@ -941,25 +941,25 @@ limit](peers.md#how-much-mail-a-link-takes), and each part is one.
 
 A name the operator [trusts as a user of this
 yard](peers.md#trusting-a-name-as-a-person-of-this-yard)
-(`yardr peer allow airy --trust mckean@airy=mckean`) has no row of its own.
+(`yardr peer allow airy --trust noor@airy=noor`) has no row of its own.
 It is how that user spoke, so its mail is in the conversation with the user:
-where `mckean@airy` would stand the list has `mckean`, once, however many
+where `noor@airy` would stand the list has `noor`, once, however many
 names of however many yards are trusted as them.
 
 ```
 yardr chat · ada
-  yard                           │ a person of this yard, also trusted as mckean@airy: mail from that
+  yard                           │ a person of this yard, also trusted as noor@airy: mail from that
   yardmaster  idle               │ name is in this conversation, and what you write goes to
-> mckean                         │ mckean@airy, who wrote last
+> noor                           │ noor@airy, who wrote last
   yardmaster@airy                │
-                                 │ 10-08 14:02  mckean@airy
+                                 │ 10-08 14:02  noor@airy
                                  │   I am at the other machine until four
                                  │
-                                 │ 10-08 14:05  ada to mckean@airy
+                                 │ 10-08 14:05  ada to noor@airy
                                  │   fine, the review can wait
                                  │   · queued for airy: the daemon delivers it
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-> Write to mckean@airy
+> Write to noor@airy
 ```
 
 - **One conversation, one number.** It has the mail between you and the user
@@ -969,25 +969,25 @@ yardr chat · ada
 - **Enter answers whoever wrote last.** What you type goes to where the
   newest mail in the conversation that is not your own came from. When that
   is a trusted name, it goes to that name at its yard, as `yardr mail
-  mckean@airy <text>` and `yardr reply <seq>` on that mail do: queued for
-  the peer, shown under `ada to mckean@airy` with its
+  noor@airy <text>` and `yardr reply <seq>` on that mail do: queued for
+  the peer, shown under `ada to noor@airy` with its
   [delivery](#those-of-a-linked-yard) beneath. When it is the user in this
   yard, or nobody has written yet, it goes to the user here, as `yardr mail
-  mckean <text>` does, and shows as `· sent`.
+  noor <text>` does, and shows as `· sent`.
 - **One mail, to one place.** An answer is never copied: not to the user in
   this yard as well, and not to the other names trusted as them. To write
-  to the place the view does not name, `yardr mail mckean <text>` or `yardr
-  mail mckean@airy <text>`; that mail shows in this conversation too.
+  to the place the view does not name, `yardr mail noor <text>` or `yardr
+  mail noor@airy <text>`; that mail shows in this conversation too.
 - **A refusal is shown, and nothing is written instead.** When the link
   carries no mail out, the view says so in the store's words (`not sent to
-  mckean@airy: peer airy: the link does not carry mail out: ...`) and keeps
+  noor@airy: peer airy: the link does not carry mail out: ...`) and keeps
   the line. It does not fall back to the user in this yard.
 - **The first line and the empty input say where, before you type**: that
   this is a person of this yard, which names are trusted as them, and whom
-  your next mail goes to (`mckean@airy, who wrote last`, or `mckean in this
+  your next mail goes to (`noor@airy, who wrote last`, or `noor in this
   yard`). Both change with the mail that arrives. While the conversation
   loads, the first line says it is being read to learn where your answer
-  goes, and the input says `Reading mckean`; enter sends nothing and keeps
+  goes, and the input says `Reading noor`; enter sends nothing and keeps
   the line until it shows. The row has no
   state and no pane, as a person has neither.
 - **Which rows there are goes by the grants as they are now**, not by the
@@ -996,7 +996,7 @@ yardr chat · ada
   back (`--no-trust`, the user removed, the name exposed no more) gives the
   name its row and its mail back. Mail the user wrote you in this yard then
   has no row again, and is counted on the line above the keys.
-- `yardr chat mckean@airy` opens the user's row.
+- `yardr chat noor@airy` opens the user's row.
 - **A name trusted as you is you, in every row.** When the yard trusts
   `ada@airy` as you, what you wrote a crew member from airy is in that crew
   member's row under `ada@airy`, and what it wrote back there under

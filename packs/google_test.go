@@ -564,7 +564,7 @@ func TestGoogleCallsAgainstTheStandin(t *testing.T) {
 	readLunch := `{"id":"` + eventID + `","status":"confirmed","htmlLink":"https://www.google.com/calendar/event?eid=` + eventID + `","summary":"Lunch with Ada","description":"Try the new place.","location":"Cafe Roma","start":{"dateTime":"2026-10-24T12:00:00+02:00","timeZone":"Europe/Berlin"},"end":{"dateTime":"2026-10-24T13:00:00+02:00","timeZone":"Europe/Berlin"},"attendees":[{"email":"ada@example.com","responseStatus":"accepted"},{"email":"bob@example.com","responseStatus":"needsAction"}]}`
 	// The account's own calendar and a holidays calendar it only reads:
 	// with only the four fields the calendar list asks for.
-	ownCalendar := `{"id":"mckean@example.com","summary":"Christopher","accessRole":"owner","primary":true}`
+	ownCalendar := `{"id":"noor@example.com","summary":"Noor","accessRole":"owner","primary":true}`
 	holidayCalendar := `{"id":"en.usa#holiday@group.v.calendar.google.com","summary":"Holidays in United States","accessRole":"reader"}`
 	eventsPage := `{"nextPageToken":"CigKGDN1cGVyIExvbmdQYWdl","items":[` + listLunch + `,` + listDentist + `]}`
 	otherCalendarPage := `{"items":[` + listDentist + `]}`

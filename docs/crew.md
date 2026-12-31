@@ -257,8 +257,8 @@ own session, on that user's env: a forwarded login answers as the user,
 a local one bills them.
 
 ```sh
-yardr crew set yardmaster for=mckean2 env_for_mckean2=~/.yardr/crew/mckean2.env
-yardr crew show yardmaster    # … for mckean2: running · yardr-yardmaster-mckean2 · inbox 1 unread
+yardr crew set yardmaster for=mira env_for_mira=~/.yardr/crew/mira.env
+yardr crew show yardmaster    # … for mira: running · yardr-yardmaster-mira · inbox 1 unread
 ```
 
 `for=` names the users the crew member serves, and mail from anyone else
@@ -351,7 +351,7 @@ names its person and its slice.
   member has no setting for it:
   - where a manual group with members works the stage, a crew member moves
     the bead on (`yardr bead done <id>`) only when the group names it
-    (`yardr group set <group> --members mckean,yardmaster`). Any other crew
+    (`yardr group set <group> --members noor,yardmaster`). Any other crew
     member is refused, the yardmaster too, and by its pane: a command run in
     a crew member's pane is that crew member's whatever `--actor` it names.
     It reads what peers send, and one that could move such a bead on under

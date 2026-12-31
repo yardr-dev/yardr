@@ -278,7 +278,7 @@ Each of these cost a run when the rehearsal was first made by hand.
 
 - Under `D/e` there is no `USER`, so a command acts as the login name, and
   the operator's own acts are refused (`only the operator (ada) may change a
-  setting; this is mckean`). Give every operator act `--actor <operator>`.
+  setting; this is noor`). Give every operator act `--actor <operator>`.
 - `yardr reply` calls the source with the credential in its own environment
   and is refused with none (`TELEGRAM_BOT_TOKEN is not set in this
   environment`). A crew member's pane has it from its env file. The

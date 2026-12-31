@@ -1221,7 +1221,7 @@ func TestAskDefaultIsToldToNobody(t *testing.T) {
 	if _, err := y.PutSource(y.ctx, "pushover.yaml", pushoverSource, "mckean"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := y.SetUser(y.ctx, "mckean", map[string]string{UserNotify: "pushover", UserEnvFile: "/home/mckean/mckean.env"}, "mckean"); err != nil {
+	if _, err := y.SetUser(y.ctx, "mckean", map[string]string{UserNotify: "pushover", UserEnvFile: "/home/noor/mckean.env"}, "mckean"); err != nil {
 		t.Fatal(err)
 	}
 	told := func() (pushes, foot int) {

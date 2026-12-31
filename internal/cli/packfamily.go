@@ -300,7 +300,7 @@ after ` + use + ` check. The import is recorded (yardr ` + use + ` list). See do
 			example{"line", "apply starter --depot web"},
 			example{"line", "apply --depot web"},
 			example{"connector", "apply acme"},
-			example{"line", "apply packs/starter --depot web --yes --crew yardmaster=boss \\\n    --bind builders=claude:opus --bind reviewers=codex,approve-for-me --members backlog= --members decisions=mckean"}),
+			example{"line", "apply packs/starter --depot web --yes --crew yardmaster=boss \\\n    --bind builders=claude:opus --bind reviewers=codex,approve-for-me --members backlog= --members decisions=noor"}),
 		Args: lineName(use),
 		RunE: func(c *cobra.Command, args []string) error { return a.packApplyRun(c, firstArg(args), &af) },
 	}

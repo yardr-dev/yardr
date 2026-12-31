@@ -25,7 +25,7 @@ yardr user device pair ada phone --qr    # or a code the device calls with, and 
 yardr user device list                   # every device, when added, when and from where last used
 yardr user device rm ada phone           # an operator or ada: the token is refused from now on
 
-yardr mail mckean -                      # a crew member's session, or a user; the words on stdin
+yardr mail noor -                        # a crew member's session, or a user; the words on stdin
 yardr inbox                              # as a user: Mail and Notifications, each with its unread
 yardr inbox --mail --ack 412             # one part, and mark read what is through 412
 yardr subscribe ada yardr --done         # ada is told of every bead that becomes done
@@ -922,10 +922,10 @@ file, up to 64. The text may then be left out:
 ```
 $ yardr mail yardmaster - --file yard.png    # the words on stdin: The yard, painted
 mail sent to yardmaster
-◆ 1 image: /home/mckean/.yardr/blobs/497790947d46…1581 (yard.png)
-$ yardr mail mckean - --file report.pdf      # the words on stdin: The report
-mail sent to mckean
-◆ 1 file: /home/mckean/.yardr/blobs/8f3a…c41d (report.pdf)
+◆ 1 image: /home/noor/.yardr/blobs/497790947d46…1581 (yard.png)
+$ yardr mail noor - --file report.pdf        # the words on stdin: The report
+mail sent to noor
+◆ 1 file: /home/noor/.yardr/blobs/8f3a…c41d (report.pdf)
 ```
 
 The yard keeps the file in its home, in `blobs/`, in a file named by the
@@ -1013,7 +1013,7 @@ ada   member            0
 jo    operator (asked)  1
 
 OF A LINKED YARD  IS      MAIL  ROLE
-mckean@north      person  yes   operator
+noor@north        person  yes   operator
 yardmaster@north  crew    yes   Yardmaster: shapes the beads
 ```
 
@@ -1220,7 +1220,7 @@ the user's `tell` leaves out, nothing does.
 | what | part (`tell`) | title | text |
 |---|---|---|---|
 | mail | `mail` | `mail from yardmaster` | the first 200 characters; `(with files)` for mail of files alone, which has no text |
-| a fired timer | `mail` | `timer from mckean` | the first 200 characters (`timer: …`) |
+| a fired timer | `mail` | `timer from noor` | the first 200 characters (`timer: …`) |
 | a notification of a bead | `notifications` | `web-hk7z advanced` | its line as the inbox has it: `web-hk7z advanced (all) by yardmaster from=new to=decide on "Which port for the hook listener"` |
 | a notification of a hook delivery | `notifications` | `github hook` | its line, without the link it ends with |
 | an ask for the user | `asks` | `yardmaster asks`; `yardmaster@north asks` for another yard's | the first 200 characters of the question; not its context, its options, its bead or the bead's title |
@@ -1316,21 +1316,21 @@ Webhooks reach a yard that listens nowhere the same way: through the edge
 they arrive with no listener at all.
 
 ```text
-$ yardr user device add mckean phone
-device phone of mckean. Its token, shown once:
+$ yardr user device add noor phone
+device phone of noor. Its token, shown once:
 
   yardr-dev-7Kq2…<43 characters>
 
 Give it to the device with this yard's address, the one the device will reach it at.
-It calls as mckean until: yardr user device rm mckean phone
+It calls as noor until: yardr user device rm noor phone
 
 $ yardr user device list
-USER    DEVICE  ADDED        LAST USED
-mckean  airy    10-12 19:05  never
-mckean  phone   10-12 19:02  10-12 19:40 from 100.64.0.7
+USER  DEVICE  ADDED        LAST USED
+noor  airy    10-12 19:05  never
+noor  phone   10-12 19:02  10-12 19:40 from 100.64.0.7
 
-$ yardr user device rm mckean phone
-device phone of mckean removed: its token is refused from now on, and the streams it held are closed
+$ yardr user device rm noor phone
+device phone of noor removed: its token is refused from now on, and the streams it held are closed
 ```
 
 **The token** is 32 random bytes after `yardr-dev-`, printed once, by `device
@@ -1887,14 +1887,14 @@ name: the event has `via` in its data, and wherever the writer is shown the
 mark stands behind the name, for a person and for an agent alike:
 
 ```
-    52 10-12 19:41  mail from mckean (via phone): Land yardr-1a2b when the tests are green
+    52 10-12 19:41  mail from noor (via phone): Land yardr-1a2b when the tests are green
 ```
 
 in `yardr inbox` (a crew member's and a user's), in `yardr mail --with` and
 `yardr chat`, in the notes and answers of `yardr prime --bead` and `yardr
-review` (`[2026-10-12 19:42 mckean (via phone)]`, `mckean (via phone)
+review` (`[2026-10-12 19:42 noor (via phone)]`, `noor (via phone)
 picked 1`), and on a bead's page in the web view. Down the link from the
-edge the mark says that too: `mckean (via phone via edge)`. A client reads
+edge the mark says that too: `noor (via phone via edge)`. A client reads
 it as `via` ([api.md](api.md#over-the-network)). It is a record of the way
 in.
 Nothing is decided by it: mail `via` a device is its user's word as mail
@@ -1905,7 +1905,7 @@ the API may give it an `on` line: what its window showed as the mail was
 written, in one short line such as `Line · footplate · default · review`.
 The event keeps it as `data.on`, and wherever the sender is shown the line
 stands behind the name, after any `via`, in the same places:
-`mckean (via phone) (on Line · footplate · default · review)`. A client
+`noor (via phone) (on Line · footplate · default · review)`. A client
 reads it as `on` ([api.md](api.md#mail)). It is the client's word and the
 yard takes it as it came: it never checks what the line names, a line break
 in it becomes a space and a parenthesis a bracket (it stands inside a mark of
@@ -2017,8 +2017,8 @@ ask stays open. The user whose pairing it is ends it from their own device
 in a terminal.
 
 ```text
-$ yardr user device pair mckean phone --url https://mac.example.net --qr
-Pairing is open for 10 minutes, until 14:32:10, for the device phone of mckean. Give the device this yard's address and the code:
+$ yardr user device pair noor phone --url https://mac.example.net --qr
+Pairing is open for 10 minutes, until 14:32:10, for the device phone of noor. Give the device this yard's address and the code:
 
   address  https://mac.example.net
   code     K7QM-2XPD
@@ -2027,7 +2027,7 @@ Pairing is open for 10 minutes, until 14:32:10, for the device phone of mckean. 
   <the QR code>
 
 The code is good once: a device that scans the QR code is answered inside a sealed channel, and whoever carries the connection reads neither the code nor the device token. 5 wrong codes end the pairing, and so does: yardr user device pair --end
-It then calls as mckean until: yardr user device rm mckean phone
+It then calls as noor until: yardr user device rm noor phone
 This is your own device: sealed, it may give the yard any secret a setup asks for — protect the phone as you would this machine.
 ```
 
@@ -2089,8 +2089,8 @@ It holds one line of text and nothing else:
 
 ```text
 <address>#<code>               https://mac.example.net#K7QM-2XPD
-<address>#<code>#<yard>        https://my.yardr.dev#K7QM-2XPD#mckean/airy
-<address>#<code>#<yard>#<channel>        https://my.yardr.dev#K7QM-2XPD#mckean/airy#<channel public key>
+<address>#<code>#<yard>        https://my.yardr.dev#K7QM-2XPD#noor/airy
+<address>#<code>#<yard>#<channel>        https://my.yardr.dev#K7QM-2XPD#noor/airy#<channel public key>
 <address>#<code>##<channel>   https://mac.example.net#K7QM-2XPD##<channel public key>
 ```
 
@@ -2397,16 +2397,16 @@ with `user`, `device` and `pinned` (`in_place`).
 runs it and that crew member or user, both directions, oldest first:
 
 ```
-   412 10-05 14:02  read    mckean: deploys are frozen until Friday
+   412 10-05 14:02  read    noor: deploys are frozen until Friday
    415 10-05 14:03  read    yardmaster: noted. Until when on Friday?
-   431 10-05 16:40  unread  mckean: until the release is tagged
+   431 10-05 16:40  unread  noor: until the release is tagged
 ```
 
 The columns are the mail's seq, when it was sent, whether its receiver has
 read it, the sender and the text; on mail that carries
 [a file](#a-file-in-mail) it stands under the text, on a marked
 line of its own. A crew member's session reads the same exchange with the
-user's name: `yardr mail --with mckean`.
+user's name: `yardr mail --with noor`.
 
 `--after <seq>` prints only what is newer, and `--json` prints a list of
 `{seq, at, from, to, text, read}`: a view asks again with the last seq it
@@ -2419,27 +2419,27 @@ there says `queued`, `sent` or `failed` in place of read.
 **One history for one person.** A user who is at another yard too, under a
 name the operator [trusts as
 them](peers.md#trusting-a-name-as-a-person-of-this-yard) (`yardr peer allow
-airy --trust mckean@airy=mckean`), has one conversation with each party of
+airy --trust noor@airy=noor`), has one conversation with each party of
 this yard, whatever name they wrote under. `yardr mail --with yardmaster`,
-run by mckean, has the mail between mckean and the yardmaster here, what
-mckean wrote the yardmaster as `mckean@airy`, and what the yardmaster wrote
-to `mckean@airy`, in the order written. The yardmaster reads the same with
-`yardr mail --with mckean`. Each line says how the mail went:
+run by noor, has the mail between noor and the yardmaster here, what
+noor wrote the yardmaster as `noor@airy`, and what the yardmaster wrote
+to `noor@airy`, in the order written. The yardmaster reads the same with
+`yardr mail --with noor`. Each line says how the mail went:
 
 ```
-   412 10-05 14:02  read    mckean: deploys are frozen until Friday
+   412 10-05 14:02  read    noor: deploys are frozen until Friday
    415 10-05 14:03  read    yardmaster: noted. Until when on Friday?
-   502 10-05 19:10  read    mckean@airy (as mckean): until the release is tagged
-   507 10-05 19:12  sent    yardmaster to mckean@airy: then I land the shed on Monday
+   502 10-05 19:10  read    noor@airy (as noor): until the release is tagged
+   507 10-05 19:12  sent    yardmaster to noor@airy: then I land the shed on Monday
 ```
 
 - **Nothing of it is unread for the user here.** What they wrote as
-  `mckean@airy` is in the inbox of whom they wrote, and read as that one
-  reads it. What was written to `mckean@airy` left for the other yard: it
+  `noor@airy` is in the inbox of whom they wrote, and read as that one
+  reads it. What was written to `noor@airy` left for the other yard: it
   has `queued`, `sent` or `failed`, never a reading, was never in the user's
   inbox in this yard, and `yardr inbox` neither counts it nor acknowledges
   it.
-- **The address alone is still there.** `yardr mail --with mckean@airy`
+- **The address alone is still there.** `yardr mail --with noor@airy`
   prints the mail with that one address, as before, trusted or not.
 - **It goes by what the link said when the mail was written.** Trust taken
   back keeps the mail of its time in the user's conversation, since it was
@@ -2447,7 +2447,7 @@ to `mckean@airy`, in the order written. The yardmaster reads the same with
   it, is the name's alone. Mail from before the grant is in it too: the
   grant says who the name is, and nothing of since when. Once the link is
   removed its mail is in no conversation, as nothing reaches the address.
-- **Mail kept only at the other yard is not here.** What mckean wrote at
+- **Mail kept only at the other yard is not here.** What noor wrote at
   airy to airy's own crew never crossed the link.
 
 `--json`, [`Conversation`](api.md#conversation) and [`yardr

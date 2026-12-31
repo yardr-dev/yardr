@@ -20,7 +20,7 @@ for the operator alone; nothing else takes a write.
 ```sh
 yardr web serve                          # http://127.0.0.1:8791/
 yardr web serve --addr 127.0.0.1:9000
-yardr web serve --as mckean              # acts as mckean: talk, asks, moves; prints a URL to open once
+yardr web serve --as noor                # acts as noor: talk, asks, moves; prints a URL to open once
 yardr web open                           # opens the view in your browser, where it acts too
 curl -s localhost:8791/                                  # the page
 curl -s -H 'Accept: application/json' localhost:8791/    # the same data
@@ -67,8 +67,8 @@ the yard's `web_as` setting, else read-only
 yard that sets the user needs no flag at any of them:
 
 ```sh
-yardr settings set web_as mckean   # the view acts as mckean
-yardr web start                    # acts as mckean: talk, asks, moves
+yardr settings set web_as noor     # the view acts as noor
+yardr web start                    # acts as noor: talk, asks, moves
 YARDR_WEB_AS=jo yardr web start    # the environment overrides the setting
 yardr web start --as jo            # --as still wins
 ```
@@ -185,7 +185,7 @@ stands for your machine's name on your tailnet. Run against the view on
 14 Oct 2026 (Tailscale client 1.102.4, tailscaled 1.94.1):
 
 ```sh
-yardr web install --host yard.tailnet-name.ts.net --as mckean   # or: yardr web serve --host yard.tailnet-name.ts.net
+yardr web install --host yard.tailnet-name.ts.net --as noor     # or: yardr web serve --host yard.tailnet-name.ts.net
 tailscale serve --bg --https=8444 http://127.0.0.1:8791         # https://yard.tailnet-name.ts.net:8444/ -> 127.0.0.1:8791
 ```
 
@@ -238,7 +238,7 @@ a user of the yard. Setting `web_jwt_issuer` turns this JWT mode on:
 yardr settings set web_jwt_issuer https://team.cloudflareaccess.com
 yardr settings set web_jwt_audience <the application's AUD tag>
 yardr settings set web_jwt_jwks https://team.cloudflareaccess.com/cdn-cgi/access/certs
-yardr settings set web_jwt_users mckean@example.net=mckean
+yardr settings set web_jwt_users noor@example.net=noor
 yardr web install --host yard.example.net
 ```
 
@@ -517,9 +517,9 @@ them every route is GET as before: the talk page then says the view does
 not act, and a test holds the view to it.
 
 ```sh
-yardr settings set web_as mckean   # the view acts as mckean, with no flag
-yardr web serve --as mckean
-yardr web install --host yard.tailnet-name.ts.net --as mckean   # behind tailscale serve, for a phone
+yardr settings set web_as noor   # the view acts as noor, with no flag
+yardr web serve --as noor
+yardr web install --host yard.tailnet-name.ts.net --as noor   # behind tailscale serve, for a phone
 ```
 
 Each write carries the revision the page was drawn from: one from a page
@@ -555,8 +555,8 @@ The view has no login of its own: who reads it is the edge's to say — the
 private network's membership, a login of its own — as who reads the yard is
 ([Behind a proxy](#behind-a-proxy)). Who acts as its user is whoever holds
 its cookie, and that is whoever opened its token URL. `yardr status` says
-whom a view acts as (`this machine only, acts as mckean`), and the start line
-carries it too (`serving the yard url=http://127.0.0.1:8791/ pages=http://127.0.0.1:8789/ acts_as=mckean`),
+whom a view acts as (`this machine only, acts as noor`), and the start line
+carries it too (`serving the yard url=http://127.0.0.1:8791/ pages=http://127.0.0.1:8789/ acts_as=noor`),
 whether the flag, the variable or the setting named the user. Behind an auth
 gateway the view acts per request instead of as one user: each visitor's
 token maps to their own user ([Behind an auth
@@ -576,7 +576,7 @@ one per serve, and acts for the browsers that hold it:
   a URL on a line of its own, as Jupyter does:
 
   ```
-  To act as mckean, open this URL in your browser: it trades the token for a cookie, and the view takes writes from that browser alone
+  To act as noor, open this URL in your browser: it trades the token for a cookie, and the view takes writes from that browser alone
     http://127.0.0.1:8791/?token=3f9c7a…
   ```
 
@@ -657,7 +657,7 @@ yardr web status                 # the views that run, and whether a service sta
 yardr web install                # starts now, and at every login
 yardr web install --addr 127.0.0.1:9000
 yardr web install --host yard.example.net   # answers to that name too, for a proxy of yours
-yardr web install --as mckean               # acts as mckean: talk, asks, moves
+yardr web install --as noor                 # acts as noor: talk, asks, moves
 yardr web open                   # opens the view that runs in your browser, where it acts too
 yardr web uninstall
 ```
@@ -744,7 +744,7 @@ started: the URL to open, its pid, the build it runs, who can open it, and
 whom it acts as.
 
 ```
-web view   http://127.0.0.1:8791/     pid 4801  build abcdef123456  this machine only, acts as mckean
+web view   http://127.0.0.1:8791/     pid 4801  build abcdef123456  this machine only, acts as noor
            http://127.0.0.1:8792/     pid 4872  build abcdef123456  this machine only, local read at 127.0.0.1:8793
            http://192.168.1.20:9000/  pid 4950  build abcdef123456  open to the network (--unsafe), no login
            service that starts at login: not installed (yardr web install)
@@ -1112,7 +1112,7 @@ access rules for HTML and JSON alike. In a member's `/depots` rows,
 {
   "groups": [
     {"name": "yardr-builders", "runner": "herdr", "config": {"kind": "claude", "model": "opus"}, "limit": 3, "provider": "claude"},
-    {"name": "decisions", "runner": "manual", "config": {}, "limit": 1, "members": ["mckean"]}
+    {"name": "decisions", "runner": "manual", "config": {}, "limit": 1, "members": ["noor"]}
   ],
   "head": 1301
 }
@@ -1158,13 +1158,13 @@ and the command's are added:
 
 ```json
 {
-  "as": "mckean",
+  "as": "noor",
   "previews": [
     {"app": "demo", "command": "serve .", "dir": "~/site", "port": 8080,
      "depot": "site", "commit": "a1b2c3d4e5f6", "dirty": true,
      "host": "p-3.preview.example.net",
      "state": "running", "proposer": "yardr-9c2k-new", "proposed_at": "2026-10-04T00:02:11Z",
-     "approval": {"by": "mckean", "at": "2026-10-04T00:31:40Z", "command": "serve .", "dir": "~/site", "port": 8080,
+     "approval": {"by": "noor", "at": "2026-10-04T00:31:40Z", "command": "serve .", "dir": "~/site", "port": 8080,
                   "commit": "a1b2c3d4e5f6", "dirty": true},
      "pid": 4411, "started_at": "2026-10-04T00:31:41Z",
      "head": "a1b2c3d4e5f6", "log": ["listening on 8080"]}
@@ -1555,7 +1555,7 @@ answers as `/line`. As JSON (`/line`):
   "parked": [
     {"bead": "yardr-41ma", "title": "name the command", "depot": "yardr", "stage": "decide",
      "since": "2026-10-03T23:58:07Z",
-     "why": [{"kind": "manual", "text": "waits for decisions (mckean) in decide"}]}
+     "why": [{"kind": "manual", "text": "waits for decisions (noor) in decide"}]}
   ],
   "defaulting": [
     {"bead": "yardr-9c2k", "title": "pick the port", "ask": 41, "question": "Which name does the flag take?", "asker": "yardr-9c2k-new",
@@ -1853,7 +1853,7 @@ depot's flows.
              "beads": [{"id": "yardr-822r", "title": "web: flows and beads, live", "type": "task", "stage": "new",
                         "status": "open", "depot": "yardr", "working": true, "group": "yardr-builders",
                         "train": "yardr-e3rg", "updated_at": "2026-10-04T00:09:51.2Z"}]},
-            {"stage": "decide", "group": "decisions", "human": true, "members": ["mckean"], "next": ["new"], "beads": []},
+            {"stage": "decide", "group": "decisions", "human": true, "members": ["noor"], "next": ["new"], "beads": []},
             {"stage": "merged", "terminal": true, "next": [], "beads": []}
           ]
         },
@@ -2863,7 +2863,7 @@ As JSON:
 
 ```json
 {
-  "as": "mckean",
+  "as": "noor",
   "with": "yardmaster",
   "with_status": "idle",
   "member": {"name": "yardmaster", "state": "running", "running": true, "enabled": true,
@@ -2877,10 +2877,10 @@ As JSON:
     {"name": "jo", "unread": false}
   ],
   "letters": [
-    {"seq": 13, "at": "2026-10-08T09:30:00Z", "from": "mckean", "to": "yardmaster",
-     "text": "Paint the shed.", "read": true, "own": true, "sender": "mckean",
+    {"seq": 13, "at": "2026-10-08T09:30:00Z", "from": "noor", "to": "yardmaster",
+     "text": "Paint the shed.", "read": true, "own": true, "sender": "noor",
      "day": "Thursday 8 Oct"},
-    {"seq": 35, "at": "2026-10-08T09:30:00Z", "from": "yardmaster", "to": "mckean",
+    {"seq": 35, "at": "2026-10-08T09:30:00Z", "from": "yardmaster", "to": "noor",
      "text": "It is painted.", "read": false, "own": false, "sender": "yardmaster"}
   ],
   "head": 35,

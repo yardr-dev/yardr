@@ -343,12 +343,12 @@ that fails is tried again for up to 8 tries and 6 hours, then given up
 as a push_failed event; yardr user show has how the last one ended on
 each telling. The inbox is filled first and never waits for a source.
 notify= and webhook= together nowhere drop what was still to be told.`,
-		Example: `  yardr user key mckean phone          # asks for PHONE_USER, your id at the service, unseen
-  yardr user set mckean notify=phone
-  yardr user set mckean webhook=routine      # and their routine, at the URL given --as them
-  yardr source check phone --user mckean
-  yardr user set mckean notify=phone env_file=~/.yardr/users/mckean.env   # a file you keep yourself
-  yardr user set mckean tell=notifications   # no mail and no asks on the phone
+		Example: `  yardr user key noor phone          # asks for PHONE_USER, your id at the service, unseen
+  yardr user set noor notify=phone
+  yardr user set noor webhook=routine        # and their routine, at the URL given --as them
+  yardr source check phone --user noor
+  yardr user set noor notify=phone env_file=~/.yardr/users/noor.env   # a file you keep yourself
+  yardr user set noor tell=notifications     # no mail and no asks on the phone
   yardr user set ada role=operator           # ada approves and administers too`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -454,8 +454,8 @@ ask --secret <source> --for-user <name>.
 The file and the store are two writes. When the yard wrote the file and
 could not record it, it says so, with the name and the file: give it
 again, and it ends as one giving that worked.`,
-		Example: `  yardr user key mckean phone       # asks for PHONE_USER
-  op read op://me/phone/user | sed 's/^/PHONE_USER=/' | yardr user key mckean phone`,
+		Example: `  yardr user key noor phone       # asks for PHONE_USER
+  op read op://me/phone/user | sed 's/^/PHONE_USER=/' | yardr user key noor phone`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
 			st, err := a.store(c.Context())

@@ -15,7 +15,7 @@ yardr timer add --every 1d --for 14d --unless bead=yardr-1a2b - <<'TIMER'
 yardr-1a2b is still open
 TIMER
 # a crew member, for a user
-yardr timer add --in 30m --to mckean --unless bead=yardr-1a2b,stage=review - <<'TIMER'
+yardr timer add --in 30m --to noor --unless bead=yardr-1a2b,stage=review - <<'TIMER'
 yardr-1a2b is stuck in new
 TIMER
 
@@ -92,7 +92,7 @@ nudge wakes the crew member for it when it is idle
 is in `yardr inbox` and in the conversation with that crew member in
 [`yardr chat`](chat.md), like any other mail, and `yardr mail --with <name>
 --json` marks it with `timer`, the timer's id. Nothing nudges a person, and
-the crew member that set it is not woken: "tell mckean if this bead is stuck"
+the crew member that set it is not woken: "tell noor if this bead is stuck"
 costs no session a turn.
 
 A user's own timer is mail from themselves: `yardr inbox` shows it, and

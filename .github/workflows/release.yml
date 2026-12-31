@@ -9,8 +9,8 @@ name: release
 # so the yard's release flow builds them on a Mac that holds the identity
 # and adds them to the draft, with checksums.txt made whole. The flow pushes
 # the tag and waits for the draft (docs/install.md, "Making a release");
-# mckean signs the draft's checksums by hand, and the flow publishes the
-# draft once the signature verifies. Run by hand
+# the maintainer signs the draft's checksums by hand, and the flow publishes
+# the draft once the signature verifies. Run by hand
 # (workflow_dispatch) it is a dry run: the same tests and the same build,
 # the archives and the SBOM kept as workflow artifacts, and nothing
 # attested or published.

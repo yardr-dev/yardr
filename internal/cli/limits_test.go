@@ -241,18 +241,18 @@ echo '{"provider":"'"$1"'","plan":"'$plan'","windows":[{"label":"Weekly","used_p
 		}
 	}
 	putGroup("builders", "claude", "", login("claude", "first"))
-	putGroup("mckean2-builders", "claude", "", login("claude", "second"))
+	putGroup("mira-builders", "claude", "", login("claude", "second"))
 
-	out, err := run(t, a.limitsCmd(), "--group", "mckean2-builders")
+	out, err := run(t, a.limitsCmd(), "--group", "mira-builders")
 	if err != nil {
-		t.Fatalf("limits --group mckean2-builders: %q %v", out, err)
+		t.Fatalf("limits --group mira-builders: %q %v", out, err)
 	}
 	for _, want := range []string{
-		"claude  quokka says (provider claude, plan Second), for group mckean2-builders:\n",
+		"claude  quokka says (provider claude, plan Second), for group mira-builders:\n",
 		"Weekly  90% used",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("limits --group mckean2-builders printed no %q:\n%s", want, out)
+			t.Errorf("limits --group mira-builders printed no %q:\n%s", want, out)
 		}
 	}
 	out, err = run(t, a.limitsCmd(), "--group", "builders")
@@ -268,7 +268,7 @@ echo '{"provider":"'"$1"'","plan":"'$plan'","windows":[{"label":"Weekly","used_p
 	}
 	// --json carries whose login was read.
 	a.json = true
-	out, err = run(t, a.limitsCmd(), "--group", "mckean2-builders")
+	out, err = run(t, a.limitsCmd(), "--group", "mira-builders")
 	a.json = false
 	var res struct {
 		Limits []struct {
@@ -280,15 +280,15 @@ echo '{"provider":"'"$1"'","plan":"'$plan'","windows":[{"label":"Weekly","used_p
 		} `json:"limits"`
 	}
 	if err != nil || json.Unmarshal([]byte(out), &res) != nil || len(res.Limits) != 1 {
-		t.Fatalf("limits --group mckean2-builders --json: %q %v", out, err)
+		t.Fatalf("limits --group mira-builders --json: %q %v", out, err)
 	}
-	if k := res.Limits[0]; k.Kind != "claude" || k.Group != "mckean2-builders" || k.Limits.Plan != "Second" {
-		t.Fatalf("limits --group mckean2-builders --json = %+v", k)
+	if k := res.Limits[0]; k.Kind != "claude" || k.Group != "mira-builders" || k.Limits.Plan != "Second" {
+		t.Fatalf("limits --group mira-builders --json = %+v", k)
 	}
 	// A named kind is asked under the group's env the same way.
-	out, err = run(t, a.limitsCmd(), "kimi", "--group", "mckean2-builders")
-	if err != nil || !strings.Contains(out, "plan Second), for group mckean2-builders:\n") {
-		t.Fatalf("limits kimi --group mckean2-builders: %q %v", out, err)
+	out, err = run(t, a.limitsCmd(), "kimi", "--group", "mira-builders")
+	if err != nil || !strings.Contains(out, "plan Second), for group mira-builders:\n") {
+		t.Fatalf("limits kimi --group mira-builders: %q %v", out, err)
 	}
 
 	// A group with the provider setting is asked as the provider, though

@@ -733,14 +733,14 @@ says that CI's workflow built the file. Each archive carries the proof of
 the machine that built it. The flow's `build` stage makes the release
 whole: it adds the Mac's archives to CI's draft and makes `checksums.txt`
 name all four archives and `install.sh`, so that the one signature on that
-file, which mckean makes by hand, covers every archive.
+file, which the maintainer makes by hand, covers every archive.
 
 ### With the yard
 
 A release bead cuts the release: `build` tags the base, waits for the
 draft CI makes for the tag and adds the darwin archives to it, `sign` asks
-mckean to sign the draft's checksums, `verify` checks the signature, each
-linux archive's attestation and each darwin archive's signature, and
+the maintainer to sign the draft's checksums, `verify` checks the signature,
+each linux archive's attestation and each darwin archive's signature, and
 `publish` releases the draft and files the yardr.dev sync bead (the
 release flow, `.yardr/flows/type/release.flow`; the script its stages run
 is `contrib/release/stage`). With GitHub Actions switched off on the
@@ -769,9 +769,9 @@ will stand on the GitHub release. The yardmaster shapes the bead in
   sets the draft's notes from the bead's body and notes the five signing
   commands on the bead. A CI run
   that concluded anything but success fails the bead with the run's URL.
-- `sign` asks mckean whether `checksums.txt.minisig` is uploaded. Run the
-  five commands from the build's note, in a directory of their own, then
-  Done. Each names the version, so a stale file or a wrong release shows
+- `sign` asks the maintainer whether `checksums.txt.minisig` is uploaded.
+  Run the five commands from the build's note, in a directory of their own,
+  then Done. Each names the version, so a stale file or a wrong release shows
   itself.
 - `verify` downloads the draft, checks the signature against the release
   key, the archives against the checksums, and then each archive by who

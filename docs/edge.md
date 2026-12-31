@@ -41,9 +41,9 @@ This yard's key: ed25519:Hk3…q9
 This yard's name: airy
 Open https://my.yardr.dev/connect and enter the code  WQ4F-7K2M
 Waiting for you to approve this yard there. Ctrl+C stops, and writes nothing.
-… approved by you@example.net as mckean/airy
-Connected: webhooks reach this yard at https://my.yardr.dev/hooks/mckean/airy/<hook>
-hook_public_url set to https://my.yardr.dev/hooks/mckean/airy
+… approved by you@example.net as noor/airy
+Connected: webhooks reach this yard at https://my.yardr.dev/hooks/noor/airy/<hook>
+hook_public_url set to https://my.yardr.dev/hooks/noor/airy
 The server opens the link to the edge now: yardr edge status says when it is up.
 ```
 
@@ -117,7 +117,7 @@ the yard up by it. A yard connects not findable.
 
 ```text
 $ yardr edge findable on
-findable: https://my.yardr.dev/mckean/airy
+findable: https://my.yardr.dev/noor/airy
 Anyone who has this address can read this yard's peer URL and public keys.
 ```
 
@@ -126,11 +126,11 @@ WebFinger lookup of its address (RFC 7033), which needs no sign-in:
 
 ```sh
 curl --get https://my.yardr.dev/.well-known/webfinger \
-  --data-urlencode resource=https://my.yardr.dev/mckean/airy
+  --data-urlencode resource=https://my.yardr.dev/noor/airy
 ```
 
 The answer holds the yard's address, its peer URL
-(`https://my.yardr.dev/peers/mckean/airy`,
+(`https://my.yardr.dev/peers/noor/airy`,
 [peers.md](peers.md#linking-two-yards)), the key it signs with and its
 encryption key, both as `yardr peer key` prints them. It names no person,
 crew member or bead, and links no yard: a link still takes both operators, who can each make their

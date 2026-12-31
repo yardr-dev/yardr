@@ -14,7 +14,7 @@ The yard side is cards the whole way: a crew member asks, and the
 operator answers on the card, in footplate or in `yardr chat` (`ctrl+o`),
 where a secret field shows dots. What is not a card is named as the
 operator's: Slack's pages in a browser, the invitation in Slack itself,
-and the networking that reaches the yard. The steps use `mckean` as the
+and the networking that reaches the yard. The steps use `noor` as the
 operator's user name; replace it with the operator's user name in this
 yard if it differs.
 
