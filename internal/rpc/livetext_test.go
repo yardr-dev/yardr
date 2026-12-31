@@ -1,0 +1,236 @@
+package rpc
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"yardr.dev/yardr/internal/testload"
+)
+
+// putLive puts the live text of the crew member name in place as its program
+// does, by a rename, last touched age ago.
+func putLive(t *testing.T, y *pairYard, name, body string, age time.Duration) {
+	t.Helper()
+	path := livePath(t, y, name)
+	at := time.Now().Add(-age)
+	err := os.WriteFile(path+".new", []byte(body), 0o600)
+	if err == nil {
+		err = os.Chtimes(path+".new", at, at)
+	}
+	if err == nil {
+		err = os.Rename(path+".new", path)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func livePath(t *testing.T, y *pairYard, name string) string {
+	t.Helper()
+	dir := filepath.Join(y.st.HomeDir(), "live")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, name+".json")
+}
+
+var (
+	liveBeat = regexp.MustCompile(`^\{"at":\d+\}$`)
+	liveAt   = regexp.MustCompile(`"at":[1-9]\d*`)
+)
+
+// nextLive is the next line that is no beat, its time but 0 written N, and ""
+// at the end of the stream.
+func nextLive(t *testing.T, lines screenLines) string {
+	t.Helper()
+	late := time.After(testload.Scale(10 * time.Second))
+	for {
+		select {
+		case line := <-lines:
+			if !liveBeat.MatchString(line) {
+				return liveAt.ReplaceAllString(line, `"at":N`)
+			}
+		case <-late:
+			t.Fatal("the stream neither sent the line nor ended")
+		}
+	}
+}
+
+var waysToFollow = map[string]func(*testing.T, *pairYard, string, string, string) screenLines{"plain": openPlainStream, "sealed": openSealedStream}
+
+// A client has the whole text first, then what was added to it, and the whole
+// again where it is another message; one that joins late has the whole of it
+// first; and the file's end is the stream's.
+func TestLiveTextGrows(t *testing.T) {
+	t.Parallel()
+	for way, open := range waysToFollow {
+		t.Run(way, func(t *testing.T) {
+			t.Parallel()
+			y, _, _ := screenYard(t, time.Hour)
+			steps := []struct{ file, line string }{
+				{`{"state":"writing","answers":4711,"text":"The three beads"}`, `{"at":0,"state":"writing","answers":4711,"text":"The three beads"}`},
+				{`{"state":"writing","answers":4711,"text":"The three beads that\n\twait"}`, `{"at":N,"more":" that\n\twait"}`},
+				{`{"state":"working","tool":"Ba\u001bsh","answers":4711,"text":"The three beads that\n\twait"}`, `{"at":N,"state":"working","tool":"Bash"}`},
+				{`{"state":"asking","answers":4711,"text":"The three beads that\n\twait"}`, `{"at":N,"state":"asking"}`},
+				{`{"state":"writing","answers":4711,"text":""}`, `{"at":N,"state":"writing","answers":4711,"text":""}`},
+				{`{"state":"writing","answers":4711,"text":"One\u001b[2J is\u0007 left\u009b"}`, `{"at":N,"more":"One[2J is left"}`},
+				{`{"state":"writing","answers":4712,"text":"One[2J is left"}`, `{"at":N,"answers":4712,"text":"One[2J is left"}`},
+				{`{"state":"ready","text":"Hello"}`, `{"at":N,"state":"ready","text":"Hello"}`},
+			}
+			var lines screenLines
+			for i, step := range steps {
+				putLive(t, y, "yardmaster", step.file, 0)
+				if i == 0 {
+					lines = open(t, y, "jo", "phone", "text=yardmaster")
+				}
+				if got := nextLive(t, lines); got != step.line {
+					t.Fatalf("after %s came %s, want %s", step.file, got, step.line)
+				}
+			}
+			late := open(t, y, "jo", "laptop", "text=yardmaster")
+			if got := nextLive(t, late); got != `{"at":0,"state":"ready","text":"Hello"}` {
+				t.Errorf("a late client's first line = %s, want the whole", got)
+			}
+			if err := os.Remove(livePath(t, y, "yardmaster")); err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range []screenLines{lines, late} {
+				if got := nextLive(t, l); got != `{"ended":"the crew member's session ended"}` {
+					t.Errorf("the last line = %s", got)
+				}
+				if line, open := <-l; open {
+					t.Errorf("after the end came %q", line)
+				}
+			}
+		})
+	}
+}
+
+// A device removed while it follows has its stream closed without a word: by
+// the next beat of a text that stands still, before the next line of one that
+// grows.
+func TestLiveTextEndsWithItsCaller(t *testing.T) {
+	t.Parallel()
+	for way, open := range waysToFollow {
+		for text, beat := range map[string]time.Duration{"still": 20 * time.Millisecond, "growing": time.Hour} {
+			t.Run(way+", "+text, func(t *testing.T) {
+				t.Parallel()
+				y, _, _ := screenYard(t, beat)
+				putLive(t, y, "yardmaster", `{"state":"writing","text":"The"}`, 0)
+				lines := open(t, y, "jo", "phone", "text=yardmaster")
+				if got := nextLive(t, lines); got != `{"at":0,"state":"writing","text":"The"}` {
+					t.Fatalf("the first line = %s", got)
+				}
+				if text == "still" {
+					select {
+					case got := <-lines:
+						if !liveBeat.MatchString(got) {
+							t.Fatalf("the beat = %s, want its time alone", got)
+						}
+					case <-time.After(testload.Scale(10 * time.Second)):
+						t.Fatal("a text that stands still has no beat")
+					}
+				}
+				if _, err := y.st.RemoveDevice(context.Background(), "jo", "phone", "jo"); err != nil {
+					t.Fatal(err)
+				}
+				if text == "growing" {
+					putLive(t, y, "yardmaster", `{"state":"writing","text":"The rest"}`, 0)
+				}
+				if got := nextLive(t, lines); got != "" {
+					t.Errorf("after the removal came %s, want the stream closed without a word", got)
+				}
+			})
+		}
+	}
+}
+
+// A file that is no live text opens no stream, and one that takes the place of
+// a good one is passed over until the good one is too old.
+func TestLiveTextTakesAGoodFileAlone(t *testing.T) {
+	t.Parallel()
+	y, _, _ := screenYard(t, time.Hour)
+	const good = `{"state":"writing","text":"The"}`
+	path := livePath(t, y, "yardmaster")
+	outside := filepath.Join(t.TempDir(), "yardmaster.json")
+	if err := os.WriteFile(outside, []byte(good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	put := func(body string) func() error {
+		return func() error { putLive(t, y, "yardmaster", body, 0); return nil }
+	}
+	for name, spoil := range map[string]func() error{
+		"half-written": put(good[:20]),
+		"oversized":    put(good + strings.Repeat(" ", 64<<10)),
+		"no state":     put(`{"text":"The"}`),
+		"not a state":  put(`{"state":"sleeping","text":"The"}`),
+		"linked":       func() error { return os.Symlink(outside, path) },
+		"a pipe":       func() error { return syscall.Mkfifo(path, 0o600) },
+		"a directory":  func() error { return os.Mkdir(path, 0o700) },
+		"missing":      func() error { return nil },
+		"stale":        func() error { putLive(t, y, "yardmaster", good, liveStale); return nil },
+	} {
+		clear := func() {
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+		clear()
+		if err := spoil(); err != nil {
+			t.Fatal(err)
+		}
+		opening := liveFile{st: y.st, name: "yardmaster"}
+		if opening.look(t.Context()) == "" {
+			t.Errorf("%s: it is taken as a live text: %+v", name, opening.text)
+		}
+		if name == "stale" || name == "missing" { // the end for a follower too
+			continue
+		}
+		clear()
+		putLive(t, y, "yardmaster", good, 0)
+		following := liveFile{st: y.st, name: "yardmaster"}
+		if ended := following.look(t.Context()); ended != "" {
+			t.Fatalf("a good file: %s", ended)
+		}
+		clear()
+		if err := spoil(); err != nil {
+			t.Fatal(err)
+		}
+		if ended := following.look(t.Context()); ended != "" || following.text.Text != "The" {
+			t.Errorf("%s: a follower has %q and the end %q, want the last good text", name, following.text.Text, ended)
+		}
+		following.good = following.good.Add(-liveStale)
+		if following.look(t.Context()) == "" {
+			t.Errorf("%s: it goes on after the last good text is too old", name)
+		}
+		clear()
+	}
+
+	// The directory itself may be no link, and a name leads nowhere else.
+	putLive(t, y, "nobody", good, 0)
+	if err := os.WriteFile(filepath.Join(y.st.HomeDir(), "aside.json"), []byte(good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"nobody", "../aside", ""} {
+		f := liveFile{st: y.st, name: name}
+		if f.look(t.Context()) == "" {
+			t.Errorf("the name %q, which is no crew member's, has a live text", name)
+		}
+	}
+	if err := os.RemoveAll(filepath.Dir(path)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Dir(outside), filepath.Dir(path)); err != nil {
+		t.Fatal(err)
+	}
+	f := liveFile{st: y.st, name: "yardmaster"}
+	if f.look(t.Context()) == "" {
+		t.Error("a linked directory is followed")
+	}
+}

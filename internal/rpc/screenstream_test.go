@@ -127,13 +127,18 @@ func (l screenLines) next(t *testing.T, beat bool) string {
 // openPlainScreen opens the screen of session as a device of user with a token.
 func openPlainScreen(t *testing.T, y *pairYard, user, session string) screenLines {
 	t.Helper()
-	d, err := y.st.AddDevice(context.Background(), user, "phone", "jo")
+	return openPlainStream(t, y, user, "phone", "session="+session)
+}
+
+func openPlainStream(t *testing.T, y *pairYard, user, device, query string) screenLines {
+	t.Helper()
+	d, err := y.st.AddDevice(context.Background(), user, device, "jo")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, y.base+"/user/screen?session="+session, nil)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, y.base+"/user/screen?"+query, nil)
 	req.Header.Set("Authorization", "Bearer "+d.Token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -150,8 +155,13 @@ func openPlainScreen(t *testing.T, y *pairYard, user, session string) screenLine
 // link, marked long-lived.
 func openSealedScreen(t *testing.T, y *pairYard, user, session string) screenLines {
 	t.Helper()
+	return openSealedStream(t, y, user, "phone", "session="+session)
+}
+
+func openSealedStream(t *testing.T, y *pairYard, user, device, query string) screenLines {
+	t.Helper()
 	marked := bindFor(E2EStreamLongLived, true)
-	s, _, cancel, _ := newE2EDevice(t, y, user, "phone").openStream(t, http.MethodGet, "/user/screen?session="+session, marked, marked)
+	s, _, cancel, _ := newE2EDevice(t, y, user, device).openStream(t, http.MethodGet, "/user/screen?"+query, marked, marked)
 	t.Cleanup(cancel)
 	if status, header := s.readHead(); status != http.StatusOK || header.Get("Content-Type") != "application/x-ndjson" {
 		t.Fatalf("the sealed stream = %d %v", status, header)
@@ -298,6 +308,7 @@ func TestScreenStreamIsRefused(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	y, pane, _ := screenYard(t, time.Hour)
+	putLive(t, y, "yardmaster", `{"state":"writing","text":"The three beads"}`, 0)
 	token := func(user, name string) string {
 		t.Helper()
 		d, err := y.st.AddDevice(ctx, user, name, "jo")
@@ -319,11 +330,11 @@ func TestScreenStreamIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := y.u.Handler()
-	get := func(token, session, from string) *httptest.ResponseRecorder {
+	get := func(token, query, from string) *httptest.ResponseRecorder {
 		// A request that is wrongly let in ends rather than hang the test.
 		ctx, cancel := context.WithTimeout(ctx, testload.Scale(2*time.Second))
 		defer cancel()
-		r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/user/screen?session="+session, nil)
+		r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/user/screen?"+query, nil)
 		r.RemoteAddr = from
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
@@ -334,22 +345,29 @@ func TestScreenStreamIsRefused(t *testing.T) {
 	}
 	notThere := errors.New("herdr does not show its pane: terminal target p1 not found")
 	for _, c := range []struct {
-		name, token, session, from string
-		err                        error
-		status                     int
-		says                       string
+		name, token, query, from string
+		err                      error
+		status                   int
+		says                     string
 	}{
-		{"no token", "", "yardmaster", onTheMachine, nil, 401, "Unauthorized"},
-		{"a user who is no operator", sam, "yardmaster", onTheMachine, nil, 404, "404 page not found"},
-		{"in the clear from another machine", jo, "yardmaster", elsewhere, nil, 403, "a session's screen is taken over https only"},
-		{"an unknown name", jo, "nobody", onTheMachine, nil, 404, "session nobody"},
-		{"no name", jo, "", onTheMachine, nil, 404, "not found"},
-		{"a session with no pane", jo, script.ID, onTheMachine, nil, 409, "has no pane"},
-		{"a pane herdr does not have", jo, "yardmaster", onTheMachine, notThere, 409, "not found"},
-		{"the ninth watcher", jo, "yardmaster", onTheMachine, store.ErrWatchesFull, 503, "as many panes are being watched"},
+		{"no token", "", "session=yardmaster", onTheMachine, nil, 401, "Unauthorized"},
+		{"a user who is no operator", sam, "session=yardmaster", onTheMachine, nil, 404, "404 page not found"},
+		{"in the clear from another machine", jo, "session=yardmaster", elsewhere, nil, 403, "a session's screen is taken over https only"},
+		{"an unknown name", jo, "session=nobody", onTheMachine, nil, 404, "session nobody"},
+		{"no name", jo, "session=", onTheMachine, nil, 404, "not found"},
+		{"a session with no pane", jo, "session=" + script.ID, onTheMachine, nil, 409, "has no pane"},
+		{"a pane herdr does not have", jo, "session=yardmaster", onTheMachine, notThere, 409, "not found"},
+		{"the ninth watcher", jo, "session=yardmaster", onTheMachine, store.ErrWatchesFull, 503, "as many panes are being watched"},
+		{"neither a session nor a text", jo, "", onTheMachine, nil, 404, "not found"},
+		{"both", jo, "session=yardmaster&text=yardmaster", onTheMachine, nil, 404, "no crew member of that name"},
+		{"a text, no token", "", "text=yardmaster", onTheMachine, nil, 401, "Unauthorized"},
+		{"a text, a user who is no operator", sam, "text=yardmaster", onTheMachine, nil, 404, "404 page not found"},
+		{"a text in the clear from another machine", jo, "text=yardmaster", elsewhere, nil, 403, "a session's screen is taken over https only"},
+		{"the text of an unknown name", jo, "text=nobody", onTheMachine, nil, 404, "no crew member of that name"},
+		{"the text of no name", jo, "text=", onTheMachine, nil, 404, "no crew member of that name"},
 	} {
 		pane.err = c.err
-		w := get(c.token, c.session, c.from)
+		w := get(c.token, c.query, c.from)
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.says) || w.Code == 503 && w.Header().Get("Retry-After") == "" {
 			t.Errorf("%s = %d %s, want %d saying %q", c.name, w.Code, w.Body, c.status, c.says)
 		}
@@ -365,7 +383,7 @@ func TestScreenStreamIsRefused(t *testing.T) {
 		}
 		defer release()
 	}
-	for _, path := range []string{"/user/screen?session=yardmaster", "/user/events"} {
+	for _, path := range []string{"/user/screen?session=yardmaster", "/user/screen?text=yardmaster", "/user/events"} {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		r.RemoteAddr = onTheMachine
 		r.Header.Set("Authorization", "Bearer "+jo)
@@ -387,18 +405,22 @@ func TestScreenStreamOnTheSocket(t *testing.T) {
 		t.Skipf("the OS does not describe this process: %v", err)
 	}
 	h := Handler(y.st, nil)
-	get := func(ctx context.Context) *httptest.ResponseRecorder {
+	putLive(t, y, "yardmaster", `{"state":"ready","text":"Done"}`, 0)
+	get := func(ctx context.Context, query string) *httptest.ResponseRecorder {
 		// A caller wrongly let in fails the test rather than hang it.
 		ctx, cancel := context.WithTimeout(ctx, testload.Scale(2*time.Second))
 		defer cancel()
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/screen?session=yardmaster", nil))
+		h.ServeHTTP(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/screen?"+query, nil))
 		return w
 	}
 	ctx := store.WithCaller(context.Background(), os.Getpid())
 	go func() { pane.frames <- store.ScreenFrame{Ended: "terminal t1 exited"} }()
-	if w := get(ctx); w.Code != http.StatusOK || !bytes.HasSuffix(w.Body.Bytes(), []byte("\"frame\":\"Zmlyc3Q=\"}\n{\"ended\":\"the pane closed\"}\n")) {
+	if w := get(ctx, "session=yardmaster"); w.Code != http.StatusOK || !bytes.HasSuffix(w.Body.Bytes(), []byte("\"frame\":\"Zmlyc3Q=\"}\n{\"ended\":\"the pane closed\"}\n")) {
 		t.Errorf("the socket's stream = %d %s", w.Code, w.Body)
+	}
+	if w := get(ctx, "text=yardmaster"); w.Code != http.StatusOK || w.Body.String() != "{\"at\":0,\"state\":\"ready\",\"text\":\"Done\"}\n" {
+		t.Errorf("the socket's live text = %d %s", w.Code, w.Body)
 	}
 	// The bead's next session runs in this process's own pane.
 	setup := context.Background()
@@ -420,8 +442,10 @@ func TestScreenStreamOnTheSocket(t *testing.T) {
 		t.Fatalf("this process is %v, %v: want a bead's pane", kind, err)
 	}
 	for name, ctx := range map[string]context.Context{"an agent's pane": ctx, "an unknown peer": store.WithUnknownCaller(setup)} {
-		if w := get(ctx); w.Code != http.StatusForbidden || !strings.HasPrefix(w.Body.String(), "SessionScreen is ") {
-			t.Errorf("%s = %d %s, want it refused by SessionScreen's class", name, w.Code, fmt.Sprintf("%.200s", w.Body))
+		for _, query := range []string{"session=yardmaster", "text=yardmaster"} {
+			if w := get(ctx, query); w.Code != http.StatusForbidden || !strings.HasPrefix(w.Body.String(), "SessionScreen is ") {
+				t.Errorf("%s, %s = %d %s, want it refused by SessionScreen's class", name, query, w.Code, fmt.Sprintf("%.200s", w.Body))
+			}
 		}
 	}
 }

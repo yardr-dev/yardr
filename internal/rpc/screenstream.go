@@ -28,15 +28,19 @@ type screenLine struct {
 }
 
 // screen streams what the pane of the session ?session= names shows, from its
-// first frame on, which it waits for before it answers 200. still, when given,
-// is asked before every line, and the stream closes without a word when it
-// says no: the listener judges its device again, where the socket judged the
-// calling process as the stream opened (docs/api.md, "A session's pane, live").
+// first frame on, which it waits for before it answers 200 (?text= is live's).
+// still, when given, is asked before every line, and the stream closes without a
+// word when it says no: the listener judges its device again, where the socket
+// judged the calling process as it opened (docs/api.md, "A session's pane, live").
 //
 // A frame is written here and kept nowhere: not in the log, an event or the
 // store. An end the yard cannot account for (herdr died, the server stops) has
 // no last line, since the session may live on.
 func (a *api) screen(w http.ResponseWriter, r *http.Request, still func() bool) {
+	if r.URL.Query().Has("text") {
+		a.live(w, r, still)
+		return
+	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	frames, stands, err := a.st.WatchSession(ctx, r.URL.Query().Get("session"))

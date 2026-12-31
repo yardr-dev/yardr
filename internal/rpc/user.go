@@ -36,7 +36,7 @@ import (
 //	                             and no event of a bead it may not see
 //	                             (deviceEvent)
 //	GET  /user/screen?session=S  what a session's pane shows as it changes,
-//	                             for a device of an operator (screen)
+//	                             for a device of an operator (screen); ?text=C: what a crew member writes (live)
 //	GET  /user/blobs/<hash>      a blob the caller may read, as the web
 //	                             view serves it (userBlob)
 //	GET  /user/me                {"user": ..., "said_by": ..., "yard": ..., "yardmaster": ...}

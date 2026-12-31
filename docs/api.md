@@ -877,6 +877,7 @@ the calls of this page on the yard's listener, the address of the setting
 POST <url>/user/call/<Method>
 GET  <url>/user/events?after=<seq>
 GET  <url>/user/screen?session=<name>
+GET  <url>/user/screen?text=<crew member>
 GET  <url>/user/blobs/<hash>
 GET  <url>/user/me
 ```
@@ -1449,7 +1450,8 @@ do not end the socket's:
   The yard also resolves a stream's token again every minute and closes the
   stream when it no longer resolves.
 - **The device holds 16 streams already**, the
-  [screens](#a-sessions-pane-live) it watches among them. One more is answered
+  [screens](#a-sessions-pane-live) it watches and the
+  [texts](#a-crew-members-text-live) it follows among them. One more is answered
   503 with `Retry-After`. Close one, or ask again after that many seconds.
 
 A stream that ends for any other reason is opened again after the last seq
@@ -1514,6 +1516,65 @@ seconds is cut off.
 
 A screen can show a secret. No frame is kept in the yard's log, an event or its
 store.
+
+### A crew member's text, live
+
+This is a first version, for a trial: it may change with the design of crew
+over the stream.
+
+`GET <url>/user/screen?text=<crew member>` streams what a crew member is
+writing, as it is written. On the yard's own socket it is
+`GET /screen?text=<crew member>`. It is open to whom
+[a session's pane](#a-sessions-pane-live) is, on the same transports, and
+counts among the device's 16 streams as a screen does.
+
+```
+GET /user/screen?text=yardmaster
+
+{"at":0,"state":"writing","answers":4711,"text":"The three beads"}
+{"at":110,"more":" that wait are"}
+{"at":900,"state":"working","tool":"Bash"}
+{"at":5000}
+{"at":7300,"state":"ready","answers":4711,"text":"Two of them are done."}
+{"ended":"the crew member's session ended"}
+```
+
+| field | type | |
+|---|---|---|
+| `at` | number | milliseconds since the first line. A line with nothing else is the beat, one every 5 seconds: the stream is alive |
+| `state` | string | on the first line and when it or `tool` changes: `writing`, `working` (it runs a tool), `asking` (it waits for a yes at its own chat) or `ready` |
+| `tool` | string | beside `state`: the tool it runs |
+| `text` | string | the whole message as it stands: on the first line, and whenever it is not the last one with something added. It takes the place of what the client shows, and `""` is a message just begun |
+| `answers` | number | beside `text`: the seq of the mail the message answers. Absent where it answers none |
+| `more` | string | what was added to the end of the message |
+| `ended` | string | why the stream ended, in words for a person, on the last line and alone |
+
+`text`, `more` and `tool` hold no control character but a newline and a tab.
+
+Any crew member may be asked for. The yard answers 200 only for one that has a
+live text, and else a refusal at once, a line of text:
+
+| status | |
+|---|---|
+| 401 | the token is not let in |
+| 403 | on the socket, a caller who may not make `SessionScreen`; on the listener, a request that came in the clear |
+| 404 | no crew member of that name, or it has no live text; `text` and `session` in one request; and to a device whose user is no operator, as for a path that is not there |
+| 503 | with `Retry-After`: the device holds 16 streams |
+
+An older yard answers 404 too. Before each line to a device the yard asks again
+whether the device is let in and its user an operator, and closes the stream
+with no last line when either is no, within 5 seconds. It closes so too when
+the yard's server stops. Open it again: the first line has the whole text as it
+then is.
+
+The text comes from the program that runs the crew member. It keeps
+`live/<crew member>.json` in the yard's home, an object of `state`, `tool`,
+`answers` and `text` of at most 64 KiB, puts each new one in place whole by a
+rename, touches it at least every 5 seconds and removes it at the end. The yard
+reads it only while someone follows. A file not touched for 15 seconds is no
+live text, and a link or a file the yard cannot read is passed over. The text
+is no record: none of it is kept in the yard's log, an event or its store. The
+answer itself comes as mail, as ever.
 
 ### Typing into a session's pane
 

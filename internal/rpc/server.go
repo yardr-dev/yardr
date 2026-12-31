@@ -6,7 +6,7 @@
 //	                      them by name
 //	                      reply: {"result": ...} or {"error": {code, message}}
 //	GET  /events?after=N  NDJSON stream of events with seq > N, then live
-//	GET  /screen?session=S  NDJSON stream of what a session's pane shows
+//	GET  /screen?session=S  NDJSON stream of a session's pane; ?text=C: of what a crew member writes
 //	GET  /blobs/<hash>    the bytes of a blob (store.PutBlob), with their type
 //	GET  /wake            a newline after every committed write
 //	GET  /ping            liveness

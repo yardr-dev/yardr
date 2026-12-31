@@ -226,7 +226,10 @@ pane as it changes, stays open too, by the line the yard writes every 5
 seconds ([api.md](api.md#a-sessions-pane-live)). From a plain device the edge
 reads every frame of it, all that the pane shows. From a sealed device it sees
 that a call stays open and how much crosses when, and not that it is a screen,
-of which session, or what it shows.
+of which session, or what it shows. What a crew member is writing crosses on the
+same path, as `GET /user/screen?text=`
+([api.md](api.md#a-crew-members-text-live)): from a plain device the edge reads
+all of that text, as it reads a screen, and from a sealed one none of it.
 An answer larger than one frame of the link, such as a blob download,
 crosses as a stream — the head, then the body in pieces — up to the
 edge's 16 MiB bound; past it the edge cuts the response.
