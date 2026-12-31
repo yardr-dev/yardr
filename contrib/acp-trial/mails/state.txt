@@ -1,0 +1,1 @@
+Start the shell command "sleep 20 && echo the siding is clear" in the background, with your shell tool's own background option, and end your turn at once with one line that says it is running. When it has finished, tell me in one line what it printed.

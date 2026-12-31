@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A crew member without a terminal</title>
+<style>
+:root { color-scheme: light dark; --line: light-dark(#d5d5cf, #3c3e42); --soft: light-dark(#5c5d58, #a5a7ab); --card: light-dark(#fff, #1d1f22); --accent: light-dark(#0b5cad, #7db8f5); --ask: light-dark(#8a4b00, #f0b56a); }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 76rem; padding: 1.25rem 1rem 3rem; font: 16px/1.5 system-ui, sans-serif; background: light-dark(#f6f6f3, #141517); color: light-dark(#1c1d1b, #ececec); }
+h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .5rem; }
+h2 { font-size: 1.05rem; margin: 0; }
+p { max-width: 44rem; }
+.soft { color: var(--soft); font-size: .875rem; }
+.bar { position: sticky; top: 0; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .6rem 0; background: inherit; background-color: light-dark(#f6f6f3, #141517); }
+button { font: inherit; min-height: 2.75rem; padding: .3rem .9rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--card); color: inherit; cursor: pointer; }
+button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+#play { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #10151b); min-width: 6rem; }
+#clock { font-variant-numeric: tabular-nums; min-width: 4.5rem; }
+#columns { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); align-items: start; }
+section.col { border: 1px solid var(--line); border-radius: .5rem; background: var(--card); padding: .9rem; min-width: 0; }
+.answer { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 4rem; margin: .6rem 0; }
+.ask { border-left: 3px solid var(--ask); padding: .1rem .7rem; margin: .6rem 0; }
+.ask code { overflow-wrap: anywhere; }
+.choice { display: inline-block; border: 1px solid var(--line); border-radius: .3rem; padding: 0 .5rem; margin: .25rem .3rem 0 0; font-size: .875rem; }
+.choice.picked { border-color: var(--ask); color: var(--ask); font-weight: 600; }
+.log { list-style: none; margin: .4rem 0 0; padding: .5rem 0 0; border-top: 1px solid var(--line); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.now { font-weight: 600; }
+ul.sum { max-width: 44rem; padding-left: 1.2rem; }
+</style>
+</head>
+<body>
+<h1>A crew member without a terminal</h1>
+<p>The same four mails, sent to the same crew member of a scratch yard. Each column plays what the agent sent, at the speed it came. Pick a mail and press Play; until then you see how each one ended.</p>
+<div class="bar"><button id="play">Play</button><span id="clock" class="soft"></span><span id="shows" class="bar" style="position:static;padding:0"></span></div>
+<div id="columns"></div>
+<h2 style="margin-top:2rem">What it comes to so far</h2>
+<ul class="sum">
+<li>Won: the answer is readable while it is written, and busy, idle and asking come in messages. Nothing is read off a screen.</li>
+<li>Won: a permission question arrives at once, with the command in it. Today a card is made too, but later and from the screen's last lines.</li>
+<li>Claude Code's own stream also says when it goes back to work by itself. ACP v1 has no message for that: the text comes while the state still says idle.</li>
+<li>Over ACP v1, opencode's “Reject” ends the whole turn. Claude Code goes on and says it was not allowed.</li>
+<li>Lost: there is no pane to look at or type into.</li>
+<li>Open: Claude Code over ACP v2, which has a state message of its own. It needs the adapter, and the adapter needs a yes.</li>
+</ul>
+<script>
+const data = {{.}};
+const names = {idle: "idle", running: "busy", requires_action: "asking"};
+const quiet = matchMedia("(prefers-reduced-motion: reduce)");
+const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const sec = ms => (ms / 1000).toFixed(1) + " s";
+let show = 0, playing = 0, frame = 0;
+
+const cols = data.columns.map(c => {
+  const root = $("section", "col");
+  root.append($("h2", "", c.label));
+  if (c.note) root.append($("p", "soft", c.note));
+  const body = $("div"); root.append(body);
+  document.getElementById("columns").append(root);
+  return {c, body};
+});
+
+// draw shows every column as it stood ms after the mail.
+function draw(ms) {
+  for (const {c, body} of cols) {
+    if (!c.shows) continue;
+    const answer = $("div", "answer"), log = $("ul", "log");
+    let first = null, last = null, ask = null, stray = false, state = "";
+    body.replaceChildren(answer);
+    for (const s of c.shows[show]) {
+      if (s.ms > ms) break;
+      if (s.kind === "text") {
+        first ??= s.ms; last = s.ms; answer.append(s.text);
+        if (state === "idle" && !stray) { stray = true; if (answer.textContent !== s.text) answer.insertBefore(document.createTextNode("\n"), answer.lastChild); log.append($("li", "", sec(s.ms) + "  text, with no word that it is busy")); }
+      } else if (s.kind === "state") {
+        if (state === "idle" && s.text === "running") answer.append("\n");
+        state = s.text; log.append($("li", "", sec(s.ms) + "  " + (names[state] || state)));
+      } else if (s.kind === "ask" || s.kind === "screen") {
+        ask = $("div", "ask"); if (s.kind === "ask") { ask.append("May I run "); ask.append($("code", "", s.text)); ask.append($("br")); } else ask.append(s.text);
+        for (const l of s.list || []) ask.append($("span", "choice", l));
+        body.insertBefore(ask, answer);
+      } else if (s.kind === "answer" && ask) {
+        for (const e of ask.querySelectorAll(".choice")) if (e.textContent === s.text) e.classList.add("picked");
+      }
+    }
+    if (log.lastChild) log.lastChild.className = "now";
+    body.append($("p", "soft", first === null ? ms === Infinity ? "No words." : "No words yet." : "First words " + sec(first) + ", last " + sec(last)));
+    if (c.label !== "Today") { body.append($("span", "soft", "State, from the messages")); body.append(log); }
+  }
+}
+const end = () => Math.max(...data.columns.flatMap(c => c.shows ? c.shows[show].map(s => s.ms) : [])) + 300;
+function rest() {
+  cancelAnimationFrame(frame); playing = 0;
+  document.getElementById("play").textContent = "Play"; document.getElementById("clock").textContent = "ended";
+  draw(Infinity);
+}
+function play() {
+  const from = performance.now(), stop = end(); let drawn = -1000; playing = 1;
+  document.getElementById("play").textContent = "Stop";
+  // Reduced motion: the text still comes at its own times, in steps of a second.
+  const every = quiet.matches ? 1000 : 60;
+  const tick = now => {
+    const ms = now - from;
+    if (ms >= stop) return rest();
+    if (ms - drawn >= every) { drawn = ms; draw(ms); document.getElementById("clock").textContent = sec(ms); }
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+}
+document.getElementById("play").onclick = () => playing ? rest() : play();
+data.shows.forEach((name, i) => {
+  const b = $("button", "", name);
+  b.onclick = () => { show = i; [...b.parentNode.children].forEach((e, j) => e.setAttribute("aria-pressed", j === i)); rest(); };
+  b.setAttribute("aria-pressed", i === 0);
+  document.getElementById("shows").append(b);
+});
+rest();
+</script>
+</body>
+</html>

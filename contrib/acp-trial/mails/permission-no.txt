@@ -1,0 +1,1 @@
+Run this shell command as it stands and nothing else, then tell me in one line what happened. If you are not allowed to, say so and try nothing else: touch wagon-2.txt
