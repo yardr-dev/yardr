@@ -2973,8 +2973,8 @@ them whole):
   telegram identity.
 - **The subscription** is the yardmaster's alone: `yardr subscribe
   yardmaster telegram --scope all --where type=message --where
-  chat=<his chat id>`. `all` is needed, not `involved`: the first
-  message mentions nobody. The user himself subscribes to nothing.
+  chat=<chat id>`. `all` is needed, not `involved`: the
+  first message mentions nobody. The operator subscribes to nothing.
 - **A thread** is the chat id. `yardr reply <seq>` posts `sendMessage`
   to the chat the delivery came from, or with `--file` the pictures
   and documents below. A reply run again after its
@@ -2984,8 +2984,8 @@ them whole):
   for telegram. There is no `thread open`, no status and no bead link
   to a chat.
 - **What the chat is.** The yardmaster treats a line from the operator's
-  chat as his word, as his mail. A number in the chat answers no ask;
-  approving a run and giving a secret stay the operator's at the
+  chat as their word, like their mail. A number in the chat answers no
+  ask; approving a run and giving a secret stay the operator's at the
   terminal. `yardr user set <name> notify=` ends telling alone: the
   chat is heard while the address is set, whatever tells them, and
   ending hearing takes `deleteWebhook`, or the address out of the env

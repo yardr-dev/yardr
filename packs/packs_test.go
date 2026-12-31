@@ -3019,7 +3019,7 @@ func TestSlackPack(t *testing.T) {
 		"slack: bot_id: B…",
 		"no `user_id` line",
 		"setup stops",
-		"R: settings set hook_public_url https://<his host>/hooks",
+		"R: settings set hook_public_url https://<your host>/hooks",
 		"networking outside\n   yardr, the operator's",
 		`--secret-hook slack --source slack`,
 		"R: hook add slack --source slack --unknown unknown",

@@ -155,10 +155,10 @@ There is no `thread open telegram`, no status and no bead link to a chat.
    reach this yard's hooks at (its host, on a port Telegram takes:
    443, 80, 88 or 8443):
    ```sh
-   yardr settings set hook_public_url https://<his host>/hooks
+   yardr settings set hook_public_url https://<your host>/hooks
    ```
    The URL of the telegram hook is then
-   `https://<his host>/hooks/telegram`. A crew member then sets the
+   `https://<your host>/hooks/telegram`. A crew member then sets the
    hook up with one ask on one bead (an `R: hook add telegram --source
    telegram` line on stdin; no secret ask, and no secret typed): its card
    says it will call `POST /bot{credential}/setWebhook` at
@@ -241,20 +241,20 @@ There is no `thread open telegram`, no status and no bead link to a chat.
     to `yardmaster`). For a chat id entered by hand, check the member with
     `yardr settings get hearer` and run:
     ```sh
-    yardr subscribe <hearer> telegram --scope all --where type=message --where chat=<his chat id>
+    yardr subscribe <hearer> telegram --scope all --where type=message --where chat=<chat id>
     ```
     `all` is needed, not `involved`: the first message mentions nobody
-    and is assigned to nobody. The brakeman subscribes to nothing: he
+    and is assigned to nobody. The brakeman subscribes to nothing: it
     reaches the chat through the hearer, as today. Set no telegram
     identity on any crew member: the API sends the bot only others'
     messages, so there is no echo of its answers to exclude. And do not
-    subscribe the user himself: his own messages would arrive as
-    notifications of his own acts and be told back to the phone he is
-    holding.
+    subscribe the operator: their own messages would arrive as
+    notifications of their own acts and be told back to the phone they
+    are holding.
 12. **Tell Telegram where to send.** The hook card of step 9 does
     this: on approval the yard calls `setWebhook` itself with the
     public URL from `hook_public_url` and the secret it made. By hand
-    it is yours instead: `<his host>` is the host his GitHub and Linear
+    it is yours instead: `<your host>` is the host your GitHub and Linear
     webhooks have, on a port Telegram takes: 443, 80, 88 or 8443. The
     bot's token is part of the address, and an argument can be read by
     every process on the machine while curl runs, and stays in the
@@ -262,7 +262,7 @@ There is no `thread open telegram`, no status and no bead link to a chat.
     their files and go to curl as config lines on its stdin, written by
     the shell itself. Type neither into a command.
     ```sh
-    printf 'url = "https://api.telegram.org/bot%s/setWebhook"\ndata = "secret_token=%s"\n' "$(grep TELEGRAM_BOT_TOKEN ~/.yardr/sources/telegram.env | cut -d= -f2-)" "$(cat ~/.yardr/telegram.secret)" | curl -K - -d url=https://<his host>/hooks/telegram -d allowed_updates='["message"]'
+    printf 'url = "https://api.telegram.org/bot%s/setWebhook"\ndata = "secret_token=%s"\n' "$(grep TELEGRAM_BOT_TOKEN ~/.yardr/sources/telegram.env | cut -d= -f2-)" "$(cat ~/.yardr/telegram.secret)" | curl -K - -d url=https://<your host>/hooks/telegram -d allowed_updates='["message"]'
     ```
     That Telegram took it, whichever way it was told:
     ```sh

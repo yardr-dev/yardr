@@ -93,11 +93,11 @@ yard if it differs.
    yardr bead ask <bead> - <<'ASK'
    Q: Where the yard is reached for webhooks
    C: Slack posts the workspace's events to the hook's URL under it.
-   R: settings set hook_public_url https://<his host>/hooks
+   R: settings set hook_public_url https://<your host>/hooks
    ASK
    ```
    The URL of the slack hook is then
-   `https://<his host>/hooks/slack`. The address reaching the yard — a
+   `https://<your host>/hooks/slack`. The address reaching the yard — a
    tunnel or funnel in front of `hook_addr` — is networking outside
    yardr, the operator's, and is the one piece of plumbing no card
    carries.
@@ -124,7 +124,7 @@ yard if it differs.
    Request URL only in its own configuration, so approving the hook
    stands the endpoint up and nothing is sent anywhere. Then, in the
    browser, the operator opens the app's Event Subscriptions, turns it
-   on, pastes the hook's URL (`https://<his host>/hooks/slack`) as the
+   on, pastes the hook's URL (`https://<your host>/hooks/slack`) as the
    Request URL, and subscribes to the two bot events, exactly these
    two:
    ```text
