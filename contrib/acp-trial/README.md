@@ -27,21 +27,36 @@ appear as they are written and stay in the terminal's scrollback.
   an app while the chat is open is answered too, and shown.
 - What is typed while the agent works waits in line. Ctrl-C stops the turn.
   Ctrl-C when it is ready, or Ctrl-D, ends the chat.
-- A command waits for `y` (run it once) or `n`. No other key counts, nor does
-  one that comes within a second of the question or of another key. Claude
-  Code runs a few commands that only read, such as `ls` in the chat's own
-  directory, without asking. `yardr` is never one of them.
-- A command that names `--actor`, `--home`, `YARDR_ACTOR`, `YARDR_CREW` or
-  `YARDR_HOME` is refused without asking. This does not hold an agent that
-  sets out to get round it; the person's yes on the full command does.
+- A command waits for an answer. The bottom line is then the answer's own,
+  `y or n:`. `y` or `yes` and Enter runs the command once, `n` or `no` and
+  Enter refuses it. Anything else answers nothing, and neither does a paste.
+  A key within a second of the question, or of a key before it, does not begin
+  an answer. A message half typed is back in its line afterwards.
+- What the agent wrote of a call, its purpose and the command, stands behind a
+  bar (`│`). A row without one is the chat's.
+- Claude Code runs a few commands that only read, such as `ls` in the chat's
+  own directory, without asking. `yardr` is never one of them.
+- A call whose input names `--actor`, `--home`, `YARDR_ACTOR`, `YARDR_CREW` or
+  `YARDR_HOME` is refused without asking, be it a command, a file to write or a
+  task for a helper. So is one that has `yardr` or the yard's directory beside
+  `env -i`, `env -`, `env -u`, `unset` or `--unix-socket`. This filter is a
+  hint, and the guard is the person's yes to the command that is shown.
+- A question still open when the turn ends is refused, and so is a helper's
+  that comes marked as its own.
 - The agent reads no settings of the person's, so none of their allow rules,
-  hooks or plugins. Tools that reach their other sessions, their phone or the
-  cloud are left out.
+  hooks or plugins, and keeps no memory. Tools that reach their other sessions,
+  their phone or the cloud are left out.
+- Its commands run without the person's `~/.zshenv`. Claude Code does read
+  `~/.zshrc` (or `~/.bashrc`) once, and takes the aliases and functions from
+  it, though not the variables: one that is named `yardr` there is used in
+  place of the program.
 - Opened again, the chat takes up the same session. `-new` starts another.
 - When the yard does not answer, the chat goes on and sends what it owes once
   the yard is back. It never starts the yard's server itself.
-- Closing the window ends the agent and the commands it left running. Only a
-  `kill -9` of the program can leave such a command behind.
+- Closing the window ends the agent and the commands it left running. For that
+  each command waits a moment until the program has seen it start, at most two
+  seconds. A `kill -9` of the program can leave such a command behind, and so
+  can a command that starts another in a group of its own and ends at once.
 
 The member has no handoff, no rotation by age and no journal here. One long
 session goes on until `-new`; Claude Code compacts it by itself.
@@ -58,7 +73,8 @@ contrib/acp-trial/trial-chat install ~/.yardr/trial-chat
 
 It builds the program there and writes the file `chat`, whose line `model=` is
 the model. It changes nothing in the yard. Run again, it replaces the program
-and keeps the session and the model.
+and keeps the session and the model. A directory that is not empty and holds
+no chat of install's is refused and left as it is.
 
 Then the crew member, once. Adding it is the operator's: `for`, `kind` and
 `model` are refused to anyone else, the yardmaster included.

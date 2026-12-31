@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -770,7 +771,7 @@ func agentOf(t *testing.T, argv ...string) (pid int) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { stdin.Close(); _ = cmd.Wait() })
+	t.Cleanup(func() { stdin.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	return cmd.Process.Pid
 }
 
@@ -839,6 +840,7 @@ func TestAWrongListEndsNobody(t *testing.T) {
 	own := filepath.Join(t.TempDir(), "pid")
 	child := agentOf(t, "/bin/sh", "-c", `echo $$ >"$0"; exec sleep 300`, own)
 	pid := written(t, own)
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) }) // for a test that failed
 	f.agent = child
 	write(fmt.Sprintf("%d\n", pid))
 	f.look()
