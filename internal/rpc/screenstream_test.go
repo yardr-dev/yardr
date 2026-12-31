@@ -395,6 +395,17 @@ func TestScreenStreamIsRefused(t *testing.T) {
 	}
 }
 
+// lineThenLeave is a caller that goes away once it has been written a line.
+type lineThenLeave struct {
+	*httptest.ResponseRecorder
+	leave func()
+}
+
+func (w *lineThenLeave) Write(b []byte) (int, error) {
+	defer w.leave()
+	return w.ResponseRecorder.Write(b)
+}
+
 // On the socket the stream is held to SessionScreen's class: a person's
 // terminal opens it, and an agent's pane is refused in that call's words.
 func TestScreenStreamOnTheSocket(t *testing.T) {
@@ -419,7 +430,12 @@ func TestScreenStreamOnTheSocket(t *testing.T) {
 	if w := get(ctx, "session=yardmaster"); w.Code != http.StatusOK || !bytes.HasSuffix(w.Body.Bytes(), []byte("\"frame\":\"Zmlyc3Q=\"}\n{\"ended\":\"the pane closed\"}\n")) {
 		t.Errorf("the socket's stream = %d %s", w.Code, w.Body)
 	}
-	if w := get(ctx, "text=yardmaster"); w.Code != http.StatusOK || w.Body.String() != "{\"at\":0,\"state\":\"ready\",\"text\":\"Done\"}\n" {
+	// A live text has no end of its own here, so the caller leaves after a line.
+	one, leave := context.WithTimeout(ctx, testload.Scale(10*time.Second))
+	defer leave()
+	w := &lineThenLeave{httptest.NewRecorder(), leave}
+	h.ServeHTTP(w, httptest.NewRequestWithContext(one, http.MethodGet, "/screen?text=yardmaster", nil))
+	if w.Code != http.StatusOK || w.Body.String() != "{\"at\":0,\"state\":\"ready\",\"text\":\"Done\"}\n" {
 		t.Errorf("the socket's live text = %d %s", w.Code, w.Body)
 	}
 	// The bead's next session runs in this process's own pane.
