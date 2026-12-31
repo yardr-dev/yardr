@@ -22,7 +22,7 @@ const liveStale = 15 * time.Second
 // liveText is what a crew member's program says it is writing.
 type liveText struct {
 	State, Tool, Text string
-	Answers           uint64 // the seq of the mail answered
+	Answers, Ask      uint64 // the seqs of the mail answered and of the card waited for
 }
 
 // liveLine is one line of a live text's stream: what changed, the beat (At
@@ -31,6 +31,7 @@ type liveLine struct {
 	At      *int64  `json:"at,omitempty"` // milliseconds since the first line
 	State   string  `json:"state,omitempty"`
 	Tool    string  `json:"tool,omitempty"`
+	Ask     uint64  `json:"ask,omitempty"`
 	Answers uint64  `json:"answers,omitempty"`
 	Text    *string `json:"text,omitempty"` // the whole; "" is a message just begun
 	More    string  `json:"more,omitempty"`
@@ -38,9 +39,10 @@ type liveLine struct {
 }
 
 // since is what a client told old, zero at first, has still to be told, if anything.
+// State, tool and ask go together: a state without an ask says that no card is named.
 func (t liveText) since(old liveText) (line liveLine) {
-	if t.State != old.State || t.Tool != old.Tool {
-		line.State, line.Tool = t.State, t.Tool
+	if t.State != old.State || t.Tool != old.Tool || t.Ask != old.Ask {
+		line.State, line.Tool, line.Ask = t.State, t.Tool, t.Ask
 	}
 	if more, added := strings.CutPrefix(t.Text, old.Text); added && t.Answers == old.Answers && old.State != "" {
 		line.More = more

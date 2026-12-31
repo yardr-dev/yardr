@@ -551,6 +551,12 @@ follows. What the agent writes before that, between its commands, is sent to
 nobody. An answer too long for the mails it may take is cut, and says so. A turn
 that ends without a word is answered with one line that says that.
 
+An operator need not wait for the letter. An app that shows [a crew member's
+live text](api.md#a-crew-members-text-live) follows what the member writes while
+it writes it, and names the card it waits for. None of that is kept, only the
+letter. A member whose name has anything but small letters, digits, `.`, `-`
+and `_` has no live text, and its letters come as usual.
+
 What stands between two people's mails, the mail of other members and the
 yard's events, is handed over together, and that turn answers nobody. The agent
 writes to another member with `yardr mail`, as in a pane.

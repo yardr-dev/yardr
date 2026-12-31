@@ -78,6 +78,7 @@ type holder struct {
 	ending   bool     // nothing new is begun
 	inbox
 	asks
+	writes
 }
 
 // run starts Claude Code once the first message is there, and returns when it
@@ -95,6 +96,7 @@ func (h *holder) run() error {
 
 	h.told, h.back = StateIdle, make(chan returned, 1)
 	h.carded, h.judged = make(chan carded), make(chan judged)
+	h.live = newLive(h.dir.liveFile())
 	ctx, cancel := context.WithCancel(context.Background())
 	h.ctx = ctx
 	defer func() { // no errand outlives the holder
@@ -133,6 +135,9 @@ func (h *holder) run() error {
 	h.groups.follow(c.cmd.Process.Pid)
 	h.status.Claude = processOf(c.cmd.Process.Pid)
 	h.write()
+	h.waits.Go(func() {
+		h.live.run(h.ctx, func(err error) { h.complain("what is written here cannot be followed in the apps:", err) })
+	})
 
 	var late <-chan time.Time    // an answer was to have been sent by then
 	var overdue <-chan time.Time // Claude Code was to have ended by then
@@ -146,6 +151,7 @@ func (h *holder) run() error {
 	look := time.NewTicker(h.dirWait)
 	defer look.Stop()
 	for running := true; running; {
+		h.live.set(h.says()) // what came of the step before
 		if h.ending && overdue == nil && (late == nil || !h.answering()) {
 			_ = c.stdin.Close() // it ends once it has nothing left to do
 			overdue = time.After(h.endWait)
@@ -342,6 +348,16 @@ func (h *holder) hear(line []byte) {
 		h.began = time.Now()
 	}
 	switch e.Kind {
+	case EventMessage:
+		h.text.Reset()
+		h.answers, h.tool = 0, ""
+		if h.turn != nil && h.turn.Answer {
+			h.answers = h.turn.Seq
+		}
+	case EventText:
+		h.text.WriteString(e.Text)
+	case EventTool:
+		h.tool = e.Text
 	case EventState:
 		h.states, h.told = true, e.Text
 		if e.Text == StateIdle {
@@ -367,10 +383,12 @@ func (h *holder) hear(line []byte) {
 		if !h.states { // else the state comes in a line of its own
 			h.told = StateIdle
 		}
+		h.tool = ""
 		h.over(every)
 		h.turnEnded(e.Turn)
 		h.pump()
 	}
+	h.live.set(h.says()) // the last lines are heard after the loop has ended
 	if h.saw != nil {
 		h.saw(e)
 	}

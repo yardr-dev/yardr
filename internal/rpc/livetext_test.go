@@ -78,10 +78,12 @@ func TestLiveTextGrows(t *testing.T) {
 				{`{"state":"writing","answers":4711,"text":"The three beads that\n\twait"}`, `{"at":N,"more":" that\n\twait"}`},
 				{`{"state":"working","tool":"Ba\u001bsh","answers":4711,"text":"The three beads that\n\twait"}`, `{"at":N,"state":"working","tool":"Bash"}`},
 				{`{"state":"asking","answers":4711,"text":"The three beads that\n\twait"}`, `{"at":N,"state":"asking"}`},
+				{`{"state":"asking","ask":52,"answers":4711,"text":"The three beads that\n\twait"}`, `{"at":N,"state":"asking","ask":52}`},
 				{`{"state":"writing","answers":4711,"text":""}`, `{"at":N,"state":"writing","answers":4711,"text":""}`},
 				{`{"state":"writing","answers":4711,"text":"One\u001b[2J is\u0007 left\u009b"}`, `{"at":N,"more":"One[2J is left"}`},
 				{`{"state":"writing","answers":4712,"text":"One[2J is left"}`, `{"at":N,"answers":4712,"text":"One[2J is left"}`},
 				{`{"state":"ready","text":"Hello"}`, `{"at":N,"state":"ready","text":"Hello"}`},
+				{`{"state":"asking","ask":53,"text":"Hello"}`, `{"at":N,"state":"asking","ask":53}`},
 			}
 			var lines screenLines
 			for i, step := range steps {
@@ -94,7 +96,7 @@ func TestLiveTextGrows(t *testing.T) {
 				}
 			}
 			late := open(t, y, "jo", "laptop", "text=yardmaster")
-			if got := nextLive(t, late); got != `{"at":0,"state":"ready","text":"Hello"}` {
+			if got := nextLive(t, late); got != `{"at":0,"state":"asking","ask":53,"text":"Hello"}` {
 				t.Errorf("a late client's first line = %s, want the whole", got)
 			}
 			if err := os.Remove(livePath(t, y, "yardmaster")); err != nil {

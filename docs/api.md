@@ -1534,6 +1534,8 @@ GET /user/screen?text=yardmaster
 {"at":0,"state":"writing","answers":4711,"text":"The three beads"}
 {"at":110,"more":" that wait are"}
 {"at":900,"state":"working","tool":"Bash"}
+{"at":1400,"state":"asking"}
+{"at":1500,"state":"asking","ask":5230}
 {"at":5000}
 {"at":7300,"state":"ready","answers":4711,"text":"Two of them are done."}
 {"ended":"the crew member's session ended"}
@@ -1542,8 +1544,9 @@ GET /user/screen?text=yardmaster
 | field | type | |
 |---|---|---|
 | `at` | number | milliseconds since the first line. A line with nothing else is the beat, one every 5 seconds: the stream is alive |
-| `state` | string | on the first line and when it or `tool` changes: `writing`, `working` (it runs a tool), `asking` (it waits for a yes at its own chat) or `ready` |
+| `state` | string | on the first line and when it, `tool` or `ask` changes: `writing`, `working` (it runs a tool), `asking` (it waits for a yes, at its own chat or on the card `ask` names) or `ready` |
 | `tool` | string | beside `state`: the tool it runs |
+| `ask` | number | beside `state`: the seq of the card it waits for. `asking` can stand a moment before the card has one. A line with `state` and no `ask` says that no card is named |
 | `text` | string | the whole message as it stands: on the first line, and whenever it is not the last one with something added. It takes the place of what the client shows, and `""` is a message just begun |
 | `answers` | number | beside `text`: the seq of the mail the message answers. Absent where it answers none |
 | `more` | string | what was added to the end of the message |
@@ -1569,12 +1572,21 @@ then is.
 
 The text comes from the program that runs the crew member. It keeps
 `live/<crew member>.json` in the yard's home, an object of `state`, `tool`,
-`answers` and `text` of at most 64 KiB, puts each new one in place whole by a
-rename, touches it at least every 5 seconds and removes it at the end. The yard
-reads it only while someone follows. A file not touched for 15 seconds is no
-live text, and a link or a file the yard cannot read is passed over. The text
+`ask`, `answers` and `text` of at most 64 KiB, puts each new one in place whole
+by a rename, touches it at least every 5 seconds and removes it at the end. The
+yard reads it only while someone follows. A file not touched for 15 seconds is
+no live text, and a link or a file the yard cannot read is passed over. The text
 is no record: none of it is kept in the yard's log, an event or its store. The
 answer itself comes as mail, as ever.
+
+`ask` is the program's word: the agent runs as the same user of the machine as
+the program and can write the file. So a client reads the card of that number
+from the yard and shows what the yard says of it.
+
+For a member [over Claude Code's stream](crew.md#over-claude-codes-stream) the
+program is yardr, and nothing has to be set up. A text too long for the file
+loses its end. A member whose name has anything but small letters, digits, `.`,
+`-` and `_` has no live text.
 
 ### Typing into a session's pane
 

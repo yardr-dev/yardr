@@ -220,6 +220,57 @@ streaming each answer, 8), `MOCK_NAP` (whole seconds per sleep, 15) and
 change the pace. Finish with `contrib/isolated-yard/isolated-yard down "$D"`
 to stop the provider, terminal and yard and remove D.
 
+## A real Claude Code over its stream
+
+A crew member added with `--runner stream` has no pane, so a `bare` yard is
+enough. To run it on the real Claude Code it gets an `env_file` of its own.
+**It uses your login and your plan**, so do it only where a bead asks for a
+real turn.
+
+```sh
+D=$(contrib/isolated-yard/isolated-yard bare)
+"$D/e" yardr init --harness claude --operator ada --actor ada
+"$D/e" yardr crew stop yardmaster --actor ada   # it wants herdr, which is not here
+mkdir "$D/tools" "$D/h/hal" && echo walnut >"$D/h/hal/a.txt"
+ln -s "$(command -v claude)" "$D/tools/claude"
+(umask 077 && printf 'HOME=%s\nPATH=%s\nDISABLE_AUTOUPDATER=1\n' "$HOME" \
+  "$D/tools:$D/bin:/usr/bin:/bin:/usr/sbin:/sbin" >"$D/claude.env")
+Y=$(cd "$D/bin" && pwd -P)/yardr
+"$D/e" yardr crew add hal --runner stream --dir "$D/h/hal" --actor ada \
+  --set kind=claude --set model=haiku --set env_file="$D/claude.env" \
+  --set "args=[\"--setting-sources\",\"project\",\"--strict-mcp-config\",\"--allowedTools\",\"Bash($Y:*)\"]"
+"$D/e" yardr daemon >"$D/daemon.log" 2>&1 &
+```
+
+Why each part:
+
+- `HOME` is your own, where Claude Code finds your login; the yard's `D/h` has
+  none. The file is mode 600, which an `env_file` must be.
+- `PATH` puts the link to your `claude` ahead of the stand-in in `D/bin`, and
+  holds no installed `yardr` or `herdr`.
+- `DISABLE_AUTOUPDATER` is so that the run does not update your Claude Code.
+- `--setting-sources project` leaves your settings out, and with them your
+  hooks, which could reach your own yard. `--strict-mcp-config` leaves your MCP
+  servers out for the same reason.
+- The allow rule lets the member run the yard's `yardr`, by its path with the
+  links resolved, or it asks before it can read its prime.
+
+Follow what it writes, send it a mail, and answer the card its `rm` raises with
+the ask's number. The stream ends with the session; a member with no role may
+hand off right after its prime and be started again, and then the mail goes to
+a later session.
+
+```sh
+curl -sN --unix-socket "$D/y/yard.sock" 'http://yard/screen?text=hal' &
+"$D/e" yardr mail hal 'Delete a.txt with rm, then say what it held.' --actor ada
+"$D/e" yardr bead show hal-journal
+"$D/e" yardr bead answer hal-journal <ask> 1 --actor ada
+```
+
+`contrib/isolated-yard/isolated-yard down "$D"` stops the daemon, the holder
+and Claude Code and removes D. Claude Code's own records of the run stay, under
+`~/.claude/projects`, in a folder named for the member's directory.
+
 ## Rehearsing the Telegram pack
 
 A builder whose change reaches Telegram, in a tell, in `yardr reply --file`

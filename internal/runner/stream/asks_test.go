@@ -87,6 +87,7 @@ func TestAPermissionIsAnsweredOnItsCard(t *testing.T) {
 			if err := y.AnswerAsk(ctx, journal, card.Note.Seq, 1, "", "ida", false, nil, 0); err == nil || !strings.Contains(err.Error(), "only they or") {
 				t.Errorf("the member's own answer: %v, want it refused", err)
 			}
+			waitLive(t, filepath.Join(y.home, "live", "ida.json"), liveText{State: "asking", Ask: card.Note.Seq})
 			if card.Ask.To != "jo" || !slices.Contains(card.Ask.Context, "It is to run: `rm x`") {
 				t.Errorf("card %+v, want one to jo with the command", card.Ask)
 			}

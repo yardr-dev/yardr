@@ -109,6 +109,7 @@ func TestAMailIsAnsweredWithTheTextOfItsTurn(t *testing.T) {
 	eventually(t, "three answers", func() bool { return len(y.answers(t)) == 3 })
 	y.idle(t, handle)
 	y.wantAnswers(t, reply(one, "one"), reply(two, "two"), reply(three, "three"))
+	waitLive(t, filepath.Join(y.home, "live", "ida.json"), liveText{State: "ready", Answers: three, Text: "three"})
 	if left := y.unread(t, "ida"); left.Total != 1 || left.Last != later {
 		t.Errorf("%d unread through %d, want the mail %d alone", left.Total, left.Last, later)
 	}
@@ -414,8 +415,9 @@ func TestAnAnswerWaitsForTheServer(t *testing.T) {
 }
 
 // yard is a stand-in for yardr whose errands end once the file go is in dir,
-// and fail while the file down is there, as the first wait for a card does. It
-// leaves in dir what it was asked.
+// and fail while the file down is there, as the first wait for a card does. A
+// put or a wait is held while holdput or holdwait is there, and next, where it
+// is, is what is handed over. It leaves in dir what it was asked.
 func yard(t *testing.T) (bin, dir string) {
 	t.Helper()
 	dir = t.TempDir()
@@ -425,9 +427,9 @@ cd '`+dir+`' || exit 1
 echo "$* <$(cat)>" >>asked
 [ ! -e down ] || { echo no server >&2; exit 1; }
 case "$2" in
-next) if mkdir handed 2>/dev/null; then echo '{"seq":7,"answer":true,"text":"talk hello"}'; else echo '{}'; fi;;
-put) echo '{"ask":5}';;
-wait) mkdir waited 2>/dev/null && exit 1; echo '{"allow":true}';;
+next) if [ -e next ]; then cat next; rm next; elif mkdir handed 2>/dev/null; then echo '{"seq":7,"answer":true,"text":"talk hello"}'; else echo '{}'; fi;;
+put) while [ -e holdput ]; do sleep 0.02; done; echo '{"ask":5}';;
+wait) while [ -e holdwait ]; do sleep 0.02; done; mkdir waited 2>/dev/null && exit 1; echo '{"allow":true}';;
 answer) echo $$ >pid; while [ ! -e go ]; do sleep 0.02; done; echo sent >>sent;;
 esac
 `), 0o700))

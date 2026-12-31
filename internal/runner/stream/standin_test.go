@@ -254,6 +254,10 @@ func standin(dir string) {
 				own = nil
 				turn()
 			}
+			// What a test has the stand-in say, a line at a time.
+			if b, err := os.ReadFile(filepath.Join(dir, "say")); err == nil && os.Remove(filepath.Join(dir, "say")) == nil {
+				say(strings.TrimSuffix(string(b), "\n"))
+			}
 			continue
 		}
 		if l.Type == "control_request" && l.Request.Subtype == "initialize" {
@@ -265,6 +269,9 @@ func standin(dir string) {
 		state("running")
 		message := l.Message.Content[0].Text
 		noted(message)
+		if _, err := os.Stat(filepath.Join(dir, "puppet")); err == nil {
+			continue // the test says what comes of it
+		}
 		if len(first) > 0 {
 			message, first = string(first), nil
 		}

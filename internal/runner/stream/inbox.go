@@ -150,8 +150,17 @@ func (h *holder) turnEnded(t *Turn) {
 			h.runs[run] = mail
 		}
 	}
-	if e.do != "" && !h.ending {
-		h.errands = append(h.errands, e)
+	// The live text ends as the letter reads. What is sent to nobody answers
+	// nothing: no letter with that number will come.
+	h.answers = 0
+	if e.do == "" || h.ending {
+		return
+	}
+	h.errands = append(h.errands, e)
+	if e.do == errandAnswer {
+		h.text.Reset()
+		h.text.WriteString(t.Text)
+		h.answers = e.seq
 	}
 }
 

@@ -321,14 +321,29 @@ func (r *Runner) Stop(ctx context.Context, handle map[string]any) error {
 		if err := stop(ctx, d, p); err != nil {
 			return err
 		}
+		r.dropLive(ctx, d)
 	}
 	return herdr.RemoveSessionTmp(handle)
 }
 
-// CloseLeft has nothing open to close, but the temporary directory of a session
-// that ended by itself goes as after a Stop.
-func (r *Runner) CloseLeft(_ context.Context, _ store.CrewMember, handle map[string]any) (bool, error) {
+// CloseLeft has nothing open to close, but what a session that ended by itself
+// left goes as after a Stop.
+func (r *Runner) CloseLeft(ctx context.Context, _ store.CrewMember, handle map[string]any) (bool, error) {
+	if d, _ := holderOf(handle); d != "" {
+		r.dropLive(ctx, d)
+	}
 	return false, herdr.RemoveSessionTmp(handle)
+}
+
+// dropLive removes the live text that a killed holder left; one that ended
+// removed its own. The file is the member's and not the session's, and
+// CloseLeft is asked about an old session once the next has started, so it
+// stays where a holder of the member runs.
+func (r *Runner) dropLive(ctx context.Context, d Dir) {
+	left, err := holders(ctx, string(d)[:strings.LastIndexByte(string(d), '.')+1])
+	if err == nil && len(left) == 0 {
+		removeLive(d.liveFile())
+	}
 }
 
 // Tail is why the last turn failed, or why Claude Code ended by itself: what a

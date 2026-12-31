@@ -49,6 +49,17 @@ func (d Dir) shell() string      { return filepath.Join(string(d), "shell") }
 // holds nothing of the session's.
 func (d Dir) errorsFile() string { return filepath.Join(string(d), "holder.err") }
 
+// liveFile is where the yard reads what the member of this session is writing.
+// The directory is named <member>.<the session>, and the file by the member
+// alone, so that a member's sessions take each other's place.
+func (d Dir) liveFile() string {
+	name := filepath.Base(string(d))
+	if i := strings.LastIndexByte(name, '.'); i >= 0 {
+		name = name[:i]
+	}
+	return filepath.Join(filepath.Dir(filepath.Dir(string(d))), "live", name+".json")
+}
+
 // Process is a process, told by its start time from a later one with its pid.
 type Process struct {
 	PID   int    `json:"pid"`
@@ -119,18 +130,22 @@ func (d Dir) writeStatus(s Status) error {
 	return writeWhole(d.statusFile(), s)
 }
 
-// writeWhole puts v at path as JSON, whole or not at all: a reader never sees
-// half of it.
+// writeWhole puts v at path as JSON, whole or not at all.
 func writeWhole(path string, v any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
+	return putWhole(path, append(b, '\n'))
+}
+
+// putWhole puts b at path, whole or not at all: a reader never sees half of it.
+func putWhole(path string, b []byte) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".new-") // made with mode 0600
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(append(b, '\n'))
+	_, err = f.Write(b)
 	if err = errors.Join(err, f.Close()); err == nil {
 		err = os.Rename(f.Name(), path)
 	}
