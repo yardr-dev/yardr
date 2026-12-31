@@ -893,13 +893,16 @@ func TestAskTheYardmasterProgressOverTheWire(t *testing.T) {
 	}}
 	svc := &mcp.Service{Yard: serviceYard, User: "ada", Wait: 5 * time.Second,
 		ProgressInterval: 10 * time.Millisecond}
-	var mu sync.Mutex
-	var progress []string
+	// The client runs this handler on a goroutine of its own and hands a
+	// result straight to its caller, so the line may still be on its way
+	// when CallTool has returned.
+	lines := make(chan string, 1)
 	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "stand-in", Version: "1"}, &sdkmcp.ClientOptions{
 		ProgressNotificationHandler: func(_ context.Context, req *sdkmcp.ProgressNotificationClientRequest) {
-			mu.Lock()
-			progress = append(progress, req.Params.Message)
-			mu.Unlock()
+			select {
+			case lines <- req.Params.Message:
+			default: // every line of one wait says the same
+			}
 		},
 	})
 	cs := connect(t, svc, client)
@@ -964,16 +967,13 @@ func TestAskTheYardmasterProgressOverTheWire(t *testing.T) {
 	if !res.IsError || !strings.Contains(text, "wait: say true") || letters() != before {
 		t.Errorf("a wait that is no boolean (error %v, letters %d, were %d):\n%s", res.IsError, letters(), before, text)
 	}
-	mu.Lock()
-	defer mu.Unlock()
-	found := false
-	for _, msg := range progress {
-		if msg == "asked; waiting for the answer" {
-			found = true
+	select {
+	case msg := <-lines:
+		if msg != "asked; waiting for the answer" {
+			t.Errorf("the progress line under the waiting call = %q", msg)
 		}
-	}
-	if !found {
-		t.Errorf("no progress line stood under the waiting call (saw %v)", progress)
+	case <-time.After(10 * time.Second):
+		t.Error("no progress line stood under the waiting call")
 	}
 }
 
