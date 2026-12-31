@@ -615,6 +615,40 @@ func TestKeptPageCLILifecycleAndJSON(t *testing.T) {
 	if got := len(blobNames(t, s)); got != kept {
 		t.Errorf("a refused publish left %d blobs, were %d", got, kept)
 	}
+
+	// A film or sound stays a file beside the page, which is stored as written
+	// but for a poster. What no file answers, or no file of a type that plays,
+	// is in the one warning; a link that names no file is not.
+	const mp4, mp3 = "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom", "ID3\x04 a sound"
+	film, sound := write("film.mp4", mp4), write("sound.mp3", mp3)
+	res, warned = publish("--page", write("filmed.html", `<video src="film.mp4" poster="shot.png"></video><audio><source src="sound.mp3"></audio><a href="film.mp4">save</a><a href="gone.mp4">gone</a>`),
+		"--file", film, "--file", sound, "--file", shot, "--title", "Filmed")
+	if got, want := blob(res.Files[0].Framed.Fragment), `<video src="film.mp4" poster="`+pngURI+`"></video><audio><source src="sound.mp3"></audio><a href="film.mp4">save</a><a href="gone.mp4">gone</a>`; warned != "" || len(res.Files) != 4 || got != want {
+		t.Errorf("publish with a film = %+v, warned %q, the fragment is\n%s", res.Files, warned, got)
+	}
+	for _, c := range [][2]string{
+		{`<video src="gone.mp4"></video><video src="chart.svg"></video>`, "2 film or sound files will not play, since a page loads nothing from outside itself: gone.mp4, chart.svg. Give each with --file; a film or sound plays as MP4, WebM, MP3 or WAV.\n"},
+		{`<video src="gone.mp4" poster="gone.png"></video>`, "2 picture, film or sound files will not show or play, since a page loads nothing from outside itself: gone.png, gone.mp4. Give each with --file; a film or sound plays as MP4, WebM, MP3 or WAV.\n"},
+	} {
+		if res, warned = publish(write("nofilm.html", "<!DOCTYPE html><html><body>"+c[0]+"</body></html>"), "--file", chart, "--title", "No film"); warned != c[1] || res.Version != 1 {
+			t.Errorf("publish of %s warned %q, want %q", c[0], warned, c[1])
+		}
+	}
+	film2 := filepath.Join(t.TempDir(), "film.mp4")
+	if err := os.WriteFile(film2, []byte(mp4+" another"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kept = len(blobNames(t, s))
+	want = "the page names film.mp4, and 2 of the files given are called film.mp4 (" + film + ", " + film2 + ")"
+	for _, body := range []string{`<video src="film.mp4"></video>`, `<a href="film.mp4">save</a>`} {
+		if out, err := run(t, a.pageCmd(), "publish", "--page", write("two.html", body), "--title", "Twice", "--file", film, "--file", film2); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("publish of %s with two files of its name = %v, want %q\n%s", body, err, want, out)
+		}
+	}
+	if got := len(blobNames(t, s)); got != kept {
+		t.Errorf("a refused publish left %d blobs, were %d", got, kept)
+	}
+
 	// A page that names neither takes both.
 	if res, _ := publish(htmlFile, "--file", shot, "--file", other, "--title", "Both"); len(res.Files) != 3 {
 		t.Errorf("publish of two files of one name no page names = %+v", res.Files)

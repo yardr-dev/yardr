@@ -18,9 +18,10 @@ import (
 
 // PageServer answers a request on a kept page's row: page is the page's bead,
 // and rest the path past the app. inert is set for a member's read on the
-// member path and for a link's, which are answered with the page's scripts
-// off, as a device shows it; the owner's on /preview/ runs. The server builds it from
-// internal/web (KeptPageHandler), where the policies a page runs under are.
+// member path, for a link's and for a film's, which are answered with the
+// page's scripts off, as a device shows it; the owner's on /preview/ runs. The
+// server builds it from internal/web (KeptPageHandler), where the policies a
+// page runs under are.
 type PageServer func(w http.ResponseWriter, r *http.Request, page, rest string, inert bool)
 
 // WithPages gives the supervisor, before it runs, what answers its kept pages'
@@ -119,6 +120,26 @@ func (s *Supervisor) memberReads(ctx context.Context, named []string, page strin
 	return err == nil && reads
 }
 
+// serveFilm serves the preview link's path /film/<app>/<ticket>, and
+// /film/<app>/<ticket>/file: the edge's request for a film or sound a kept page
+// plays or downloads, which the browser sends with no cookie, so nobody is
+// named. The ticket alone lets it in, and the page server, which made it, holds
+// the request to it. Anything that is no kept page's is the 404 of a page that
+// does not exist, and no log line holds the path.
+func (s *Supervisor) serveFilm(w http.ResponseWriter, r *http.Request, path string) {
+	app, ticket, _ := strings.Cut(path, "/")
+	if app == "" || store.CheckPreviewApp(app) != nil || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+		http.NotFound(w, r)
+		return
+	}
+	p, err := s.Store.GetPreview(r.Context(), app)
+	if err != nil || p.Kind != store.PreviewKindPage {
+		http.NotFound(w, r)
+		return
+	}
+	s.servePreviewPage(w, r, p, "film/"+ticket, true)
+}
+
 // servePreviewPage is servePreview for a kept page: the request is counted in
 // flight and is the row's latest, as a watch's is, and the answer is the
 // server's page handler's, inert where the member path or a link asked it.
@@ -129,10 +150,44 @@ func (s *Supervisor) servePreviewPage(w http.ResponseWriter, r *http.Request, p 
 	}
 	defer leave()
 	now := time.Now()
-	_, _ = s.Store.UpdatePreview(r.Context(), p.App, store.PreviewUpdate{LastRequest: &now})
+	if !strings.HasPrefix(rest, "film/") {
+		_, _ = s.Store.UpdatePreview(r.Context(), p.App, store.PreviewUpdate{LastRequest: &now})
+	}
 	if s.pages == nil {
 		http.NotFound(w, r)
 		return
 	}
-	s.pages(w, r, p.Bead, rest, inert)
+	if !strings.HasPrefix(rest, "film/") {
+		s.pages(w, r, p.Bead, rest, inert)
+		return
+	}
+	// A film's request names nobody, and only the page server can read its
+	// ticket: the row is written to only once the ticket let it in, so a
+	// request with a made-up one, from anyone who knows the app, writes nothing.
+	answer := &pageAnswer{ResponseWriter: w, status: http.StatusOK}
+	s.pages(answer, r, p.Bead, rest, inert)
+	if answer.status < http.StatusBadRequest {
+		_, _ = s.Store.UpdatePreview(r.Context(), p.App, store.PreviewUpdate{LastRequest: &now})
+	}
 }
+
+// pageAnswer keeps the status the page server answered with.
+type pageAnswer struct {
+	http.ResponseWriter
+	status int
+	sent   bool
+}
+
+func (a *pageAnswer) WriteHeader(code int) {
+	if !a.sent {
+		a.status, a.sent = code, true
+	}
+	a.ResponseWriter.WriteHeader(code)
+}
+
+func (a *pageAnswer) Write(b []byte) (int, error) {
+	a.sent = true
+	return a.ResponseWriter.Write(b)
+}
+
+func (a *pageAnswer) Unwrap() http.ResponseWriter { return a.ResponseWriter }

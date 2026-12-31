@@ -61,3 +61,38 @@ func TestAPageRowStandsAndIsAnsweredByThePageHandler(t *testing.T) {
 		t.Errorf("a page's row with no handler = %d, want 404", status)
 	}
 }
+
+// A film's request, which names nobody, writes the row only once the page
+// server let its ticket in: one with a made-up ticket writes nothing.
+func TestAFilmIsTheRowsLatestOnlyOnceItsTicketPassed(t *testing.T) {
+	y := newYard(t)
+	ctx := context.Background()
+	b, err := y.st.CreateBead(ctx, store.NewBead{Title: "kept", Type: store.TypePage, Stage: store.StagePage}, "ada")
+	must(t, err)
+	app := store.WatchApp(b.ID)
+	y.sup.WithPages(func(w http.ResponseWriter, _ *http.Request, _, rest string, _ bool) {
+		if rest != "film/good" {
+			http.NotFound(w, nil)
+			return
+		}
+		w.WriteHeader(http.StatusPartialContent)
+	})
+	srv := httptest.NewServer(y.sup.Handler())
+	defer srv.Close()
+	y.sup.reconcile(ctx, true)
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	y.update(t, app, store.PreviewUpdate{LastRequest: &old})
+
+	if status, _, _ := fetch(t, "GET", srv.URL+"/film/"+app+"/made-up"); status != http.StatusNotFound {
+		t.Fatalf("a made-up ticket = %d, want 404", status)
+	}
+	if at := y.state(app).LastRequestAt; at == nil || !at.Equal(old) {
+		t.Errorf("a made-up ticket left the row last asked for at %v, want %v", at, old)
+	}
+	if status, _, _ := fetch(t, "GET", srv.URL+"/film/"+app+"/good"); status != http.StatusPartialContent {
+		t.Fatalf("a good ticket = %d, want 206", status)
+	}
+	if at := y.state(app).LastRequestAt; at == nil || !at.After(old) {
+		t.Errorf("a good ticket left the row last asked for at %v", at)
+	}
+}

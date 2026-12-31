@@ -21,7 +21,8 @@ import (
 // preview through it, never directly. It serves the owner's requests on
 // /preview/<app>/..., and a member's read of a shared kept page on
 // /member/<app>/... (serveMember), and a page's link to anyone who holds it on
-// /shared/<app>/<token> (serveShared); any other path is 404. On /preview/ it
+// /shared/<app>/<token> (serveShared), and a film such a page plays on
+// /film/<app>/<ticket> (serveFilm); any other path is 404. On /preview/ it
 // forwards the path past the app whole, so an ordinary web app
 // written for / runs unmodified, checks the app is running (starting
 // an approved, stopped one on demand) and answering (waiting for one
@@ -66,6 +67,10 @@ func (s *Supervisor) servePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	if path, shared := strings.CutPrefix(r.URL.Path, "/shared/"); shared {
 		s.serveShared(w, r, path)
+		return
+	}
+	if path, film := strings.CutPrefix(r.URL.Path, "/film/"); film {
+		s.serveFilm(w, r, path)
 		return
 	}
 	path, owner := strings.CutPrefix(r.URL.Path, "/preview/")

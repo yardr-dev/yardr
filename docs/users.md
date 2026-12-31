@@ -2521,10 +2521,11 @@ published before the yard listed them has none, until it is published again.
 
 A page loads nothing from outside itself
 ([web.md](web.md#published-pages)), so a picture shows only when it is in the
-page. A picture that a page names in an `<img src>` by the name of a file given
-with `--file` is written into the page as a `data:` address, by `yardr page
-publish` and `yardr bead note` alike; the file is still attached. `yardr bead
-ask` does the same among the files of one ask, those of `--option-file` too.
+page. A picture that a page names in an `<img src>`, or in the `poster` of a
+`<video>`, by the name of a file given with `--file` is written into the page as
+a `data:` address, by `yardr page publish` and `yardr bead note` alike; the file
+is still attached. `yardr bead ask` does the same among the files of one ask,
+those of `--option-file` too.
 
 ```sh
 yardr page publish --page fragment.html --title "September in review" --file chart.svg    # fragment.html holds <img src="chart.svg">
@@ -2538,6 +2539,35 @@ picture and two of the files are called that, it is refused, since it cannot say
 which it means. The pictures count in the page's size, against the yard's limit
 on one file (`yardr settings set blob_max_bytes <bytes>`, 8 MiB unless set).
 `srcset`, CSS `url()` and an SVG's `<image>` are not looked into.
+
+A film or sound stays a file beside the page. A published page that names one
+given with `--file` in a `<video>`, `<audio>` or `<source>` plays it, and an
+`<a href>` that names one downloads it:
+
+```sh
+yardr page publish page.html --title "The tour" --file film.mp4 --file still.png
+```
+
+```html
+<video controls src="film.mp4" poster="still.png"></video>
+<a href="film.mp4">Download the film</a>
+```
+
+- **It plays at the page's address at the edge**, below, for everyone who can
+  open the page there. In the web view, in footplate and on the phones the
+  poster stands and the film does not play.
+- **It is MP4, WebM, MP3 or WAV**, as its bytes say. An MP3 is known by its ID3
+  tag, and a QuickTime `.mov` is none of these. A film or sound that no such
+  file answers is named on stderr with the pictures, and the page goes as it
+  stands. Two files of the name are refused, as for a picture.
+- **It loads when it is played**, so give a film a poster. An hour after the page
+  was opened, or once the yard's server has restarted, open the page again to
+  play one.
+- **Keep it under 16 MB**: the edge cuts off any answer over 16 MiB, whatever
+  `blob_max_bytes` is set to. A version carries at most 64 files.
+
+`--from-note` publishes the note's page alone, without the films beside it.
+[web.md](web.md#films-and-sounds-on-a-page) says how a film reaches its reader.
 
 `yardr page show <id>` and `yardr page publish` print the page's address under
 the view's url. A yard connected to an [edge](edge.md#previews-through-the-edge)
@@ -2572,7 +2602,8 @@ Take it back with: yardr page unlink yd-ab12 3f9a1c02
 - **Whoever has the address can read the page**, and can pass it on. The page
   opens with its scripts off, and nothing else of the yard is behind the
   address. A link taken back, or past its end, opens nothing from the next
-  request; what someone copied before that stays theirs.
+  request; what someone copied before that stays theirs, and a film of a page
+  they have open still plays for up to an hour.
 - **It shows the current version**, so whatever is published on the page later
   is shown to them too. For a page that will change, name the version they may
   see: `--version <n>`.

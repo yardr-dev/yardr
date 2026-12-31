@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -763,5 +765,27 @@ func TestLinkSendsPushFramesAndTakesTheirAcks(t *testing.T) {
 	}
 	if err := (&Link{Role: "web"}).SendPush(ctx, PushFrame{Type: PushIntent}); err == nil || !strings.Contains(err.Error(), `"web"`) {
 		t.Errorf("a frame on another role's link = %v", err)
+	}
+}
+
+// A handler that panics is logged with its request's path, but for what is a
+// permission in it: a page link's token, a film's ticket and a query.
+func TestLinkLogsNoTokenOfAPanickedRequest(t *testing.T) {
+	t.Parallel()
+	for path, want := range map[string]string{
+		"/shared/pg-1/a-secret":       "path=/shared/pg-1 ",
+		"/film/pg-1/a-secret/file":    "path=/film/pg-1 ",
+		"/preview/pg-1/v/1/?a-secret": "path=/preview/pg-1/v/1/ ",
+	} {
+		var log bytes.Buffer
+		l := &Link{
+			Log:     slog.New(slog.NewTextHandler(&log, nil)),
+			Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("it failed") }),
+		}
+		failed := false
+		l.serveOne(httptest.NewRecorder(), frameIn{ID: "1", Method: http.MethodGet, Path: path}, context.Background(), func() { failed = true })
+		if got := log.String(); !failed || !strings.Contains(got, want) || strings.Contains(got, "a-secret") {
+			t.Errorf("%s: failed %v, logged %q, want %q", path, failed, got, want)
+		}
 	}
 }

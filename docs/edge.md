@@ -510,6 +510,18 @@ the path to whoever may read the zone. An edge from before links, or one whose
 operator ended a page's links, answers no `link_host`, and the yard then makes
 no link.
 
+A film or sound that a kept page plays
+([Films and sounds on a page](web.md#films-and-sounds-on-a-page)) is asked for on
+the page's host, or on its links' host, at `/film/<ticket>`, by a browser that
+sends no cookie with it. The ticket, 96 characters of base64url that the yard
+wrote into the page, is the permission. The edge sends the request down the link
+as `/film/<app>/<ticket>`, with nobody's address and, of the browser's headers,
+`Range` and `If-Range` alone, and the yard says whether the ticket is good. It
+answers `/film/<ticket>/save` itself, with a small page that moves the browser on
+to `/film/<ticket>/file`, and sends that one down as `/film/<app>/<ticket>/file`,
+which the yard answers as a download. An answer over 16 MiB is cut off. An edge
+from before films does not pass these on, and the page's films then do not play.
+
 What is reported is the app, the port it binds (a watch and a kept page bind
 none), its kind and its state, for a preview that is approved, running or
 stopped, and for a kept page whether it is shared and whether it has a link. A proposal

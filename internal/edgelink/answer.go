@@ -41,9 +41,14 @@ func held(f frameIn, w *streamWriter) bool {
 }
 
 // logPath strips any query string from a frame's path before logging it,
-// so a token or secret carried in a query never lands in the yard's log.
+// so a token or secret carried in a query never lands in the yard's log. The
+// paths whose last part is itself the permission, a page link's token and a
+// film's ticket, are logged as far as their app.
 func logPath(raw string) string {
 	path, _, _ := strings.Cut(raw, "?")
+	if parts := strings.SplitN(path, "/", 4); len(parts) == 4 && (parts[1] == "shared" || parts[1] == "film") {
+		path = strings.Join(parts[:3], "/")
+	}
 	return text(path)
 }
 
@@ -80,7 +85,7 @@ func (l *Link) answer(lctx context.Context, c *websocket.Conn, f frameIn, reqCtx
 func (l *Link) serveOne(w http.ResponseWriter, f frameIn, reqCtx context.Context, failed func()) {
 	defer func() {
 		if p := recover(); p != nil && p != http.ErrAbortHandler {
-			l.Log.Error("edge link: a request's handler panicked", "path", f.Path, "panic", fmt.Sprint(p))
+			l.Log.Error("edge link: a request's handler panicked", "path", logPath(f.Path), "panic", fmt.Sprint(p))
 			failed()
 		}
 	}()

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -209,15 +210,20 @@ func (p PageViewer) FileSize(n int64) string {
 // KeptPageHandler answers a kept page at the address of its own that a yard
 // connected to an edge has for it (a preview of kind page, internal/preview,
 // which hands it what the edge carries): the current version's page at the
-// address itself and version n's at v/<n>/, and anything else is 404. Two
-// readers reach it. The account that owns the yard is let in by the edge
-// alone, forwarded with no identity, and is answered under the sandbox
-// origin's policy, with the page's scripts running. A member of the yard
-// reads a page shared with them, which the supervisor has held to the
-// yard's reading rule before it asks here (inert), and is answered under the
-// page policy, inert, as a device shows the page: the page's author is not
-// theirs to trust with a script (docs/web.md, "Published pages").
+// address itself and version n's at v/<n>/, a film or sound of the page's at
+// film/<ticket> (keptfilms.go), and anything else is 404. Two readers reach
+// it. The account that owns the yard is let in by the edge alone, forwarded
+// with no identity, and is answered under the sandbox origin's policy, with
+// the page's scripts running. A member of the yard reads a page shared with
+// them, which the supervisor has held to the yard's reading rule before it
+// asks here (inert), and is answered under the page policy, inert, as a
+// device shows the page: the page's author is not theirs to trust with a
+// script (docs/web.md, "Published pages").
 func KeptPageHandler(st store.API, home string, log *slog.Logger) preview.PageServer {
+	return keptPageHandler(st, home, log, newFilmKey())
+}
+
+func keptPageHandler(st store.API, home string, log *slog.Logger, key filmKey) preview.PageServer {
 	if log == nil {
 		log = slog.Default()
 	}
@@ -230,8 +236,9 @@ func KeptPageHandler(st store.API, home string, log *slog.Logger) preview.PageSe
 		}
 		h.Set("Cache-Control", "no-store")
 		h.Set("X-Robots-Tag", "noindex")
+		film, isFilm := strings.CutPrefix(rest, "film/")
 		version, ok := keptPageVersion(rest)
-		if !ok {
+		if !ok && !isFilm {
 			http.NotFound(w, r)
 			return
 		}
@@ -240,10 +247,11 @@ func KeptPageHandler(st store.API, home string, log *slog.Logger) preview.PageSe
 			http.Error(w, "a kept page is read-only", http.StatusMethodNotAllowed)
 			return
 		}
-		ref, err := keptPageFile(r.Context(), st, page, version)
-		var f *os.File
-		if err == nil {
-			f, err = os.Open(store.BlobPath(home, ref.Hash))
+		var err error
+		if isFilm {
+			err = key.serveFilm(w, r, st, home, page, film)
+		} else {
+			err = key.servePage(w, r, st, home, page, version)
 		}
 		if errors.Is(err, store.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 			http.NotFound(w, r)
@@ -252,15 +260,44 @@ func KeptPageHandler(st store.API, home string, log *slog.Logger) preview.PageSe
 		if err != nil {
 			log.Error("web: a kept page is not read", "page", page, "err", err)
 			http.Error(w, "could not read the page", http.StatusInternalServerError)
-			return
 		}
-		defer f.Close()
-		h.Set("Content-Type", ref.Type)
-		if r.Method == http.MethodHead {
-			return
-		}
-		_, _ = io.Copy(w, f)
 	}
+}
+
+// servePage answers page's version, 0 being the current one, with its films at
+// addresses of their own where it names any. An error comes before anything is
+// answered.
+func (k filmKey) servePage(w http.ResponseWriter, r *http.Request, st store.API, home, page string, version int) error {
+	versions, err := keptPageVersions(r.Context(), st, page)
+	if err != nil {
+		return err
+	}
+	ref, err := versionPage(versions, page, version)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(store.BlobPath(home, ref.Hash))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h, body := w.Header(), io.Reader(f)
+	if films := versionFilms(versions, version); len(films) > 0 {
+		b, err := io.ReadAll(f)
+		if err != nil {
+			return err
+		}
+		b, plays := k.linkFilms(b, page, films)
+		if plays {
+			h.Set("Content-Security-Policy", filmPolicy.Replace(h.Get("Content-Security-Policy")))
+		}
+		body = bytes.NewReader(b)
+	}
+	h.Set("Content-Type", ref.Type)
+	if r.Method != http.MethodHead {
+		_, _ = io.Copy(w, body)
+	}
+	return nil
 }
 
 // keptPageVersion reads the path past a page's address as the version it names:

@@ -10,6 +10,7 @@ import (
 	"yardr.dev/yardr/internal/eta"
 	"yardr.dev/yardr/internal/jwtkeys"
 	"yardr.dev/yardr/internal/limits"
+	"yardr.dev/yardr/internal/preview"
 	"yardr.dev/yardr/internal/server"
 	"yardr.dev/yardr/internal/store"
 )
@@ -146,4 +147,11 @@ func DefaultedAsks(rows []store.DecidedAsk, now time.Time) []DefaultAsk {
 func PairingQRSVG(text string) string {
 	svg, _ := pairingQR(text)
 	return string(svg)
+}
+
+// KeptPageFilms is KeptPageHandler with what makes a ticket it takes, for a
+// test of one that has ended.
+func KeptPageFilms(st store.API, home string) (pages preview.PageServer, ticket func(page, hash string, end time.Time) string) {
+	key := newFilmKey()
+	return keptPageHandler(st, home, nil, key), key.ticket
 }

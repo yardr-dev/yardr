@@ -88,10 +88,14 @@ already on a note without uploading it again. --kind <page|deck|board> picks
 which frame dresses the fragment, page unless given; it is refused without
 --page, and yardr page show --kind <kind> prints that frame's contract.
 
-A picture that a page names in an <img src> by the name of a file given with
---file is written into the page as a data: address, since a page loads nothing
-from outside itself; the file is still attached. A picture no file answers is
-named on stderr, and the page is published all the same.
+A picture that a page names in an <img src>, or in the poster of a <video>, by
+the name of a file given with --file is written into the page as a data:
+address, since a page loads nothing from outside itself; the file is still
+attached. A film or sound (MP4, WebM, MP3, WAV) that a <video>, <audio> or
+<source> names so stays a file beside the page, and plays at the page's address
+at the edge; an <a href> that names one downloads it there. In the web view and
+the apps it does not play. A picture, film or sound no file answers is named on
+stderr, and the page is published all the same.
 
 It prints the page's address at the edge beside the view's url, as yardr page
 show does: a new page is given its address a moment after it is published.`,
@@ -177,11 +181,18 @@ show does: a new page is given its address a moment after it is published.`,
 				if err != nil {
 					return err
 				}
+				var dressed *dressedPage
+				var fragments [][]byte
 				if c.Flags().Changed("page") {
-					dressed, err := a.dressPage(ctx, st, depot, kind, pageFrag, title, pictures)
-					if err != nil {
+					if dressed, err = a.dressPage(ctx, st, depot, kind, pageFrag, title, pictures); err != nil {
 						return err
 					}
+					fragments = append(fragments, dressed.fragment)
+				}
+				if err := pictures.checkFilms(fragments...); err != nil {
+					return err
+				}
+				if dressed != nil {
 					pageRef, err := dressed.put(ctx, st)
 					if err != nil {
 						return err

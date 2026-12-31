@@ -733,4 +733,5 @@ func TestKeptPagesWebBoundaryViewerAndSandbox(t *testing.T) {
 		}
 		s.cancel()
 	}
+	testKeptPageFilms(t)
 }

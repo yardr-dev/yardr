@@ -109,6 +109,33 @@ func TestPageLinkOpensItsPageAlone(t *testing.T) {
 	}
 }
 
+// A film's request reaches the page server with its ticket and nobody's name,
+// by GET and HEAD, for a kept page's row alone, and never the log.
+func TestFilmPathAsksThePageServerAlone(t *testing.T) {
+	t.Parallel()
+	m := newMembers(t)
+	m.propose(t, "demo", "true", 8080, true)
+	film := func(method, path string) standin.EdgeAnswer {
+		return m.deliver(t, m.link.Frame(method, path, http.Header{"Range": {"bytes=0-1"}}, nil, false))
+	}
+	for _, c := range [][2]string{{http.MethodGet, "a-ticket"}, {http.MethodHead, "a-ticket"}, {http.MethodGet, "a-ticket/file"}} {
+		a := film(c[0], "/film/"+m.app+"/"+c[1])
+		if got, want := m.taken(), []pageRead{{m.page, "film/" + c[1], true}}; a.Status != http.StatusOK || !slices.Equal(got, want) {
+			t.Errorf("%s of a film = %d and asked %+v, want %+v", c[0], a.Status, got, want)
+		}
+	}
+	for _, path := range []string{"/film/demo/a-ticket", "/film/nope/a-ticket", "/film//a-ticket", "/films/" + m.app + "/a-ticket"} {
+		m.refused(t, "a film at "+path, film(http.MethodGet, path))
+	}
+	m.refused(t, "a POST of a film", film(http.MethodPost, "/film/"+m.app+"/a-ticket"))
+	if head := openPreviewSocket(t, m.link, "/film/"+m.app+"/a-ticket", nil, nil); head.Status != http.StatusNotFound {
+		t.Errorf("a socket on a film = %d, want 404", head.Status)
+	}
+	if log := m.log.String(); strings.Contains(log, "a-ticket") {
+		t.Errorf("a ticket is in the log:\n%s", log)
+	}
+}
+
 // A link that ran out opens nothing on the next request, though no pass has
 // reported it and nothing pruned it; the next pass reports its page not linked.
 func TestPageLinkRunsOut(t *testing.T) {

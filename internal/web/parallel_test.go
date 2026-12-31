@@ -22,6 +22,7 @@ var allowSerial = map[string]string{
 	"TestHealthDaemonBuild": "assign:describeServer",
 	"TestHealthDegraded":    "assign:describeServer",
 	"TestLimitsTimeout":     "assign:limits.Timeout",
+	"TestFilmTicketRejectsLongInputBeforeDecoding": "testing.AllocsPerRun measures allocations globally",
 }
 
 // parFacts is what a function does that decides parallelism: the
