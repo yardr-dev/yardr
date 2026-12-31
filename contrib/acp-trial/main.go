@@ -48,8 +48,22 @@ func run() error {
 	flag.Var(&env, "env", "NAME=value for the agent (repeatable)")
 	flag.Var(&config, "config", "id=value of a session config option, over ACP (repeatable)")
 	meta := flag.String("meta", "", "JSON for the _meta of the session's setup, over ACP")
+	chatDir := flag.String("chat", "", "chat in this terminal, and keep the session in this directory (-speak stream)")
+	fresh := flag.Bool("new", false, "with -chat: start a new session")
+	free := flag.String("free", "", "only say, by the exit status, whether no chat is open in this directory")
 	flag.Parse()
-	for name, v := range map[string]string{"-yardr": *yardr, "-yard": *yardHome, "-home": *home, "-cwd": *cwd, "-record": *record} {
+	if *free != "" {
+		release, err := lockChat(*free)
+		if err == nil {
+			release()
+		}
+		return err
+	}
+	needed := map[string]string{"-yardr": *yardr, "-yard": *yardHome, "-home": *home}
+	if *chatDir == "" {
+		needed["-cwd"], needed["-record"] = *cwd, *record // a chat has a place for the one and does without the other
+	}
+	for name, v := range needed {
 		if v == "" {
 			return fmt.Errorf("%s is needed", name)
 		}
@@ -57,12 +71,28 @@ func run() error {
 	if flag.NArg() == 0 {
 		return fmt.Errorf("the agent's command is needed, after --")
 	}
-	f, err := os.OpenFile(*record, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
+	rec := newRecord(io.Discard)
+	if *record != "" {
+		f, err := os.OpenFile(*record, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		rec = newRecord(f)
 	}
-	defer f.Close()
-	rec := newRecord(f)
+	if *chatDir != "" {
+		if *speak != "stream" {
+			return fmt.Errorf("-chat needs -speak stream")
+		}
+		dir, err := chatDirs(*chatDir)
+		if err != nil {
+			return err
+		}
+		ctx, stop := chatContext()
+		defer stop()
+		return runChat(ctx, chatOptions{dir: dir, yardr: *yardr, yard: *yardHome, home: *home, crew: *crew,
+			argv: flag.Args(), env: env, fresh: *fresh, rec: rec, out: os.Stdout})
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -70,6 +100,7 @@ func run() error {
 	agentEnv := childEnv(*yardr, *yardHome, *crew, *home, env)
 
 	var agent Agent
+	var err error
 	switch *speak {
 	case "acp":
 		options := map[string]string{}

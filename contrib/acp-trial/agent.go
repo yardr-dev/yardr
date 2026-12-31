@@ -39,11 +39,14 @@ type Agent interface {
 type EventKind int
 
 const (
-	EventText  EventKind = iota // Text of message Message was written
-	EventTool                   // a tool call named Text began
-	EventState                  // the agent is in State
-	EventAsk                    // the agent waits for an answer to Ask
-	EventEnd                    // a turn ended, because of Text
+	EventText    EventKind = iota // Text of message Message was written
+	EventTool                     // a tool call named Text began
+	EventState                    // the agent is in State
+	EventAsk                      // the agent waits for an answer to Ask
+	EventEnd                      // a turn ended, because of Text; Err when it failed
+	EventReady                    // the agent has started and takes prompts
+	EventMessage                  // the agent began a new message
+	EventCancel                   // the question Ask.id no longer waits
 )
 
 // Event is one thing an agent said.
@@ -52,6 +55,7 @@ type Event struct {
 	Text    string
 	Message string
 	State   string
+	Err     string // in words for a person
 	Ask     *Ask
 }
 
@@ -60,9 +64,10 @@ type Ask struct {
 	Title   string
 	Detail  string
 	Choices []Choice
+	Tool    string          // the tool to be used, over the stream alone
+	Input   json.RawMessage // what it is to be used with, likewise
 
-	id  json.RawMessage // of the request an answer goes to
-	raw json.RawMessage // what the answer has to repeat, where it does
+	id json.RawMessage // of the request an answer goes to
 }
 
 // Choice is one answer an Ask offers.

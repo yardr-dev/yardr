@@ -1,0 +1,74 @@
+#!/bin/sh
+# trial-chat puts the chat of this directory's README on a machine, and takes
+# it away again. It changes nothing in the yard.
+#
+#   trial-chat install <directory>   builds the program into it; again: replaces it
+#   trial-chat remove <directory>    deletes what install and the chat made there
+set -eu
+
+fail() {
+  echo "trial-chat: $*" >&2
+  exit 1
+}
+
+# quoted is $1 as one word of a shell script.
+quoted() {
+  printf "'"
+  printf '%s' "$1" | sed "s/'/'\\\\''/g"
+  printf "'"
+}
+
+install() {
+  # The chat file holds where things are now, since it may be started from an
+  # app or a window that has another PATH.
+  yardr=$(command -v yardr) || fail "yardr is not on PATH"
+  claude=$(command -v claude) || fail "claude is not on PATH"
+  yard=${YARDR_HOME:-$HOME/.yardr}
+  mkdir -p "$dir"
+  dir=$(cd "$dir" && pwd)
+  chmod 700 "$dir"
+  mkdir -p "$dir/work"
+  model=$(sed -n 's/^model=//p' "$dir/chat" 2>/dev/null) || model="claude-opus-5-6" # a first install
+  # Renamed into place, so that a chat that is open keeps the program it runs.
+  (cd "$here" && go build -o "$dir/acp-trial.new" .)
+  mv "$dir/acp-trial.new" "$dir/acp-trial"
+  {
+    echo '#!/bin/sh'
+    echo '# A chat with the crew member trial. -new starts a new session.'
+    echo "model=$model"
+    echo "dir=$(quoted "$dir")"
+    echo "exec \"\$dir/acp-trial\" -speak stream -chat \"\$dir\" -crew trial -yardr $(quoted "$yardr") \\"
+    echo "  -yard $(quoted "$yard") -home $(quoted "$HOME") \"\$@\" -- $(quoted "$claude") --model \"\$model\""
+  } >"$dir/chat.new"
+  chmod 700 "$dir/chat.new"
+  mv "$dir/chat.new" "$dir/chat"
+  echo "yardr:  $yardr"
+  echo "yard:   $yard"
+  echo "claude: $claude"
+  echo "Start the chat with: $dir/chat"
+}
+
+remove() {
+  [ -d "$dir" ] || fail "there is no directory $dir"
+  [ -f "$dir/acp-trial" ] || fail "$dir holds no chat that install made"
+  "$dir/acp-trial" -free "$dir" || fail "nothing was removed"
+  for file in chat chat.new session.json session.json.new lock acp-trial.new acp-trial; do
+    rm -f "$dir/$file"
+  done
+  # The agent's own files are in work. rmdir takes empty directories alone.
+  if rmdir "$dir/work" 2>/dev/null && rmdir "$dir" 2>/dev/null; then
+    echo "removed $dir"
+  else
+    echo "The program and its session are removed. These files are not install's, and stay:"
+    find "$dir" ! -type d
+  fi
+}
+
+[ $# -eq 2 ] || { sed -n '5,6s/^# *//p' "$0" >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd)
+dir=$2
+case $1 in
+  install) install ;;
+  remove) remove ;;
+  *) fail "$1 is neither install nor remove" ;;
+esac
