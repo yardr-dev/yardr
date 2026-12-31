@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"yardr.dev/yardr/internal/version"
@@ -15,10 +17,11 @@ import (
 // Launch's to write and Hold's to read.
 const Subcommand = "stream-hold"
 
-// The words that say whether a session is a new one.
+// The words that say whether a session is a new one. The second goes on with
+// the number of the try.
 const (
 	argNew    = "new"
-	argResume = "resume"
+	argResume = "resume="
 )
 
 // Launch is what a holder is started with.
@@ -26,10 +29,10 @@ type Launch struct {
 	Bin     string // the yardr to run
 	Home    string // the yard's
 	Session string // the yard's session, which names the directory
-	// Claude is Claude Code's own id of its session, a UUID. Resume takes up
-	// the one it names, else a new one begins under it.
+	// Claude is Claude Code's own id of its session, a UUID. Resume above 0
+	// takes up the one it names (Status.Resumed), else a new one begins under it.
 	Claude string
-	Resume bool
+	Resume int
 	Argv   []string // Claude Code's program and the member's arguments for it
 	Dir    string   // where it works
 	// Env is the whole environment of the holder and of Claude Code. It can
@@ -73,8 +76,8 @@ func (l Launch) start(dir Dir) (Process, error) {
 	}
 	defer errs.Close()
 	how := argNew
-	if l.Resume {
-		how = argResume
+	if l.Resume > 0 {
+		how = argResume + strconv.Itoa(l.Resume)
 	}
 	cmd := exec.Command(l.Bin, append([]string{Subcommand, string(dir), how, l.Claude}, l.Argv...)...)
 	cmd.Dir = l.Dir
@@ -96,11 +99,20 @@ func (l Launch) start(dir Dir) (Process, error) {
 // Hold is the holder's process, with the arguments Launch gave it. It returns
 // when the session has ended.
 func Hold(args []string) error {
-	if len(args) < 4 || args[1] != argNew && args[1] != argResume {
+	resumed := 0
+	if len(args) > 1 {
+		if try, ok := strings.CutPrefix(args[1], argResume); ok {
+			resumed, _ = strconv.Atoi(try)
+		}
+	}
+	if len(args) < 4 || args[1] != argNew && resumed < 1 {
 		return fmt.Errorf("yardr %s is how yardr runs Claude Code for a crew member, and nothing to be typed", Subcommand)
 	}
-	h := &holder{dir: Dir(args[0]), resume: args[1] == argResume, argv: args[3:],
-		env: os.Environ(), errs: os.Stderr, firstWait: firstWait, endWait: endWait, dirWait: dirWait}
-	h.status.Session = args[2]
+	// os.Args and not os.Executable, which on Linux names the file this process
+	// runs, gone after an upgrade: the path has the new yardr then.
+	h := &holder{dir: Dir(args[0]), argv: args[3:], yard: os.Args[0],
+		env: os.Environ(), errs: os.Stderr, firstWait: firstWait, endWait: endWait, dirWait: dirWait,
+		tryEvery: tryEvery, tryFor: tryFor}
+	h.status.Session, h.status.Resumed = args[2], resumed
 	return h.run()
 }

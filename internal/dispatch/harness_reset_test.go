@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1020,6 +1021,28 @@ func crewAtItsLimit(t *testing.T, resetsIn time.Duration) (s store.API, f *crewR
 		t.Fatalf("session_harness_error = %v, want one with wakes_at a minute after the reset", evs)
 	}
 	return s, f, d, p, now, told
+}
+
+// A runner that takes the inbox has it taken again at the reset.
+func TestTheInboxIsTakenAgainWhenTheWindowHasReset(t *testing.T) {
+	t.Parallel()
+	s, f, d, _, now, _ := crewAtItsLimit(t, 42*time.Minute)
+	ctx := context.Background()
+	taking := &takingCrewRunner{crewRunner: f}
+	d.Runners["fake"] = taking
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
+	must(t, err)
+	*now = noon().Add(42 * time.Minute)
+	must(t, d.Reconcile(ctx))
+	if len(taking.taken) != 0 {
+		t.Fatalf("told of %v before the reset", taking.taken)
+	}
+	*now = noon().Add(43*time.Minute + time.Second)
+	primeLimits(t, d, "kimi", "", nil)
+	must(t, d.Reconcile(ctx))
+	if !slices.Equal(taking.taken, []uint64{page.Last}) || len(f.nudges) != 1 {
+		t.Errorf("told of %v and typed %q, want %d and the first nudge alone", taking.taken, f.nudges, page.Last)
+	}
 }
 
 // brakeman, 6 Oct 2026: stopped at 23:20 with a review waiting, window reset

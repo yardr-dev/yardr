@@ -507,9 +507,10 @@ both ways), and herdr has no part in it:
 yardr crew add ida --runner stream --set kind=claude --set 'args=["--permission-mode","auto"]'
 ```
 
-It is a crew member like any other. It reads its prime, is nudged to its inbox,
-answers with `yardr reply`, hands off and is rotated, and it is held to what a
-crew member may do from its first command on. `model`, `effort`, `args`,
+It is a crew member like any other. It reads its prime, hands off and is
+rotated, and it is held to what a crew member may do from its first command on.
+Its mail comes to it, and its answers go out, [without a command of
+its own](#how-a-member-over-the-stream-answers). `model`, `effort`, `args`,
 `prompt`, `env_file` and `env_command` mean what they mean in a pane. A small
 process of its own holds each session, so the daemon and the server can be
 replaced in the middle of a turn.
@@ -540,6 +541,45 @@ What is different from a pane:
   puts `--strict-mcp-config` in the member's `args`.
 - **A login that ended is not entered here.** The member's state says so, as in a
   pane. Log Claude Code in on the machine, then `yardr crew restart <name>`.
+
+### How a member over the stream answers
+
+yardr hands it the unread entries of its inbox, oldest first. Each mail from a
+person is a turn of its own, and what the agent writes last in that turn is sent
+to that person as the answer. The mail is then marked handled, and the next one
+follows. What the agent writes before that, between its commands, is sent to
+nobody. An answer too long for the mails it may take is cut, and says so. A turn
+that ends without a word is answered with one line that says that.
+
+What stands between two people's mails, the mail of other members and the
+yard's events, is handed over together, and that turn answers nobody. The agent
+writes to another member with `yardr mail`, as in a pane.
+
+Nothing is sent, either, when:
+
+- the agent answered the mail itself in that turn, with `yardr reply` or a
+  reaction. 👀 says that it has seen the mail and is no answer.
+- the turn failed, for want of a login or at a usage limit. The mail stays
+  unread and is handed over again later: at the limit's reset, say, or in the
+  next session.
+- the sender is no longer a user of the yard.
+
+A command that the agent left running in the background begins a turn when it
+ends. What the agent writes last there goes to the person whose mail started the
+command. If yardr cannot tell whose it was, or another mail was handed over in
+the meantime, nobody gets it.
+
+A session that is cut off, because its process was killed or the machine went
+down, is taken up again where it was, and told so. If that fails twice, a fresh
+session starts. So does one after `yardr crew stop`, `yardr crew restart` or a
+handoff. The mail it was cut off in is still unread and is handed over again. It
+is answered once, but the work for it can be done twice: the agent is told to
+look at what it had done already. A long answer that was cut off between two of
+its mails is not completed.
+
+`yardr crew show` says `working` until the last answer is sent. If the server
+does not answer, sending is tried again for five minutes; after that the mail
+stays unread.
 
 Whether a Claude subscription may be used this way is Anthropic's to say, and
 it has not said so for programs other people run. Until it has, use an API key

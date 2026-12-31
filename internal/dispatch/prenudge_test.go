@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -115,6 +116,45 @@ func (r *fencedCrewRunner) Nudge(ctx context.Context, h map[string]any, text str
 		return err
 	}
 	return r.crewRunner.Nudge(ctx, h, text)
+}
+
+// takingCrewRunner takes a member's inbox itself.
+type takingCrewRunner struct {
+	*crewRunner
+	taken []uint64
+}
+
+func (r *takingCrewRunner) TakeInbox(ctx context.Context, _ map[string]any, through uint64) error {
+	if err := dispatch.CheckSendFence(ctx); err != nil {
+		return err
+	}
+	r.taken = append(r.taken, through)
+	return nil
+}
+
+// A runner that takes the inbox is told how far it goes, behind the same gates,
+// and is typed no line about it.
+func TestARunnerThatTakesTheInboxIsToldItsEnd(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s, f, d := crewSetup(t, store.CrewMember{})
+	taking := &takingCrewRunner{crewRunner: f}
+	d.Runners["fake"] = taking
+	must(t, d.Reconcile(ctx))
+	must(t, s.Mail(ctx, "yardmaster", "is the shed painted?", "chris"))
+	f.set(agentOf(t, s), "working")
+	must(t, d.Reconcile(ctx))
+	if len(taking.taken) != 0 {
+		t.Fatalf("told of %v in a turn, want nothing until it is idle", taking.taken)
+	}
+	f.set(agentOf(t, s), "idle")
+	page, err := s.InboxFor(ctx, "yardmaster", "", 0)
+	must(t, err)
+	must(t, d.Reconcile(ctx))
+	must(t, d.Reconcile(ctx))
+	if !slices.Equal(taking.taken, []uint64{page.Last}) || len(f.nudges) != 0 {
+		t.Errorf("told of %v and typed %q, want %d once and nothing typed", taking.taken, f.nudges, page.Last)
+	}
 }
 
 // TestPreNudgeGateSendFenceRevalidation ensures inbox or session mutations

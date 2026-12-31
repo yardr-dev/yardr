@@ -29,24 +29,21 @@ type crewYard struct {
 	*store.Store
 	r          *Runner
 	home, work string
+	tools      string
 	sock       string
+	gone       func() // ends what serves the socket
 	bead       string
 }
 
 func newCrewYard(t *testing.T, config map[string]any) *crewYard {
 	t.Helper()
-	y := &crewYard{home: t.TempDir(), work: t.TempDir()}
+	home, err := os.MkdirTemp("", "ys") // a socket's path is bounded
+	must(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(home) })
+	y := &crewYard{home: home, work: t.TempDir(), sock: filepath.Join(home, "yard.sock")}
 	y.Store = storetest.Open(t, filepath.Join(y.home, "yard.db"))
 	t.Cleanup(storetest.HoldDaemon(t, y.home))
-	short, err := os.MkdirTemp("", "ys") // a socket's path is bounded
-	must(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(short) })
-	y.sock = filepath.Join(short, "s")
-	ln, err := net.Listen("unix", y.sock)
-	must(t, err)
-	srv := &http.Server{Handler: rpc.Handler(y.Store, nil), ConnContext: rpc.ConnContext}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	y.serve(t)
 
 	ctx := context.Background()
 	_, err = y.AddUser(ctx, "jo", "jo")
@@ -57,15 +54,11 @@ func newCrewYard(t *testing.T, config map[string]any) *crewYard {
 	y.bead = b.ID
 
 	tools := t.TempDir()
+	y.tools = tools
 	must(t, os.WriteFile(filepath.Join(tools, "claude"), []byte("#!/bin/sh\nexec '"+self()+"' standin '"+y.work+"' \"$@\"\n"), 0o700))
-	env := filepath.Join(tools, "env")
-	must(t, os.WriteFile(env, []byte("PATH="+tools+":"+os.Getenv("PATH")+"\n"), 0o600))
-	def := store.CrewMember{Name: "ida", Runner: store.StreamRunner, Dir: y.work, Config: map[string]any{"kind": "claude", "env_file": env}}
-	for k, v := range config {
-		def.Config[k] = v
-	}
-	_, err = y.PutCrew(ctx, def, "jo")
-	must(t, err)
+	must(t, os.WriteFile(filepath.Join(tools, "env"), []byte("PATH="+tools+":"+os.Getenv("PATH")+"\n"), 0o600))
+	y.put(t, "ida", config)
+	y.put(t, "bo", nil)
 	y.r = &Runner{Home: y.home, Bin: self(), Store: y.Store,
 		Herdr: &herdr.Herdr{Bin: "/nowhere/herdr", YardHome: y.home, YardBin: "yardr", WorktreeRoot: t.TempDir(), Store: y.Store}}
 	t.Cleanup(func() {
@@ -85,6 +78,29 @@ func newCrewYard(t *testing.T, config map[string]any) *crewYard {
 	return y
 }
 
+// put adds the member name, who works where ida does.
+func (y *crewYard) put(t *testing.T, name string, config map[string]any) {
+	t.Helper()
+	def := store.CrewMember{Name: name, Runner: store.StreamRunner, Dir: y.work,
+		Config: map[string]any{"kind": "claude", "env_file": filepath.Join(y.tools, "env")}}
+	for k, v := range config {
+		def.Config[k] = v
+	}
+	_, err := y.PutCrew(context.Background(), def, "jo")
+	must(t, err)
+}
+
+// serve answers the yard's commands, until y.gone.
+func (y *crewYard) serve(t *testing.T) {
+	t.Helper()
+	ln, err := net.Listen("unix", y.sock)
+	must(t, err)
+	srv := &http.Server{Handler: rpc.Handler(y.Store, nil), ConnContext: rpc.ConnContext}
+	go func() { _ = srv.Serve(ln) }()
+	y.gone = func() { _ = srv.Close() }
+	t.Cleanup(y.gone)
+}
+
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -92,9 +108,11 @@ func must(t *testing.T, err error) {
 	}
 }
 
-func (y *crewYard) ida(t *testing.T) store.CrewMember {
+func (y *crewYard) ida(t *testing.T) store.CrewMember { return y.member(t, "ida") }
+
+func (y *crewYard) member(t *testing.T, name string) store.CrewMember {
 	t.Helper()
-	m, err := y.GetCrew(context.Background(), "ida")
+	m, err := y.GetCrew(context.Background(), name)
 	must(t, err)
 	return *m
 }
@@ -326,8 +344,9 @@ func TestAStartEndsALostHolder(t *testing.T) {
 	}
 }
 
-// The daemon starts the member, nudges it to its mail, finds the session again
-// where it was replaced in the middle of a turn, and marks a failed login.
+// The daemon starts the member, has it take its mail, finds the session again
+// where it was replaced in the middle of a mail's turn, and marks a failed
+// login, which answers nobody.
 func TestTheDaemonKeepsAMemberOverTheStream(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -339,33 +358,27 @@ func TestTheDaemonKeepsAMemberOverTheStream(t *testing.T) {
 		t.Errorf("the first message was %q, want it to point at the prime", got)
 	}
 	was := y.ida(t).Handle
-	must(t, y.Mail(ctx, "ida", "is the shed painted?", "jo"))
-	until("a nudge to the mail", func(store.CrewMember) bool { return strings.Count(y.read("messages"), "\n") > 1 })
-	if got := y.read("messages"); !strings.Contains(got, "is the shed painted?") && !strings.Contains(got, "inbox") {
-		t.Errorf("messages %q, want a nudge to the inbox", got)
-	}
-
-	eventually(t, "the turn of the nudge ended", func() bool { s, err := y.r.Status(ctx, was); return err == nil && s == "idle" })
-	must(t, y.r.Nudge(ctx, was, "slow"))
+	seq := y.mail(t, "jo", "slow")
+	until("the mail's turn", func(store.CrewMember) bool { return y.read("left") != "" })
 	background := left(t, y.work)
 	until("the turn seen", func(m store.CrewMember) bool { return m.Status == "working" })
 	until = y.daemon(t) // a new one, which knows the store alone
 	until("the turn seen again", func(m store.CrewMember) bool { return m.Status == "working" })
 	must(t, os.WriteFile(filepath.Join(y.work, "go"), nil, 0o600))
-	until("the turn ended", idle)
+	until("the turn ended", func(m store.CrewMember) bool { return idle(m) && len(y.answers(t)) > 0 })
+	y.wantAnswers(t, reply(seq, "done"))
 	if now := y.ida(t).Handle; now["shell_pid"] != was["shell_pid"] && now[handleDir] != was[handleDir] {
 		t.Errorf("handle %v, want the session of %v", now, was)
 	}
 
-	must(t, y.r.Nudge(ctx, was, "fail"))
+	failed := y.mail(t, "jo", "fail")
 	until("the failed login marked", func(m store.CrewMember) bool { return m.LoginScreen })
 	if tail, err := y.r.Tail(ctx, was, 20); err != nil || tail != "Not logged in" {
 		t.Errorf("tail %q, %v", tail, err)
 	}
-	box, err := y.UserInbox(ctx, "jo", 0, "jo")
-	must(t, err)
-	if len(box.Mail) > 0 {
-		t.Errorf("mail to the operator: %+v", box.Mail)
+	y.wantAnswers(t, reply(seq, "done"))
+	if left := y.unread(t, "ida"); left.Total != 1 || left.Last != failed {
+		t.Errorf("%d unread through %d, want the mail %d whose turn failed", left.Total, left.Last, failed)
 	}
 
 	// As a handoff does. The next session is a new one, and nothing is left of this.

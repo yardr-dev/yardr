@@ -59,6 +59,14 @@ type Nudger interface {
 	Nudge(ctx context.Context, handle map[string]any, text string) error
 }
 
+// InboxTaker has a running session take its inbox itself, up to the entry
+// through: each mail of a person in a turn of its own, whose last text is the
+// answer. The dispatcher asks it in place of a nudge that would tell of the
+// inbox. What is newer than through it tells of again.
+type InboxTaker interface {
+	TakeInbox(ctx context.Context, handle map[string]any, through uint64) error
+}
+
 // DirectNudger submits a short message to a running session without
 // waiting for the agent to start on it (herdr submits it itself). It is
 // the delivery for a pane that shows no prompt of its harness, where

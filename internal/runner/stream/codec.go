@@ -26,6 +26,7 @@ const (
 	EventLimit                      // Limit is what it said of a usage limit
 	EventError                      // a call to the model failed; Text is the error's kind
 	EventAsked                      // it asked Request, which is no permission, of its host
+	EventRun                        // a command began that may outlast its turn; Text is the run's id
 )
 
 // The states of a session, in Claude Code's own words.
@@ -68,6 +69,12 @@ type Turn struct {
 	// Origin is what began a turn that no message began: task-notification
 	// where a background command ended.
 	Origin string `json:"origin,omitempty"`
+	// Run is the id of the command that ended, as EventRun had it when the
+	// command began.
+	Run string `json:"run,omitempty"`
+	// Text is what the agent wrote last in a turn that went well. It is the
+	// session's and goes into no file.
+	Text string `json:"-"`
 	// Stopped says that the turn was asked to stop before it ended.
 	Stopped bool `json:"stopped,omitempty"`
 }
@@ -97,6 +104,7 @@ func (d *Decoder) Decode(line []byte) Event {
 		Type      string          `json:"type"`
 		Subtype   string          `json:"subtype"`
 		State     string          `json:"state"`
+		RunID     string          `json:"run_id"`
 		Parent    *string         `json:"parent_tool_use_id"`
 		RequestID json.RawMessage `json:"request_id"`
 		Error     json.RawMessage `json:"error"`
@@ -105,7 +113,8 @@ func (d *Decoder) Decode(line []byte) Event {
 		Errors    []string        `json:"errors"`
 		Limit     *Limit          `json:"rate_limit_info"`
 		Origin    struct {
-			Kind string `json:"kind"`
+			Kind  string `json:"kind"`
+			RunID string `json:"runId"`
 		} `json:"origin"`
 		Response struct {
 			RequestID string `json:"request_id"`
@@ -154,8 +163,11 @@ func (d *Decoder) Decode(line []byte) Event {
 			return Event{Kind: EventText, Text: e.Delta.Text, Message: d.message}
 		}
 	case "system":
-		if m.Subtype == "session_state_changed" {
+		switch m.Subtype {
+		case "session_state_changed":
 			return Event{Kind: EventState, Text: m.State}
+		case "task_started":
+			return Event{Kind: EventRun, Text: m.RunID}
 		}
 	case "assistant":
 		// A message without an error ends what the one before it failed of.
@@ -168,8 +180,10 @@ func (d *Decoder) Decode(line []byte) Event {
 			return Event{Kind: EventLimit, Limit: m.Limit}
 		}
 	case "result":
-		turn := &Turn{Result: m.Subtype, Failed: m.IsError, Origin: m.Origin.Kind}
-		if m.IsError {
+		turn := &Turn{Result: m.Subtype, Failed: m.IsError, Origin: m.Origin.Kind, Run: m.Origin.RunID}
+		if !m.IsError {
+			turn.Text = m.Result
+		} else {
 			turn.Kind, turn.Reason = d.failure, m.Result
 			if turn.Reason == "" {
 				turn.Reason = strings.Join(m.Errors, "; ")

@@ -11,6 +11,7 @@ package stream
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -62,12 +63,14 @@ const (
 type holder struct {
 	dir       Dir
 	argv      []string // Claude Code's program and its arguments
+	yard      string   // the yardr that deals with the member's inbox
 	env       []string
-	resume    bool
 	errs      io.Writer
 	firstWait time.Duration
 	endWait   time.Duration
 	dirWait   time.Duration
+	tryEvery  time.Duration
+	tryFor    time.Duration
 	saw       func(Event) // each event, once it was dealt with; nil for nobody
 
 	status   Status
@@ -76,6 +79,9 @@ type holder struct {
 	unsent   [][]byte // lines for Claude Code that its pipe has not taken yet
 	stopping bool     // the turn was asked to stop
 	states   bool     // Claude Code tells its state
+	told     string   // that state, told or taken from the end of a turn
+	ending   bool     // nothing new is begun
+	inbox
 }
 
 // run starts Claude Code once the first message is there, and returns when it
@@ -91,6 +97,15 @@ func (h *holder) run() error {
 	defer signal.Stop(woken)
 	defer signal.Stop(asked)
 
+	h.told, h.back = StateIdle, make(chan returned, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	h.ctx = ctx
+	defer func() { // no errand outlives the holder
+		cancel()
+		if h.out != nil {
+			<-h.back
+		}
+	}()
 	h.status.Version, h.status.Holder, h.status.State = Version, processOf(os.Getpid()), StateStarting
 	// A holder nobody can find must not run anything.
 	if err := h.dir.writeStatus(h.status); err != nil {
@@ -117,20 +132,22 @@ func (h *holder) run() error {
 	h.status.Claude = processOf(c.cmd.Process.Pid)
 	h.write()
 
+	var late <-chan time.Time    // an answer was to have been sent by then
 	var overdue <-chan time.Time // Claude Code was to have ended by then
 	sig := syscall.SIGTERM
 	end := func() {
-		if h.status.End != nil {
-			return
+		if !h.ending {
+			h.beginNothing()
+			late = time.After(h.endWait)
 		}
-		h.status.End = &End{Asked: true}
-		h.unsent = nil
-		_ = c.stdin.Close() // it ends once it has nothing left to do
-		overdue = time.After(h.endWait)
 	}
 	look := time.NewTicker(h.dirWait)
 	defer look.Stop()
 	for running := true; running; {
+		if h.ending && overdue == nil && (late == nil || !h.answering()) {
+			_ = c.stdin.Close() // it ends once it has nothing left to do
+			overdue = time.After(h.endWait)
+		}
 		var next []byte
 		var out chan<- []byte
 		if len(h.unsent) > 0 {
@@ -151,6 +168,10 @@ func (h *holder) run() error {
 			}
 		case <-asked:
 			end()
+		case r := <-h.back:
+			h.returned(r)
+		case <-late:
+			late = nil
 		case <-look.C:
 			// Only a look that says it is gone: a disk that cannot answer is no
 			// reason to end a session.
@@ -179,6 +200,19 @@ func (h *holder) run() error {
 		}
 	}
 	c.close()
+	// Claude Code may have ended by itself right after a turn.
+	if !h.ending {
+		h.beginNothing()
+		late = time.After(h.endWait)
+	}
+	for late != nil && h.answering() {
+		select {
+		case r := <-h.back:
+			h.returned(r)
+		case <-late:
+			late = nil
+		}
+	}
 	how := howEnded(c.cmd.ProcessState, c.last.String())
 	how.Asked = h.status.End != nil
 	h.ended(how)
@@ -199,7 +233,7 @@ func (h *holder) await(woken, asked <-chan os.Signal) *End {
 		select {
 		case <-woken:
 		case <-asked:
-			return &End{Asked: true}
+			return &End{}
 		case <-overdue:
 			return &End{Code: -1, Reason: "no first message came, so Claude Code was not started"}
 		}
@@ -236,8 +270,14 @@ func (h *holder) complain(what string, err error) { fmt.Fprintln(h.errs, what, e
 
 func (h *holder) send(line []byte) { h.unsent = append(h.unsent, line) }
 
-// setState notes the state, and has the groups looked at while a turn runs.
-func (h *holder) setState(state string) {
+// show notes the state, and has the groups looked at while a turn runs. Idle
+// is a session with nothing left to do: the daemon must not nudge or end it
+// between two mails.
+func (h *holder) show() {
+	state := h.told
+	if state == StateIdle && h.busy() {
+		state = StateRunning
+	}
 	h.groups.busy.Store(state != StateIdle)
 	if h.status.State != state {
 		h.status.State = state
@@ -251,22 +291,30 @@ func (h *holder) obey() (end bool) {
 	if err != nil {
 		h.complain("read the commands:", err)
 	}
-	if h.status.End != nil {
-		return false // it takes nothing any more
-	}
 	for _, c := range cs {
+		if h.ending && c.Do != doEnd {
+			continue // it takes nothing any more
+		}
 		switch c.Do {
+		// Both are shown at once: a reader that has just sent one must not find
+		// the session idle.
 		case doMessage:
-			h.send(Message(c.Text))
-			// At once: a reader that has just sent it must not find the
-			// session idle.
-			h.setState(StateRunning)
+			h.queue = append(h.queue, Handing{Text: c.Text})
+			h.pump()
+		case doInbox:
+			h.through = max(h.through, c.Through)
+			h.pump()
 		case doStop:
 			// Sent where no turn seems to run, too. That may be the state from
 			// before a message, and to an idle session it does nothing.
-			h.stopping = h.status.State != StateIdle
+			h.stopping = h.told != StateIdle
 			h.send(Interrupt())
 		case doEnd:
+			// At once: the holder may be killed before Claude Code has ended.
+			if h.status.End == nil {
+				h.status.End = &End{Asked: true}
+				h.write()
+			}
 			return true
 		default:
 			h.complain("a command this holder does not know:", errors.New(c.Do))
@@ -278,10 +326,18 @@ func (h *holder) obey() (end bool) {
 // hear deals with one line of Claude Code's.
 func (h *holder) hear(line []byte) {
 	e := h.decoder.Decode(line)
+	if h.began.IsZero() && (e.Kind == EventMessage || e.Kind == EventState && e.Text == StateRunning) {
+		h.began = time.Now()
+	}
 	switch e.Kind {
 	case EventState:
-		h.states = true
-		h.setState(e.Text)
+		h.states, h.told = true, e.Text
+		if e.Text == StateIdle {
+			h.unfold()
+		}
+		h.pump()
+	case EventRun:
+		h.started = append(h.started, e.Text)
 	case EventQuestion:
 		why := cannotAsk
 		if e.Question.Helper {
@@ -294,10 +350,15 @@ func (h *holder) hear(line []byte) {
 		e.Turn.Stopped, h.stopping = h.stopping, false
 		e.Turn.Reason = short(e.Turn.Reason)
 		h.status.Turn = e.Turn
+		if !e.Turn.Failed {
+			h.status.Turns++
+		}
 		h.write()
 		if !h.states { // else the state comes in a line of its own
-			h.setState(StateIdle)
+			h.told = StateIdle
 		}
+		h.turnEnded(e.Turn)
+		h.pump()
 	}
 	if h.saw != nil {
 		h.saw(e)
@@ -318,7 +379,7 @@ type claude struct {
 
 func (h *holder) start() (*claude, error) {
 	session := "--session-id"
-	if h.resume {
+	if h.status.Resumed > 0 {
 		session = "--resume"
 	}
 	args := append(h.argv[1:len(h.argv):len(h.argv)], flags...)

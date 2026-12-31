@@ -57,6 +57,17 @@ const (
 	crewNudgeReset
 )
 
+// inboxNudge is a nudge about the inbox for a session that takes it itself
+// (InboxTaker), so that it passes the gates of any other.
+type inboxNudge struct {
+	InboxTaker
+	through uint64
+}
+
+func (n inboxNudge) Nudge(ctx context.Context, handle map[string]any, _ string) error {
+	return n.TakeInbox(ctx, handle, n.through)
+}
+
 type observedInbox struct {
 	total   int
 	lastSeq uint64
@@ -70,6 +81,9 @@ func (d *Dispatcher) crewGatedNudge(ctx context.Context, runner Runner, s *membe
 	n, ok := runner.(Nudger)
 	if !ok {
 		return true, false, nil
+	}
+	if t, ok := runner.(InboxTaker); ok && page != nil && (kind == crewNudgeInbox || kind == crewNudgeReset) {
+		n = inboxNudge{t, page.Last}
 	}
 	if d.stallHeld(s.key(), s.st.Handle) {
 		return false, true, nil

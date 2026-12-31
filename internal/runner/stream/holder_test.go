@@ -111,7 +111,8 @@ func inProcess(t *testing.T, set func(*holder)) (d Dir, work string, saw chan Ev
 	work = t.TempDir()
 	saw = make(chan Event, 1000)
 	h := &holder{dir: d, argv: []string{self(), "standin", work}, env: os.Environ(), errs: t.Output(),
-		firstWait: testload.Scale(firstWait), endWait: testload.Scale(endWait), dirWait: dirWait, saw: func(e Event) { saw <- e }}
+		firstWait: testload.Scale(firstWait), endWait: testload.Scale(endWait), dirWait: dirWait,
+		tryEvery: 20 * time.Millisecond, tryFor: time.Minute, saw: func(e Event) { saw <- e }}
 	h.status.Session = claudeSession
 	if set != nil {
 		set(h)
@@ -133,7 +134,7 @@ func TestHolderTurns(t *testing.T) {
 	t.Parallel()
 	d, work, saw, wait := inProcess(t, nil)
 	// turn gives the text and the tools up to the end of a turn, and that end.
-	turn := func() (said string, end Turn) {
+	turn := func(message string) (said string, end Turn) {
 		t.Helper()
 		for {
 			select {
@@ -144,7 +145,12 @@ func TestHolderTurns(t *testing.T) {
 				case EventTool:
 					said += "[" + e.Text + "]"
 				case EventTurnEnd:
-					return said, *e.Turn
+					end := *e.Turn
+					if !end.Failed && strings.HasPrefix(message, "talk ") && end.Text != said {
+						t.Errorf("the turn's text is %.200q, want %.200q", end.Text, said)
+					}
+					end.Text = "" // it is in no file
+					return said, end
 				}
 			case <-time.After(testload.Scale(15 * time.Second)):
 				t.Fatal("no end of the turn")
@@ -174,7 +180,7 @@ func TestHolderTurns(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		said, end := turn()
+		said, end := turn(step.message)
 		if said != step.said || end != step.end {
 			t.Errorf("%.40s: said %.200q and ended %+v, want %.200q and %+v", step.message, said, end, step.said, step.end)
 		}

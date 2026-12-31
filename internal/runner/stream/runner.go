@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,6 +47,10 @@ const (
 	stopWait = 20 * time.Second
 	// killWait is how long a killed holder is waited for.
 	killWait = 5 * time.Second
+	// resumed is the first message of a session that was cut off, in place of
+	// the one that has the agent read its prime: it has read it.
+	resumed = "yardr: this session was cut off, and is taken up again. Your last turn may have done part of its work: " +
+		"look at what is done before you do it again. Whatever is unread in your inbox is handed to you again."
 )
 
 // Start refuses a bead: what a bead's session needs beyond a crew member's (a
@@ -70,17 +75,21 @@ func (r *Runner) StartCrew(ctx context.Context, m store.CrewMember, user string)
 		return nil, err
 	}
 	handle := l.Handle
+	id, try := r.cutOff(m) // before its directory goes
 	if err := r.clear(ctx, m.Name); err != nil {
 		return handle, err
 	}
-	id := newUUID()
+	first := resumed
+	if try == 0 {
+		id, first = newUUID(), l.Prompt
+	}
 	args := append([]string{agents.Executable(kind)}, l.Args...)
 	if m.Config["trust"] == false {
 		// No dialog asks here whether the folder is trusted, so what the
 		// project brings is left out instead.
 		args = append(args, "--setting-sources", "user")
 	}
-	d, p, err := Start(Launch{Bin: r.Bin, Home: r.Home, Session: dirName(m.Name) + "." + id, Claude: id,
+	d, p, err := Start(Launch{Bin: r.Bin, Home: r.Home, Session: dirName(m.Name) + "." + id, Claude: id, Resume: try,
 		Argv: args, Dir: l.Dir, Env: append(baseEnv(os.Environ()), l.Env...)})
 	if err != nil {
 		return handle, err
@@ -92,7 +101,7 @@ func (r *Runner) StartCrew(ctx context.Context, m store.CrewMember, user string)
 	} else if err = r.Store.CrewStartingFor(ctx, m.Name, user, handle); err != nil {
 		err = fmt.Errorf("recording the holder before Claude Code starts: %w", err)
 	} else {
-		err = d.Message(p, l.Prompt)
+		err = d.Message(p, first)
 	}
 	if err != nil {
 		// Also where ctx is what ended: the holder must not wait for a message
@@ -128,11 +137,38 @@ func dirName(member string) string {
 	return b.String()
 }
 
+// cutOff is Claude Code's id of the member's last session where that one was cut
+// off and is to be taken up again, and which try that is; 0 is for a new
+// session. The status is read for this alone: the agent can write it, and
+// decides with it only whether its own next session is a new one.
+func (r *Runner) cutOff(m store.CrewMember) (id string, try int) {
+	dirs, _ := r.dirsOf(m.Name)
+	var last time.Time
+	var s Status
+	for _, d := range dirs {
+		// By the name, which is what the holder was started with.
+		of := string(d[strings.LastIndexByte(string(d), '.')+1:])
+		is, err := d.Status()
+		info, serr := os.Stat(d.statusFile())
+		if err == nil && serr == nil && uuid.MatchString(of) && info.ModTime().After(last) {
+			id, s, last = of, is, info.ModTime()
+		}
+	}
+	switch {
+	case s.End != nil && s.End.Asked:
+	case m.LastHandoffAt != nil && (m.StartedAt == nil || m.LastHandoffAt.After(*m.StartedAt)):
+	case s.Turns > 0:
+		return id, 1
+	case s.Resumed == 1:
+		return id, 2
+	}
+	return "", 0
+}
+
 // clear ends every holder the member still has and removes their directories.
 // One can be left whose record was lost, and two would act as one member.
 func (r *Runner) clear(ctx context.Context, member string) error {
-	root, name := filepath.Join(r.Home, "stream"), dirName(member)
-	left, err := holders(ctx, filepath.Join(root, name)+".")
+	left, err := holders(ctx, filepath.Join(r.Home, "stream", dirName(member))+".")
 	if err != nil {
 		return fmt.Errorf("look for a session the crew member still has: %w", err)
 	}
@@ -141,18 +177,32 @@ func (r *Runner) clear(ctx context.Context, member string) error {
 			return err
 		}
 	}
-	entries, err := os.ReadDir(root)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	dirs, err := r.dirsOf(member)
+	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if i := strings.LastIndexByte(e.Name(), '.'); i >= 0 && e.Name()[:i] == name {
-			if err := os.RemoveAll(filepath.Join(root, e.Name())); err != nil {
-				return err
-			}
+	for _, d := range dirs {
+		if err := os.RemoveAll(string(d)); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// dirsOf are the directories of the member's sessions, and not those of a
+// member whose name begins alike.
+func (r *Runner) dirsOf(member string) (dirs []Dir, err error) {
+	root, name := filepath.Join(r.Home, "stream"), dirName(member)
+	entries, err := os.ReadDir(root)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	for _, e := range entries {
+		if i := strings.LastIndexByte(e.Name(), '.'); i >= 0 && e.Name()[:i] == name {
+			dirs = append(dirs, Dir(filepath.Join(root, e.Name())))
+		}
+	}
+	return dirs, nil
 }
 
 // holders are the holders that run for the directories prefix begins, by their
@@ -242,6 +292,18 @@ func (r *Runner) Nudge(_ context.Context, handle map[string]any, text string) er
 	return d.Message(p, text)
 }
 
+// TakeInbox has the session take its inbox up to the entry through
+// (dispatch.InboxTaker).
+func (r *Runner) TakeInbox(_ context.Context, handle map[string]any, through uint64) error {
+	d, p := holderOf(handle)
+	if s, err := d.Status(); err == nil && s.Version < 2 {
+		// It runs the yardr from before an upgrade, and its agent has read the
+		// prime of that one.
+		return d.Message(p, "yardr: there is something new in your inbox. Read it with yardr inbox, answer mail with yardr reply <seq>, and mark what you have handled with yardr inbox --ack <seq>.")
+	}
+	return d.Inbox(p, through)
+}
+
 func (r *Runner) Stop(ctx context.Context, handle map[string]any) error {
 	if d, p := holderOf(handle); d != "" {
 		if err := stop(ctx, d, p); err != nil {
@@ -284,6 +346,8 @@ func (r *Runner) Model(ctx context.Context, handle map[string]any, startedAt tim
 func (r *Runner) Usage(ctx context.Context, handle map[string]any, startedAt time.Time, fallback bool) (u store.Usage, partial bool, missing string, err error) {
 	return r.Herdr.Usage(ctx, handle, startedAt, fallback)
 }
+
+var uuid = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 // newUUID is a random UUID, the form Claude Code takes the id of a session in.
 func newUUID() string {

@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,10 +18,15 @@ import (
 
 	"yardr.dev/yardr/internal/mcp"
 	"yardr.dev/yardr/internal/rpc"
+	"yardr.dev/yardr/internal/storetest"
 )
 
-// The test binary is also the two programs its tests start: the holder, as
-// yardr is under the hidden subcommand, and a stand-in for claude.
+// Yardr runs yardr itself on its arguments. A test file outside the package sets
+// it, since the commands import the package.
+var Yardr func(args []string) int
+
+// The test binary is also the two programs its tests start: yardr, the holder
+// among its commands, and a stand-in for claude.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -41,8 +48,14 @@ func TestMain(m *testing.M) {
 			os.Exit(0)
 		case "starter":
 			starter(os.Args[2], os.Args[3])
+		case InboxSubcommand, "inbox", "reply", "react":
+			os.Exit(Yardr(os.Args[1:]))
 		}
 	}
+	storetest.RefuseRunAsYardr() // where a command starts a server
+	// Under the race detector a process sleeps for a second as it ends, and the
+	// tests start hundreds. This one has read its own options already.
+	os.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
 	os.Exit(m.Run())
 }
 
@@ -71,6 +84,9 @@ func self() string {
 	return path
 }
 
+// handedMail is a person's mail as the inbox hands it over.
+var handedMail = regexp.MustCompile(`(?s)^What you write last .*?\n\n *(\d+) .*?mail from \w+: (.*)\n$`)
+
 // standin answers as Claude Code does over its stream, by the first word of a
 // message. dir is where it leaves what a test reads.
 func standin(dir string) {
@@ -93,7 +109,25 @@ func standin(dir string) {
 		say(`{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start","message":{"id":"m1"}}}`,
 			`{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":`+string(b)+`}}}`)
 	}
-	done := func() { say(`{"type":"result","subtype":"success","is_error":false,"result":"done"}`) }
+	// ended ends a turn whose last text was result; of is the run that began it.
+	ended := func(result, of string) {
+		b, _ := json.Marshal(result)
+		if of != "" {
+			of = `,"origin":{"kind":"task-notification","producer":"session-task","runId":"` + of + `"}`
+		}
+		say(`{"type":"result","subtype":"success","is_error":false,"result":` + string(b) + of + `}`)
+	}
+	done := func() { ended("done", "") }
+	noted := func(message string) {
+		if f, err := os.OpenFile(filepath.Join(dir, "messages"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			fmt.Fprintln(f, message)
+			f.Close()
+		}
+	}
+	// own is the turn that the end of a command in the background begins, once
+	// the file bg is there.
+	var own func()
+	var background func(rest string)
 	// command runs a command as Claude Code does: with the shell it was given,
 	// in a session of its own.
 	command := func(line string) {
@@ -140,8 +174,70 @@ func standin(dir string) {
 		r := (<-lines).Response.Response
 		text(r.Behavior + ": " + r.Message)
 	}
+	// background starts the run its first word names, whose turn then does what
+	// the rest says: writes it, or begins with "bg", another run; "unknown",
+	// says it is of a run nobody heard of; "folds", takes the next message in.
+	background = func(rest string) {
+		run, then, _ := strings.Cut(rest, " ")
+		say(`{"type":"system","subtype":"task_started","task_id":"t","run_id":"` + run + `"}`)
+		own = func() {
+			word, words, _ := strings.Cut(then, " ")
+			if word == "folds" {
+				for l := range lines {
+					if l.Type == "user" {
+						noted(l.Message.Content[0].Text)
+						break
+					}
+				}
+			}
+			state("running")
+			switch word {
+			case "bg":
+				background(words)
+				words = ""
+			case "unknown":
+				run = "R0"
+			case "folds":
+				if nested, ok := strings.CutPrefix(words, "bg "); ok {
+					background(nested)
+					words = "nested started"
+				} else {
+					words = then
+				}
+			default:
+				words = then
+			}
+			text(words)
+			ended(words, run)
+			state("idle")
+		}
+	}
+	_, err := os.Stat(filepath.Join(dir, "noresume"))
+	if err == nil && slices.Contains(os.Args, "--resume") {
+		say(`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found"]}`)
+		fmt.Fprintln(os.Stderr, "No conversation found")
+		os.Exit(1)
+	}
 	first, _ := os.ReadFile(filepath.Join(dir, "first")) // in place of the first message
-	for l := range lines {                               // a nil one is never at its end: a signal ends it
+	for {
+		var l in
+		var ok bool
+		select {
+		case l, ok = <-lines:
+			if !ok {
+				if lines == nil { // never at its end: a signal ends it
+					select {}
+				}
+				return
+			}
+		case <-time.After(10 * time.Millisecond):
+			if own != nil && os.Remove(filepath.Join(dir, "bg")) == nil {
+				turn := own
+				own = nil
+				turn()
+			}
+			continue
+		}
 		if l.Type == "control_request" && l.Request.Subtype == "initialize" {
 			say(`{"type":"control_response","response":{"subtype":"success","request_id":"initialize","response":{}}}`)
 		}
@@ -150,12 +246,14 @@ func standin(dir string) {
 		}
 		state("running")
 		message := l.Message.Content[0].Text
-		if f, err := os.OpenFile(filepath.Join(dir, "messages"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			fmt.Fprintln(f, message)
-			f.Close()
-		}
+		noted(message)
 		if len(first) > 0 {
 			message, first = string(first), nil
+		}
+		// A mail from the inbox is dealt with as its words say, SEQ in them being
+		// its number.
+		if m := handedMail.FindStringSubmatch(message); m != nil {
+			message = strings.ReplaceAll(m[2], "SEQ", m[1])
 		}
 		word, rest, _ := strings.Cut(message, " ")
 		switch word {
@@ -164,7 +262,19 @@ func standin(dir string) {
 			done()
 		case "talk":
 			text(rest)
-			done()
+			ended(rest, "")
+		case "long":
+			b, _ := os.ReadFile(filepath.Join(dir, "long"))
+			ended(string(b), "")
+		case "hush":
+			ended("", "")
+		case "bg":
+			background(rest)
+			ended("started", "")
+		case "bgfail":
+			background(rest)
+			say(`{"type":"assistant","error":"authentication_failed","message":{}}`,
+				`{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}`)
 		case "tool":
 			say(`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Bash"}}}`)
 			command(rest)
@@ -206,6 +316,8 @@ func standin(dir string) {
 		case "die":
 			fmt.Fprintln(os.Stderr, "out of luck")
 			os.Exit(3)
+		default:
+			done()
 		}
 		state("idle")
 	}

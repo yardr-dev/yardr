@@ -19,8 +19,9 @@ import (
 // Version is the version of the words a holder and its starter say to each
 // other: the status file and the commands. A holder runs the yardr it was
 // started from until its session ends, so a newer starter reads this from the
-// status and goes on speaking the older words.
-const Version = 1
+// status and goes on speaking the older words. The second version has the
+// command for the inbox.
+const Version = 2
 
 // Dir is the directory of one session, which its holder and whoever started
 // it speak through. The agent runs as the same user of the machine and can
@@ -77,14 +78,21 @@ type Status struct {
 	Claude  Process `json:"claude"`
 	// Session is Claude Code's own id of the session, which resumes it.
 	Session string `json:"session"`
+	// Resumed says which try to take that session up again this is: 0 for a
+	// new session, 1 where a turn had ended well before, else one more than
+	// the try before it.
+	Resumed int    `json:"resumed,omitempty"`
 	State   string `json:"state"`
 	Turn    *Turn  `json:"turn,omitempty"` // how the last turn ended
-	End     *End   `json:"end,omitempty"`
+	// Turns counts the turns that ended well. Turn does not say whether there
+	// was one: a session that cannot be resumed ends in a failed turn too.
+	Turns int  `json:"turns,omitempty"`
+	End   *End `json:"end,omitempty"` // before StateEnded, that the end was asked for
 }
 
 // End is how Claude Code's process ended.
 type End struct {
-	Asked  bool   `json:"asked,omitempty"`  // the end was asked for
+	Asked  bool   `json:"asked,omitempty"`  // End asked for it, and not a signal
 	Code   int    `json:"code"`             // its exit status, -1 where a signal ended it
 	Signal string `json:"signal,omitempty"` // that signal
 	Reason string `json:"reason,omitempty"` // why it did not start, or the last it printed as an error
@@ -132,13 +140,15 @@ func writeWhole(path string, v any) error {
 // The commands a holder takes.
 const (
 	doMessage = "message"
+	doInbox   = "inbox"
 	doStop    = "stop"
 	doEnd     = "end"
 )
 
 type command struct {
-	Do   string `json:"do"`
-	Text string `json:"text,omitempty"`
+	Do      string `json:"do"`
+	Text    string `json:"text,omitempty"`
+	Through uint64 `json:"through,omitempty"`
 }
 
 // Each command is for the holder the caller names, from its own record: the
@@ -148,6 +158,12 @@ type command struct {
 // Claude Code started.
 func (d Dir) Message(holder Process, text string) error {
 	return d.send(holder, command{Do: doMessage, Text: text})
+}
+
+// Inbox has the session take the member's inbox up to the entry through, a turn
+// for each mail of a person, whose answer is what the agent writes last in it.
+func (d Dir) Inbox(holder Process, through uint64) error {
+	return d.send(holder, command{Do: doInbox, Through: through})
 }
 
 // Stop stops the turn. The session goes on.

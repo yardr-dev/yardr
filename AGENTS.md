@@ -169,7 +169,10 @@ it lists every exported name with its comment, faster than grepping.
   whoever started it. The two speak through `<home>/stream/<session>/`: a
   status file, and commands as files with SIGUSR1 as the wake-up, none of which
   may carry the answer to a permission question; who the holder is stands on
-  the session's handle alone. `Runner` (`runner.go`) runs crew members with it,
+  the session's handle alone. It also hands the member its inbox and sends what
+  a turn ends with (`inbox.go`), through a hidden subcommand it runs as the
+  member, `yardr stream-inbox` (`internal/cli/streaminbox.go`), which holds the
+  rules of who is answered. `Runner` (`runner.go`) runs crew members with it,
   and no beads: what a session is started with it asks of the herdr runner
   (`herdr.CrewLaunch`), which it imports.
 - `scripttest`: stand-in scripts for tests (one launcher, symlinks to it), and
