@@ -72,7 +72,9 @@ func (f *family) watch(agent int) {
 
 func (f *family) close() {
 	close(f.stop)
-	f.end()
+	if f.agent != 0 { // else none was started, and there is nothing to end
+		f.end()
+	}
 	os.RemoveAll(f.dir)
 }
 
@@ -92,9 +94,20 @@ func (f *family) look() int {
 	if all == nil {
 		return len(f.groups) // the list failed: what is known stays known
 	}
-	ours := map[int]bool{f.agent: true}
+	f.groups = groupsOf(f.agent, f.groups, all)
+	return len(f.groups)
+}
+
+// groupsOf is the groups that the agent's descendants are in, and those of
+// known that still run, with their descendants. Every process descends from 0
+// and 1, so neither they nor their groups are ever anybody's.
+func groupsOf(agent int, known map[int]bool, all []process) map[int]bool {
+	ours := map[int]bool{}
+	if agent > 1 {
+		ours[agent] = true
+	}
 	for _, p := range all {
-		if f.groups[p.group] {
+		if p.pid > 1 && p.group > 1 && known[p.group] {
 			ours[p.pid] = true
 		}
 	}
@@ -106,13 +119,13 @@ func (f *family) look() int {
 			}
 		}
 	}
-	f.groups = map[int]bool{}
+	groups := map[int]bool{}
 	for _, p := range all {
-		if ours[p.pid] && p.group != f.agent && p.group != syscall.Getpgrp() {
-			f.groups[p.group] = true
+		if ours[p.pid] && p.group > 1 && p.group != agent && p.group != syscall.Getpgrp() {
+			groups[p.group] = true
 		}
 	}
-	return len(f.groups)
+	return groups
 }
 
 // end stops every group but the agent's own and waits until they are gone.

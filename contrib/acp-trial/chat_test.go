@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -391,6 +392,25 @@ func TestChat(t *testing.T) {
 	w.wait("The same session goes on.")
 	w.say("recall")
 	w.wait("it was siding")
+	set("down", true)
+	w.wait("The yard does not answer")
+	w.say("owed")
+	w.wait("echo owed")
+	w.typing("\x04")
+	if err := <-w.ended; err != nil {
+		t.Errorf("the chat ended with %v", err)
+	}
+	set("down", false)
+
+	// What the yard did not get goes out at the next opening, and is not
+	// asked again.
+	w = openWindow(t, dir, home)
+	w.mails("echo owed")
+	w.say("last")
+	w.mails("echo last")
+	if n := w.mails("echo owed"); n != 1 {
+		t.Errorf("the owed answer is in the yard %d times, want once", n)
+	}
 	w.typing("\x04")
 	if err := <-w.ended; err != nil {
 		t.Errorf("the chat ended with %v", err)
@@ -525,7 +545,7 @@ func TestFamilyEndsWhatACommandLeftBehind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.agent = -1
+	f.agent = -1 // no process: what was noted has to be enough
 	left := filepath.Join(t.TempDir(), "pid")
 	cmd := exec.Command(f.shell, "-c", `(sleep 300 >/dev/null 2>&1 & echo $! >"$0")`, left)
 	cmd.SysProcAttr = ownGroup
@@ -543,5 +563,29 @@ func TestFamilyEndsWhatACommandLeftBehind(t *testing.T) {
 	f.close()
 	if testload.Running(pid) {
 		t.Error("it still runs")
+	}
+}
+
+func TestGroupsAreTheAgentsAlone(t *testing.T) {
+	t.Parallel()
+	all := []process{{0, 0, 0}, {1, 0, 1}, {50, 1, 50}, {100, 50, 100}, {101, 100, 101}, {102, 101, 101}, {103, 1, 103}, {104, 103, 104}}
+	for _, tc := range []struct {
+		agent int
+		known []int
+		want  []int
+	}{
+		{0, nil, nil}, // it never started
+		{1, nil, nil},
+		{100, nil, []int{101}},
+		{100, []int{103, 999}, []int{101, 103, 104}}, // 999 has ended
+		{0, []int{0, 1}, nil},
+	} {
+		known := map[int]bool{}
+		for _, group := range tc.known {
+			known[group] = true
+		}
+		if got := slices.Sorted(maps.Keys(groupsOf(tc.agent, known, all))); !slices.Equal(got, tc.want) {
+			t.Errorf("agent %d, known %v: groups %v, want %v", tc.agent, tc.known, got, tc.want)
+		}
 	}
 }

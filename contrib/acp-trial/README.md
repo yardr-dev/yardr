@@ -16,7 +16,110 @@ Every message goes to the `-record` file with its time. A recording holds
 what the agent read and the machine's paths, so it stays out of the
 repository.
 
-## Run it
+## The chat
+
+`-chat <directory>` holds a chat with the crew member in a terminal, over
+`-speak stream` alone. One process has the agent and draws the chat. Answers
+appear as they are written and stay in the terminal's scrollback.
+
+- What is typed goes to the agent at once, and to the yard as mail from the
+  person; the finished answer goes back with `yardr reply`. Mail written in
+  an app while the chat is open is answered too, and shown.
+- What is typed while the agent works waits in line. Ctrl-C stops the turn.
+  Ctrl-C when it is ready, or Ctrl-D, ends the chat.
+- A command waits for `y` (run it once) or `n`. No other key counts, nor does
+  one that comes within a second of the question or of another key. Claude
+  Code runs a few commands that only read, such as `ls` in the chat's own
+  directory, without asking. `yardr` is never one of them.
+- A command that names `--actor`, `--home`, `YARDR_ACTOR`, `YARDR_CREW` or
+  `YARDR_HOME` is refused without asking. This does not hold an agent that
+  sets out to get round it; the person's yes on the full command does.
+- The agent reads no settings of the person's, so none of their allow rules,
+  hooks or plugins. Tools that reach their other sessions, their phone or the
+  cloud are left out.
+- Opened again, the chat takes up the same session. `-new` starts another.
+- When the yard does not answer, the chat goes on and sends what it owes once
+  the yard is back. It never starts the yard's server itself.
+- Closing the window ends the agent and the commands it left running. Only a
+  `kill -9` of the program can leave such a command behind.
+
+The member has no handoff, no rotation by age and no journal here. One long
+session goes on until `-new`; Claude Code compacts it by itself.
+
+### Install
+
+From this tree, on the yard's machine, in the shell of the person who will
+chat (it takes the `yardr` and `claude` on PATH, and `YARDR_HOME` or
+`~/.yardr`):
+
+```sh
+contrib/acp-trial/trial-chat install ~/.yardr/trial-chat
+```
+
+It builds the program there and writes the file `chat`, whose line `model=` is
+the model. It changes nothing in the yard. Run again, it replaces the program
+and keeps the session and the model.
+
+Then the crew member, once. Adding it is the operator's: `for`, `kind` and
+`model` are refused to anyone else, the yardmaster included.
+
+1. The operator runs it:
+
+   ```sh
+   yardr crew add trial --set kind=claude --set model=claude-opus-5-6 --set for=<operator> --on mail
+   ```
+
+   Or the yardmaster files it as a general card, which the operator approves.
+   With this in `card.txt`, `yardr bead ask yardmaster-journal - < card.txt`:
+
+   ```text
+   Q: May I add the crew member trial for the chat in a terminal?
+   C: It serves you alone, and I stop it at once, so that only the chat runs it.
+   G: crew
+   G: add
+   G: trial
+   G: --set
+   G: kind=claude
+   G: --set
+   G: model=claude-opus-5-6
+   G: --set
+   G: for=<operator>
+   G: --on
+   G: mail
+   ```
+
+2. `yardr crew stop trial`. The daemon has started a session of it by then,
+   and this ends it.
+3. `yardr crew list` says `stopped (disabled)`. Now the chat can start:
+   `~/.yardr/trial-chat/chat`.
+
+The model of the chat is the one in the `chat` file. The one on the crew
+member counts when it runs under herdr.
+
+To have the member under herdr again: `yardr crew start trial`. An open chat
+then ends and says why. To come back: `yardr crew stop trial`, and open the
+chat. The two do not share a session.
+
+While the chat runs it, the yard calls the member stopped: `stopped
+(disabled)` in `yardr crew list`, `stopped · disabled` on the web page, `not
+running` in `yardr status` and `yardr chat`. Mail to it is taken as ever, and
+its answers arrive in every app. With the chat closed, mail waits unread until
+the chat is opened.
+
+### Undo
+
+End the chat first.
+
+```sh
+contrib/acp-trial/trial-chat remove ~/.yardr/trial-chat
+yardr crew rm trial
+```
+
+`remove` deletes the program, the `chat` file and the session's id. Files the
+agent made in `work` stay, and are listed. Claude Code keeps its own record of
+the session under `~/.claude/projects`, and the yard keeps the mail.
+
+## Run the trial of the protocols
 
 From a checkout. The yard first (`contrib/isolated-yard/README.md`), with a
 crew member that nothing else starts:
