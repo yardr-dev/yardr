@@ -1075,7 +1075,7 @@ func TestUninstallRemovesALeftBDPService(t *testing.T) {
 			if !slices.ContainsFunc(left, func(l loginUnit) bool { return l.Part == goneBDP && l.Name == name && l.Result == loginLeft }) {
 				t.Errorf("still installed: %+v, want the BDP server's service among them", left)
 			}
-			out, err := run(t, a(false).rootCmd(), "uninstall", "--yes")
+			out, err := run(t, a(false).rootCmd(), "uninstall", "--yes", "--handoff-wait", "0")
 			if err != nil {
 				t.Fatalf("uninstall: %v\n%s", err, out)
 			}
