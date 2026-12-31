@@ -189,11 +189,14 @@ jobs:
       - name: with a stand-in for the agent, to merged
         timeout-minutes: 12
         run: |
-          printf "sh '%s'\n" "$(cygpath -m "$PWD")/contrib/windows-trial/stage.sh" >standin/run
+          # The script writes to a file of its own: the one the stand-in gives it
+          # may only be appended to, which this sh cannot write to.
+          here=$(cygpath -m "$PWD")
+          printf "sh '%s' >>'%s' 2>&1\n" "$here/contrib/windows-trial/stage.sh" "$here/standin/stage.out" >standin/run
           bash contrib/windows-trial/session.sh /c/trial-a "$PWD/standin/bin:$TRIAL_PATH" standin
       - name: what the stand-in did
         if: ${{ !cancelled() }}
-        run: cat standin/agents.log standin/run.out || true
+        run: cat standin/agents.log standin/run.out standin/stage.out || true
       # As https://code.claude.com/docs/en/setup has it for Windows.
       - name: install Claude Code
         if: ${{ !cancelled() }}
