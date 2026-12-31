@@ -110,7 +110,7 @@ func inProcess(t *testing.T, set func(*holder)) (d Dir, work string, saw chan Ev
 	}
 	work = t.TempDir()
 	saw = make(chan Event, 1000)
-	h := &holder{dir: d, argv: []string{self(), "standin", work}, env: os.Environ(), errs: t.Output(),
+	h := &holder{dir: d, argv: []string{self(), "standin", work}, env: noYard(os.Environ()), errs: t.Output(), yard: "true",
 		firstWait: testload.Scale(firstWait), endWait: testload.Scale(endWait), dirWait: dirWait,
 		tryEvery: 20 * time.Millisecond, tryFor: time.Minute, saw: func(e Event) { saw <- e }}
 	h.status.Session = claudeSession

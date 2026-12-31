@@ -67,7 +67,7 @@ func (a *app) streamInboxCmd() *cobra.Command {
 		Short: "Print what the member is handed next, as JSON",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			st, name, err := a.streamMember(c.Context())
+			st, name, err := a.streamMember(c.Context(), stream.InboxSubcommand)
 			if err != nil {
 				return err
 			}
@@ -100,7 +100,7 @@ func (a *app) streamInboxCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			st, name, err := a.streamMember(c.Context())
+			st, name, err := a.streamMember(c.Context(), stream.InboxSubcommand)
 			if err != nil {
 				return err
 			}
@@ -112,8 +112,9 @@ func (a *app) streamInboxCmd() *cobra.Command {
 	return cmd
 }
 
-// streamMember is the crew member this run acts as.
-func (a *app) streamMember(ctx context.Context) (store.API, string, error) {
+// streamMember checks that this command may speak as the crew member whose
+// environment named it; different hidden commands have different identities.
+func (a *app) streamMember(ctx context.Context, what string) (store.API, string, error) {
 	name, err := a.currentCrew("")
 	if err != nil {
 		return nil, "", err
@@ -122,7 +123,7 @@ func (a *app) streamMember(ctx context.Context) (store.API, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return st, name, a.maySpeakAs(ctx, st, stream.InboxSubcommand, name)
+	return st, name, a.maySpeakAs(ctx, st, what, name)
 }
 
 // streamNext is what the member is handed next of its inbox up to through, nil
@@ -154,6 +155,17 @@ func (a *app) streamNext(ctx context.Context, st store.API, name string, through
 		if len(evs) == 0 {
 			return nil, nil
 		}
+		about, err := aboutPermission(ctx, st, m, evs)
+		if err != nil {
+			return nil, err
+		}
+		if about(evs[0]) {
+			if err := st.AckInboxFor(ctx, name, user, evs[0].Seq); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		evs = slices.DeleteFunc(evs, about)
 		h, said := &stream.Handing{}, streamNobody
 		if first := evs[0]; mailOfPerson(first, users) {
 			done, err := answeredByMember(ctx, st, name, first.Seq, time.Time{})
@@ -247,17 +259,17 @@ func answeredByMember(ctx context.Context, st store.API, name string, seq uint64
 		if e.Kind == "mail" && store.AnsweredSeq(e) == seq {
 			return true, nil
 		}
-		if e.Kind == "reaction" && reactedTo(e) == seq {
+		if e.Kind == "reaction" && seqIn(e, "seq") == seq {
 			reaction, _ = e.Data["emoji"].(string)
 		}
 	}
 	return reaction != "" && reaction != eyes, nil
 }
 
-// reactedTo is the seq of the mail the reaction e is on. A number of the log
-// reads back as a float64.
-func reactedTo(e store.Event) uint64 {
-	switch n := e.Data["seq"].(type) {
+// seqIn is the number e keeps under key: of the mail a reaction is on, say. A
+// number of the log reads back as a float64.
+func seqIn(e store.Event, key string) uint64 {
+	switch n := e.Data[key].(type) {
 	case float64:
 		return uint64(n)
 	case uint64:

@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -52,18 +53,12 @@ const (
 	dirWait = 30 * time.Second
 )
 
-// What the agent is told in place of an answer. Nobody is asked yet.
-const (
-	cannotAsk       = "This call needs a permission, and a crew member that runs over the stream cannot ask for one yet. Do without it, or say in your answer what you would have done and why."
-	helperCannotAsk = "This call needs a permission, and a helper agent cannot ask for one here. Leave it, and tell the agent that started you."
-)
-
 // holder keeps one session. All of it but the groups is the business of the
 // one goroutine that runs run.
 type holder struct {
 	dir       Dir
 	argv      []string // Claude Code's program and its arguments
-	yard      string   // the yardr that deals with the member's inbox
+	yard      string   // the yardr that deals with the member's inbox and cards
 	env       []string
 	errs      io.Writer
 	firstWait time.Duration
@@ -82,6 +77,7 @@ type holder struct {
 	told     string   // that state, told or taken from the end of a turn
 	ending   bool     // nothing new is begun
 	inbox
+	asks
 }
 
 // run starts Claude Code once the first message is there, and returns when it
@@ -98,6 +94,7 @@ func (h *holder) run() error {
 	defer signal.Stop(asked)
 
 	h.told, h.back = StateIdle, make(chan returned, 1)
+	h.carded, h.judged = make(chan carded), make(chan judged)
 	ctx, cancel := context.WithCancel(context.Background())
 	h.ctx = ctx
 	defer func() { // no errand outlives the holder
@@ -105,6 +102,7 @@ func (h *holder) run() error {
 		if h.out != nil {
 			<-h.back
 		}
+		h.waits.Wait()
 	}()
 	h.status.Version, h.status.Holder, h.status.State = Version, processOf(os.Getpid()), StateStarting
 	// A holder nobody can find must not run anything.
@@ -122,6 +120,10 @@ func (h *holder) run() error {
 		h.ended(how)
 		return nil
 	}
+	// A holder that was killed can have left cards. The store knows this one as
+	// the member only since the first message came.
+	h.stale = true
+	h.card()
 	c, err := h.start()
 	if err != nil {
 		h.groups.end()
@@ -170,6 +172,10 @@ func (h *holder) run() error {
 			end()
 		case r := <-h.back:
 			h.returned(r)
+		case d := <-h.carded:
+			h.wasCarded(d)
+		case j := <-h.judged:
+			h.wasJudged(j)
 		case <-late:
 			late = nil
 		case <-look.C:
@@ -209,6 +215,8 @@ func (h *holder) run() error {
 		select {
 		case r := <-h.back:
 			h.returned(r)
+		case d := <-h.carded:
+			h.wasCarded(d)
 		case <-late:
 			late = nil
 		}
@@ -243,7 +251,7 @@ func (h *holder) await(woken, asked <-chan os.Signal) *End {
 // ended writes that Claude Code has ended, or never began, as the last thing
 // the status says.
 func (h *holder) ended(how *End) {
-	h.status.State, h.status.End = StateEnded, how
+	h.status.State, h.status.Asks, h.status.End = StateEnded, nil, how
 	h.write()
 }
 
@@ -272,15 +280,19 @@ func (h *holder) send(line []byte) { h.unsent = append(h.unsent, line) }
 
 // show notes the state, and has the groups looked at while a turn runs. Idle
 // is a session with nothing left to do: the daemon must not nudge or end it
-// between two mails.
+// between two mails. That it waits for an answer goes by the questions that are
+// open here: Claude Code says so of one that was refused at once, too.
 func (h *holder) show() {
-	state := h.told
-	if state == StateIdle && h.busy() {
+	state, cards := h.told, h.cards()
+	switch {
+	case len(h.open) > 0:
+		state = StateAsking
+	case state == StateAsking, state == StateIdle && h.busy():
 		state = StateRunning
 	}
 	h.groups.busy.Store(state != StateIdle)
-	if h.status.State != state {
-		h.status.State = state
+	if h.status.State != state || !slices.Equal(h.status.Asks, cards) {
+		h.status.State, h.status.Asks = state, cards
 		h.write()
 	}
 }
@@ -339,11 +351,9 @@ func (h *holder) hear(line []byte) {
 	case EventRun:
 		h.started = append(h.started, e.Text)
 	case EventQuestion:
-		why := cannotAsk
-		if e.Question.Helper {
-			why = helperCannotAsk
-		}
-		h.send(Deny(e.Question, why))
+		h.ask(e.Question)
+	case EventWithdrawn:
+		h.withdrawn(e.Request)
 	case EventAsked:
 		h.send(NotSupported(e.Request))
 	case EventTurnEnd:
@@ -357,6 +367,7 @@ func (h *holder) hear(line []byte) {
 		if !h.states { // else the state comes in a line of its own
 			h.told = StateIdle
 		}
+		h.over(every)
 		h.turnEnded(e.Turn)
 		h.pump()
 	}

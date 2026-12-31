@@ -1028,7 +1028,7 @@ func printInboxEvent(w io.Writer, e store.Event, member, home string, delivered 
 		emoji, _ := e.Data["emoji"].(string)
 		preview, _ := e.Data["preview"].(string)
 		fmt.Fprintf(w, "%6d %s  %s by %s on your mail %d: %s\n", e.Seq, e.At.Local().Format("01-02 15:04"),
-			store.Letters(emoji), store.Letters(e.Actor), reactedTo(e), store.Letters(preview))
+			store.Letters(emoji), store.Letters(e.Actor), seqIn(e, "seq"), store.Letters(preview))
 	case "hook":
 		printHookDelivery(w, e, member, home, delivered)
 	case "timer":

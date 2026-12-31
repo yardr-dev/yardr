@@ -271,7 +271,8 @@ func (r *Runner) Alive(_ context.Context, handle map[string]any) (bool, error) {
 	return alive, nil
 }
 
-// Status is idle or working, and "" once the holder is gone.
+// Status is idle, working or, while the operator is asked for a permission,
+// blocked, and "" once the holder is gone.
 func (r *Runner) Status(ctx context.Context, handle map[string]any) (string, error) {
 	if alive, err := r.Alive(ctx, handle); !alive {
 		return "", err
@@ -283,8 +284,19 @@ func (r *Runner) Status(ctx context.Context, handle map[string]any) (string, err
 		return "", err
 	case s.State == StateIdle:
 		return "idle", nil
+	case s.State == StateAsking:
+		return "blocked", nil
 	}
 	return "working", nil
+}
+
+// OpenAsk is the first card the session waits for (dispatch.OwnAsker).
+func (r *Runner) OpenAsk(_ context.Context, handle map[string]any) uint64 {
+	d, _ := holderOf(handle)
+	if s, err := d.Status(); err == nil && len(s.Asks) > 0 {
+		return s.Asks[0]
+	}
+	return 0
 }
 
 func (r *Runner) Nudge(_ context.Context, handle map[string]any, text string) error {

@@ -1033,3 +1033,44 @@ func TestCrewBlockedAtAKnownDialogIsLookedAt(t *testing.T) {
 		t.Fatalf("%d nudges once the dialog is gone; want the waiting mail's one", got-before)
 	}
 }
+
+// ownAsker is a runner whose sessions put their questions to the operator
+// themselves.
+type ownAsker struct {
+	*notifyRunner
+	ask uint64
+}
+
+func (o ownAsker) OpenAsk(context.Context, map[string]any) uint64 { return o.ask }
+
+// A session that asks the operator itself is told of once, with no card of the
+// daemon's, and nobody is sent to a pane it does not have.
+func TestCrewBlockedOnAnAskOfItsOwn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for ask, want := range map[uint64]string{
+		7: "; a card waits among your decisions",
+		0: "; no card for it is among your decisions: run yardr crew restart yardmaster",
+	} {
+		s, n, d, _ := blockedSetupOn(t, "jo", func(n *notifyRunner) dispatch.Runner { return ownAsker{n, ask} })
+		n.crewRunner.show("Allow it?\n❯ 1. Yes\n  2. No")
+		for _, after := range []time.Duration{6 * time.Minute, 7 * time.Minute} {
+			dispatch.SetClock(d, func() time.Time { return time.Now().Add(after) })
+			must(t, d.Reconcile(ctx))
+		}
+		mails, tells := mailsTo(t, s, "jo"), journalTells(t, s, journalOf(t, s))
+		if len(mails) != 1 || len(tells) != 1 {
+			t.Fatalf("ask %d: %d mails and %d tells, want one of each", ask, len(mails), len(tells))
+		}
+		text, _ := mails[0].Data["text"].(string)
+		if !strings.HasSuffix(text, want) || !strings.Contains(text, "for an answer about a permission") || strings.Contains(text, "pane") {
+			t.Errorf("ask %d: mail %q, want it to end %q and to name no pane", ask, text, want)
+		}
+		if len(openAsks(t, s)) != 0 || cardMark(t, s) != nil {
+			t.Errorf("ask %d: a card of the daemon's was put", ask)
+		}
+		if got := tells[0].Data["ask"]; ask != 0 && got != float64(ask) || ask == 0 && got != nil {
+			t.Errorf("ask %d: the event names ask %v", ask, got)
+		}
+	}
+}

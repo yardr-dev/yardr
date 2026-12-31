@@ -67,6 +67,13 @@ type InboxTaker interface {
 	TakeInbox(ctx context.Context, handle map[string]any, through uint64) error
 }
 
+// OwnAsker is a runner whose sessions put what they wait for to the operator
+// themselves, as an ask. OpenAsk is the ask a blocked session waits for, 0
+// where none stands.
+type OwnAsker interface {
+	OpenAsk(ctx context.Context, handle map[string]any) uint64
+}
+
 // DirectNudger submits a short message to a running session without
 // waiting for the agent to start on it (herdr submits it itself). It is
 // the delivery for a pane that shows no prompt of its harness, where

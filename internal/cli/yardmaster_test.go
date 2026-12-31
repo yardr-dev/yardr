@@ -81,10 +81,10 @@ func TestInitKeepsAYardmasterOfAnotherName(t *testing.T) {
 }
 
 // Help lists every public command and flag yardr takes. The server injects
-// the hidden --bead flag when it carries a general tool install card. Three
+// the hidden --bead flag when it carries a general tool install card. Four
 // commands are out of help: yardr pack, which still runs and says so, since a
-// person is to type yardr line and yardr connector; and yardr stream-hold and
-// yardr stream-inbox, which yardr starts and nobody types.
+// person is to type yardr line and yardr connector; and yardr stream-ask, yardr
+// stream-hold and yardr stream-inbox, which yardr starts and nobody types.
 func TestHelpListsEveryCommandAndFlag(t *testing.T) {
 	t.Parallel()
 	beadHidden := 0
@@ -118,8 +118,8 @@ func TestHelpListsEveryCommandAndFlag(t *testing.T) {
 		}
 	}
 	walk((&app{st: storetest.New(t), actor: "me"}).rootCmd())
-	if !slices.Equal(hidden, []string{"yardr pack", "yardr stream-hold", "yardr stream-inbox"}) {
-		t.Errorf("hidden commands = %v, want yardr pack, yardr stream-hold and yardr stream-inbox alone", hidden)
+	if !slices.Equal(hidden, []string{"yardr pack", "yardr stream-ask", "yardr stream-hold", "yardr stream-inbox"}) {
+		t.Errorf("hidden commands = %v, want yardr pack, yardr stream-ask, yardr stream-hold and yardr stream-inbox alone", hidden)
 	}
 	if beadHidden != len(installPaths) {
 		t.Errorf("saw hidden --bead flag on %d install commands, want %d (%v)", beadHidden, len(installPaths), installPaths)

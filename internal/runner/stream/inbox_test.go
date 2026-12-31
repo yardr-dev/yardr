@@ -414,7 +414,8 @@ func TestAnAnswerWaitsForTheServer(t *testing.T) {
 }
 
 // yard is a stand-in for yardr whose errands end once the file go is in dir,
-// and fail while the file down is there. It leaves in dir what it was asked.
+// and fail while the file down is there, as the first wait for a card does. It
+// leaves in dir what it was asked.
 func yard(t *testing.T) (bin, dir string) {
 	t.Helper()
 	dir = t.TempDir()
@@ -425,6 +426,8 @@ echo "$* <$(cat)>" >>asked
 [ ! -e down ] || { echo no server >&2; exit 1; }
 case "$2" in
 next) if mkdir handed 2>/dev/null; then echo '{"seq":7,"answer":true,"text":"talk hello"}'; else echo '{}'; fi;;
+put) echo '{"ask":5}';;
+wait) mkdir waited 2>/dev/null && exit 1; echo '{"allow":true}';;
 answer) echo $$ >pid; while [ ! -e go ]; do sleep 0.02; done; echo sent >>sent;;
 esac
 `), 0o700))

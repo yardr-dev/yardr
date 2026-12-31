@@ -523,12 +523,12 @@ sessions](#conversation-sessions).
 
 What is different from a pane:
 
-- **It cannot ask for a permission yet.** A call that needs one is refused, and
-  the agent is told that it cannot ask and to say what it would have done. So
-  give it a permission preset or `args` that allow what it works with, `yardr`
-  itself first: a member that may not run it cannot read its prime or answer
-  its mail. An allow rule names `yardr` by the path its first prompt does, with
-  links resolved.
+- **It asks for a permission with a card.** A call that needs one waits for [your
+  answer](#how-a-member-over-the-stream-asks-for-a-permission), and the member
+  with it. So give it a permission preset or `args` that allow what it works
+  with, `yardr` itself first: a member that may not run it asks you before it
+  can read its prime. An allow rule names `yardr` by the path its first prompt
+  does, with links resolved.
 - **There is nothing to look into and nothing to type in.** `yardr crew show`
   says whether it works or is idle, and its journal what it did.
 - **Nobody is asked whether a folder is trusted.** Under `claude -p`, Claude
@@ -580,6 +580,41 @@ its mails is not completed.
 `yardr crew show` says `working` until the last answer is sent. If the server
 does not answer, sending is tried again for five minutes; after that the mail
 stays unread.
+
+### How a member over the stream asks for a permission
+
+A call that Claude Code would ask about in a pane becomes a card among the
+operator's decisions, on the member's journal. It shows what is to run, whole:
+a short command on the card itself, anything else in the file `permission.txt`
+on it, with every field the call has. A character that nobody can see, such as
+one that turns the direction of the text, is written as a code like
+`\u{202e}`. The purpose the agent gave stands on a line of its own.
+
+- **Allow once** runs the call as the card shows it, this one time. There is no
+  "always": what a member may do without asking stands in its preset and `args`.
+- **No** tells the agent so, with the words you add. It does without the call or
+  says what it would have done.
+- **You decide**, which is on every card, counts as No here, and so does
+  declining the card or taking it back.
+- An answer from another yard, where `yardr peer trust` gives you reach, counts
+  only for a card that shows the command itself: the copy there has no file,
+  so Allow once to a card with `permission.txt` is a No.
+
+Only the operator can answer, and the member cannot. The card waits for as long
+as nobody does, also when it was put aside, and no silence is ever a yes. New
+mail stays unread until then, and the status in `yardr crew show --json` is
+`blocked`. After five minutes, or one where a person's mail waits, the operator
+is mailed once.
+
+Calls that the agent makes side by side have a card each. A card is taken back
+when its question is over: Claude Code withdrew it, the turn was stopped, or the
+session ended or was restarted. A session whose process was killed leaves its
+card until the member's next session starts.
+
+Two things are refused without a card: a call of a helper agent, and Claude
+Code's own way to let a person choose (`AskUserQuestion`). The agent is told to
+ask in its answer, or with `yardr bead ask`. If the server does not answer for
+five minutes when a card is to be put, the call is refused as well.
 
 Whether a Claude subscription may be used this way is Anthropic's to say, and
 it has not said so for programs other people run. Until it has, use an API key

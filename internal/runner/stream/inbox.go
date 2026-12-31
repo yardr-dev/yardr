@@ -77,14 +77,16 @@ func (h *holder) busy() bool {
 	return h.turn != nil || len(h.queue) > 0 || h.through > 0 || h.out != nil || len(h.errands) > 0
 }
 
-// answering says whether what a turn came to is not in the store yet.
+// answering says whether what a turn came to is not in the store yet, or a card
+// stands there whose question is over.
 func (h *holder) answering() bool {
-	return h.out != nil && h.out.do != errandNext || len(h.errands) > 0
+	return h.carding || h.stale || h.out != nil && h.out.do != errandNext || len(h.errands) > 0
 }
 
 // beginNothing leaves only the errands of turns that have ended.
 func (h *holder) beginNothing() {
 	h.ending, h.unsent, h.queue, h.through = true, nil, nil, 0
+	h.over(every)
 }
 
 // pump begins what is due next. Claude Code gets one message at a time, since
@@ -193,22 +195,28 @@ func (h *holder) goOn(e errand) {
 func (h *holder) try(args []string, in string) ([]byte, error) {
 	for until := time.Now().Add(h.tryFor); ; {
 		ctx, cancel := context.WithTimeout(h.ctx, tryWait)
-		cmd := exec.CommandContext(ctx, h.yard, args...)
-		said := &tail{}
-		cmd.Env, cmd.Stdin, cmd.Stderr, cmd.WaitDelay = h.env, strings.NewReader(in), said, time.Second
-		out, err := cmd.Output()
+		out, err := h.yardr(ctx, args, in)
 		cancel()
-		if err == nil {
-			return out, nil
-		}
-		if h.ctx.Err() != nil || !time.Now().Before(until) {
-			return nil, fmt.Errorf("yardr %s: %w: %s", strings.Join(args, " "), err, said)
+		if err == nil || h.ctx.Err() != nil || !time.Now().Before(until) {
+			return out, err
 		}
 		select {
 		case <-h.ctx.Done():
 		case <-time.After(h.tryEvery):
 		}
 	}
+}
+
+// yardr runs yardr as the member, once.
+func (h *holder) yardr(ctx context.Context, args []string, in string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, h.yard, args...)
+	said := &tail{}
+	cmd.Env, cmd.Stdin, cmd.Stderr, cmd.WaitDelay = h.env, strings.NewReader(in), said, time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("yardr %s: %w: %s", strings.Join(args, " "), err, said)
+	}
+	return out, nil
 }
 
 // returned deals with the end of the errand that was out.

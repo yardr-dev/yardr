@@ -172,7 +172,10 @@ it lists every exported name with its comment, faster than grepping.
   the session's handle alone. It also hands the member its inbox and sends what
   a turn ends with (`inbox.go`), through a hidden subcommand it runs as the
   member, `yardr stream-inbox` (`internal/cli/streaminbox.go`), which holds the
-  rules of who is answered. `Runner` (`runner.go`) runs crew members with it,
+  rules of who is answered, and puts a call that needs a permission to the
+  operator (`asks.go`) through another, `yardr stream-ask`
+  (`internal/cli/streamask.go`), which holds what the card shows and what counts
+  as a yes. `Runner` (`runner.go`) runs crew members with it,
   and no beads: what a session is started with it asks of the herdr runner
   (`herdr.CrewLaunch`), which it imports.
 - `scripttest`: stand-in scripts for tests (one launcher, symlinks to it), and

@@ -83,7 +83,10 @@ type Status struct {
 	// the try before it.
 	Resumed int    `json:"resumed,omitempty"`
 	State   string `json:"state"`
-	Turn    *Turn  `json:"turn,omitempty"` // how the last turn ended
+	// Asks are the cards with the operator that wait for an answer. What was
+	// answered never stands here, since the agent can write this file.
+	Asks []uint64 `json:"asks,omitempty"`
+	Turn *Turn    `json:"turn,omitempty"` // how the last turn ended
 	// Turns counts the turns that ended well. Turn does not say whether there
 	// was one: a session that cannot be resumed ends in a failed turn too.
 	Turns int  `json:"turns,omitempty"`

@@ -48,6 +48,16 @@ func TestMain(m *testing.M) {
 			os.Exit(0)
 		case "starter":
 			starter(os.Args[2], os.Args[3])
+		case AskSubcommand:
+			if os.Getenv("YARDR_CREW") == "" { // a holder that is no member's
+				os.Exit(0)
+			}
+			code := Yardr(os.Args[1:])
+			// The first put is cut off after it has written, where a test asks so.
+			if dir := os.Getenv("STANDIN_CUT"); dir != "" && os.Args[2] == askPut && os.Mkdir(dir, 0o700) == nil {
+				code = 1
+			}
+			os.Exit(code)
 		case InboxSubcommand, "inbox", "reply", "react":
 			os.Exit(Yardr(os.Args[1:]))
 		}
@@ -73,7 +83,13 @@ const claudeSession = "11111111-2222-4333-8444-555555555555"
 
 func launch(home, dir string) Launch {
 	return Launch{Bin: self(), Home: home, Session: "s1", Claude: claudeSession,
-		Argv: []string{self(), "standin", dir}, Dir: dir, Env: os.Environ()}
+		Argv: []string{self(), "standin", dir}, Dir: dir, Env: noYard(os.Environ())}
+}
+
+// noYard is environ without the yard it may name: what a holder runs must not
+// reach the yard of whoever runs the tests.
+func noYard(environ []string) []string {
+	return slices.DeleteFunc(slices.Clone(environ), func(kv string) bool { return strings.HasPrefix(kv, "YARDR_CREW") })
 }
 
 func self() string {
@@ -150,9 +166,11 @@ func standin(dir string) {
 			} `json:"content"`
 		} `json:"message"`
 		Response struct {
+			ID       string `json:"request_id"`
 			Response struct {
-				Behavior string `json:"behavior"`
-				Message  string `json:"message"`
+				Behavior string          `json:"behavior"`
+				Message  string          `json:"message"`
+				Input    json.RawMessage `json:"updatedInput"`
 			} `json:"response"`
 		} `json:"response"`
 	}
@@ -282,6 +300,48 @@ func standin(dir string) {
 		case "ask":
 			ask("")
 			done()
+		case "permit":
+			// The rest is a list of requests, asked side by side as p0, p1 and so
+			// on. What comes of each goes into the file answers. The first is
+			// withdrawn once the file withdraw is there.
+			var requests []json.RawMessage
+			if err := json.Unmarshal([]byte(rest), &requests); err != nil {
+				panic(err)
+			}
+			state("requires_action")
+			open := map[string]bool{}
+			for i, r := range requests {
+				id := fmt.Sprintf("p%d", i)
+				open[id] = true
+				say(`{"type":"control_request","request_id":"` + id + `","request":` + string(r) + `}`)
+			}
+			interrupted := false
+			for len(open) > 0 && !interrupted {
+				select {
+				case l, ok := <-lines:
+					if !ok {
+						return
+					}
+					if a := l.Response; open[a.ID] {
+						delete(open, a.ID)
+						if f, err := os.OpenFile(filepath.Join(dir, "answers"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+							fmt.Fprintf(f, "%s %s %s%s\n", a.ID, a.Response.Behavior, string(a.Response.Input), a.Response.Message)
+							f.Close()
+						}
+					}
+					interrupted = l.Request.Subtype == "interrupt"
+				case <-time.After(10 * time.Millisecond):
+					if os.Remove(filepath.Join(dir, "withdraw")) == nil {
+						delete(open, "p0")
+						say(`{"type":"control_cancel_request","request_id":"p0"}`)
+					}
+				}
+			}
+			if interrupted {
+				say(`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["interrupted"]}`)
+			} else {
+				done()
+			}
 		case "helper":
 			ask(`,"parent_tool_use_id":"t1"`)
 			done()

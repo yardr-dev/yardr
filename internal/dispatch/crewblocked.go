@@ -54,7 +54,8 @@ const crewTellLookback = 1000
 //
 // A card, once put, is carried on every pass that finds the session live,
 // blocked or not, so a person's pick is acted on and a card whose dialog is
-// gone is taken back.
+// gone is taken back. A session that asks the operator itself (OwnAsker) gets
+// no card here, and its tell names the one it put.
 func (d *Dispatcher) crewBlocked(ctx context.Context, runner Runner, s *memberSession, status string) {
 	mark := dialogMarkOf(s.st.Handle)
 	if status != "blocked" {
@@ -92,13 +93,25 @@ func (d *Dispatcher) crewBlocked(ctx context.Context, runner Runner, s *memberSe
 	if blockedFor < DefaultCrewBlockedLimit && waiting.seq == 0 {
 		return
 	}
-	tail, readErr := d.blockedTail(ctx, runner, s)
-	line := fmt.Sprintf("%s's %s has been blocked for %s; answer it in its pane, or run %s",
-		s.member.Name, s.what(), round(blockedFor), s.restartCmd())
-	operator := d.operatorName(ctx)
+	var tail, line string
+	var readErr error
 	var card uint64
+	operator := d.operatorName(ctx)
+	asker, asksItself := runner.(OwnAsker)
+	if asksItself {
+		card = asker.OpenAsk(ctx, s.st.Handle)
+		line = fmt.Sprintf("%s's %s has waited %s for an answer about a permission",
+			s.member.Name, s.what(), round(blockedFor))
+		if card == 0 {
+			line += "; no card for it is among your decisions: run " + s.restartCmd()
+		}
+	} else {
+		tail, readErr = d.blockedTail(ctx, runner, s)
+		line = fmt.Sprintf("%s's %s has been blocked for %s; answer it in its pane, or run %s",
+			s.member.Name, s.what(), round(blockedFor), s.restartCmd())
+	}
 	switch {
-	case operator == "":
+	case operator == "" || asksItself:
 	case mark != nil && mark.spell == start:
 		// Put on an earlier pass of this spell, whose mail then failed.
 		card = mark.ask
