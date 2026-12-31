@@ -133,6 +133,7 @@ if [ "$how" = unsigned ]; then
   asks() { screens | grep -qiE 'select login method|paste code here|log in|sign in'; }
   check "a pane shows Claude Code at its sign-in" within 120 asks
   screens | show
+  note "herdr lists: $(in_yard herdr --session yardr-trial workspace list | jq -c '[.result.workspaces[].label]')"
   check "the bead has a worktree" test -f "$folder/data/yard/worktrees/sample/$bead/notes.txt"
   in_yard yardr session list | show
 else

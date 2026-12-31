@@ -7,6 +7,11 @@ if [ "$YARDR_STAGE" = new ]; then
   git add notes.txt
   # The yard's hook takes this trailer out and puts its own on.
   git commit -q -m "Add the line two" -m "Signed-off-by: stand-in <stand-in@example.invalid>"
+  # The commit as the hook left it: without it the stage goes no further.
+  message=$(git log -1 --format=%B)
+  echo "$message"
+  echo "$message" | grep -q "^Yardr-Bead: $YARDR_BEAD"
+  if echo "$message" | grep -q '^Signed-off-by:'; then exit 1; fi
 fi
 "$YARDR_BIN" bead note "$YARDR_BEAD" "The stand-in was here, in $YARDR_STAGE."
 "$YARDR_BIN" bead "done" "$YARDR_BEAD"
