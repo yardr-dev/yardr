@@ -112,12 +112,15 @@ type proc struct {
 	done  chan struct{} // closed when the last line was handled
 }
 
+// ownGroup starts a program in a group of its own, so that ending the group
+// also reaches what the program started in it.
+var ownGroup = &syscall.SysProcAttr{Setpgid: true}
+
 // startProc starts argv and calls handle, in order, with each line it prints.
 func startProc(argv, env []string, dir string, rec *Record, handle func(json.RawMessage), gone func()) (*proc, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env = dir, env
-	// A group of its own, so that Close also reaches what the agent started.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.SysProcAttr = ownGroup
 	cmd.WaitDelay = 2 * time.Second // a child of its own may hold its stderr open
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

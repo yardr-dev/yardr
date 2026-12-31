@@ -1,7 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -10,59 +13,67 @@ import (
 )
 
 // family is the process groups an agent's commands run in. Claude Code gives
-// each command a group of its own, and one that a command leaves behind loses
-// its parent, so neither the agent's group nor its children name them all at
-// the end. They are noted while they run.
+// each command a group of its own, and what a command leaves in the
+// background loses its parent, so neither the agent's group nor its children
+// name them all at the end. The agent's shell is therefore a script that
+// writes down its group and becomes the real shell.
 type family struct {
-	agent int
+	dir   string // of the script and of the list it writes
+	shell string // the script
 	list  func() []process
-	soon  chan struct{}
 	stop  chan struct{}
 
 	mu     sync.Mutex
+	agent  int
+	read   int // bytes of the list
 	groups map[int]bool
 }
 
 type process struct{ pid, parent, group int }
 
-// A command is looked for closely just after it may start, since a shell that
-// puts something in the background and ends is there for a moment only.
 const (
 	familyEvery = 2 * time.Second
-	familyClose = 50 * time.Millisecond
-	familyLooks = 40
 	familyMercy = time.Second // between being asked to end and being killed
 )
 
-func watchFamily(agent int) *family {
-	f := &family{agent: agent, list: processes, soon: make(chan struct{}, 1), stop: make(chan struct{}), groups: map[int]bool{}}
+// newFamily makes the script for shell, the person's own where Claude Code
+// takes it.
+func newFamily(shell string) (*family, error) {
+	if name := filepath.Base(shell); name != "bash" && name != "zsh" {
+		shell = "/bin/bash"
+	}
+	dir, err := os.MkdirTemp("", "acp-trial-")
+	if err != nil {
+		return nil, err
+	}
+	f := &family{dir: dir, shell: filepath.Join(dir, filepath.Base(shell)), list: processes, stop: make(chan struct{}), groups: map[int]bool{}}
+	script := fmt.Sprintf("#!/bin/sh\necho $$ >>\"${0%%/*}/groups\"\nexec %s \"$@\"\n", shell)
+	if err := os.WriteFile(f.shell, []byte(script), 0o700); err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
+	return f, nil
+}
+
+// watch follows the family of the process agent, until close.
+func (f *family) watch(agent int) {
+	f.agent = agent
 	go func() {
-		looks := 0
 		for {
-			wait := familyEvery
-			if looks > 0 {
-				looks--
-				wait = familyClose
-			}
 			select {
 			case <-f.stop:
 				return
-			case <-f.soon:
-				looks = familyLooks
-			case <-time.After(wait):
+			case <-time.After(familyEvery):
+				f.look()
 			}
-			f.look()
 		}
 	}()
-	return f
 }
 
-// started says that a command is about to run.
-func (f *family) started() {
-	select {
-	case f.soon <- struct{}{}:
-	default:
-	}
+func (f *family) close() {
+	close(f.stop)
+	f.end()
+	os.RemoveAll(f.dir)
 }
 
 // look adds the groups that run now, and forgets one with nobody left in it:
@@ -70,6 +81,13 @@ func (f *family) started() {
 func (f *family) look() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	written, _ := os.ReadFile(filepath.Join(f.dir, "groups")) // none before the first command
+	for _, word := range strings.Fields(string(written[f.read:])) {
+		if group, err := strconv.Atoi(word); err == nil && group > 1 {
+			f.groups[group] = true
+		}
+	}
+	f.read = len(written)
 	all := f.list()
 	if all == nil {
 		return len(f.groups) // the list failed: what is known stays known
@@ -100,7 +118,7 @@ func (f *family) look() int {
 // end stops every group but the agent's own and waits until they are gone.
 func (f *family) end() {
 	f.signal(syscall.SIGTERM)
-	for deadline := time.Now().Add(familyMercy); time.Now().Before(deadline); time.Sleep(familyClose) {
+	for deadline := time.Now().Add(familyMercy); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if f.look() == 0 {
 			return
 		}

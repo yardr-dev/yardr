@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/term"
 )
 
 // chatFlags hold Claude Code to what a crew member may do. No settings are
@@ -50,6 +52,7 @@ type chatOptions struct {
 	rec                          *Record
 	in                           io.Reader // the terminal, when nil
 	out                          io.Writer
+	every, quiet                 time.Duration // a test's, for postEvery and quiet
 }
 
 // runChat holds a chat with the crew member until the person ends it.
@@ -85,6 +88,10 @@ func runChat(ctx context.Context, o chatOptions) error {
 		session = ""
 	}
 	c := newChat(o.crew, k)
+	c.quiet = cmp.Or(o.quiet, quiet)
+	if width, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
+		c.resize(width) // what is printed before the first message about it
+	}
 	if session == "" {
 		if err := k.change(func(k *kept) { k.Session, k.Handed = "", 0 }); err != nil {
 			return err
@@ -96,16 +103,19 @@ func runChat(ctx context.Context, o chatOptions) error {
 		c.prime = strings.ReplaceAll(prime, "mail from "+m.Serves+":", "mail from the person you serve:") + chatNote
 	}
 
-	agent := newStream(append(o.argv[:len(o.argv):len(o.argv)], chatFlags...), childEnv(o.yardr, o.yard, o.crew, o.home, o.env), filepath.Join(o.dir, "work"), o.rec)
+	family, err := newFamily(os.Getenv("SHELL"))
+	if err != nil {
+		return err
+	}
+	defer family.close() // after the agent's own end, for what that left behind
+	env := childEnv(o.yardr, o.yard, o.crew, o.home, append([]string{"SHELL=" + family.shell}, o.env...))
+	agent := newStream(append(o.argv[:len(o.argv):len(o.argv)], chatFlags...), env, filepath.Join(o.dir, "work"), o.rec)
 	defer agent.Close()
 	if c.session, err = agent.Open(session); err != nil {
 		return err
 	}
 	c.agent, c.resumed = agent, session != ""
-	family := watchFamily(agent.cmd.Process.Pid)
-	defer family.end() // again, for what the agent's end left behind
-	defer close(family.stop)
-	c.runs = family.started
+	family.watch(agent.cmd.Process.Pid)
 
 	options := []tea.ProgramOption{tea.WithOutput(o.out)}
 	if o.in != nil {
@@ -113,6 +123,7 @@ func runChat(ctx context.Context, o chatOptions) error {
 	}
 	program := tea.NewProgram(c, options...)
 	p := newPost(crew, person, m.Serves, k, func(msg any) { program.Send(msg) })
+	p.every = cmp.Or(o.every, postEvery)
 	c.post = p
 	texts, err := p.history(ctx, 6)
 	if err != nil {
@@ -179,8 +190,8 @@ type chat struct {
 	agent chatAgent
 	post  *post
 	keep  *keep
-	runs  func() // called when a command is let through
 	now   func() time.Time
+	quiet time.Duration
 
 	prime   string // goes in front of the first message of a new session
 	session string
@@ -218,7 +229,7 @@ func newChat(crew string, k *keep) *chat {
 	in := textinput.New()
 	in.Prompt = "> "
 	in.Focus()
-	c := &chat{crew: crew, keep: k, runs: func() {}, now: time.Now, input: in, state: stateIdle}
+	c := &chat{crew: crew, keep: k, now: time.Now, quiet: quiet, input: in, state: stateIdle}
 	c.resize(80)
 	return c
 }
@@ -309,7 +320,7 @@ func (c *chat) answer(key string, before time.Time) {
 	if key != "y" && key != "n" {
 		return
 	}
-	if since := c.keyAt; since.Sub(c.askedAt) < quiet || since.Sub(before) < quiet {
+	if since := c.keyAt; since.Sub(c.askedAt) < c.quiet || since.Sub(before) < c.quiet {
 		return
 	}
 	a, choice := c.asks[0], c.asks[0].Choices[0]
@@ -318,7 +329,6 @@ func (c *chat) answer(key string, before time.Time) {
 		c.print(quietStyle, "No.")
 	} else {
 		c.print(quietStyle, "Yes, this once.")
-		c.runs()
 	}
 	c.gap()
 	c.try(c.agent.Answer(a, choice))

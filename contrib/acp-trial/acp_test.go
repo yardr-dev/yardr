@@ -8,13 +8,25 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
 
-// TestMain lets the test binary be the agent it is tested against.
+// TestMain lets the test binary be the agent and the yardr it is tested
+// against.
 func TestMain(m *testing.M) {
-	if os.Getenv("ACP_TRIAL_STANDIN") != "" {
+	if filepath.Base(os.Args[0]) == "yardr" {
+		// Not a return: the race detector has a program wait a second as it
+		// ends, and a chat runs yardr many times.
+		syscall.Exit(standInYardr(os.Args[1:]))
+	}
+	switch os.Getenv("ACP_TRIAL_STANDIN") {
+	case "":
+	case "stream":
+		standInStream()
+		return
+	default:
 		standIn()
 		return
 	}
