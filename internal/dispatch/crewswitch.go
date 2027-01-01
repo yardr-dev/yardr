@@ -3,6 +3,7 @@ package dispatch
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -122,7 +123,11 @@ func (d *Dispatcher) endLeftStart(ctx context.Context, s *memberSession) error {
 	if s.member.RunnerOf(left) == s.member.Runner {
 		return nil
 	}
-	if err := d.runnerOf(s.member, left).Stop(ctx, left); err != nil {
+	runner := d.runnerOf(s.member, left)
+	if runner == nil {
+		return s.leftOnOther(left, errors.New("this daemon does not have that runner"))
+	}
+	if err := runner.Stop(ctx, left); err != nil {
 		return s.leftOnOther(left, err)
 	}
 	d.dropHome(crewHomeKey(s.member.Name, s.user))

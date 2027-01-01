@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -143,5 +144,42 @@ func TestRunnerSwitchEndsALeftStart(t *testing.T) {
 	y.pass()
 	if sf.stops != 1 || y.f.n != 1 || !crewMember(t, y).Live() {
 		t.Fatalf("stream stops %d, herdr starts %d", sf.stops, y.f.n)
+	}
+}
+
+// A daemon without the runner that has a member's session, or what a start
+// left, leaves both as they are and goes on with its other members.
+func TestCrewSessionOnARunnerTheDaemonLacks(t *testing.T) {
+	t.Parallel()
+	for _, left := range []bool{false, true} {
+		y, _ := runnerYard(t)
+		var reported strings.Builder
+		y.d.Log = slog.New(slog.NewTextHandler(&reported, nil))
+		if left {
+			must(t, y.CrewStartingFor(y.ctx, "yardmaster", "", map[string]any{"runner": store.StreamRunner, "agent": "left"}))
+		} else {
+			y.to(store.StreamRunner)
+			y.pass()
+		}
+		_, err := y.own.PutCrew(y.ctx, store.CrewMember{Name: "clerk", Runner: "herdr", Enabled: true, Config: map[string]any{"kind": "claude"}}, "jo")
+		must(t, err)
+		if !left {
+			y.to("herdr")
+		}
+		delete(y.d.Runners, store.StreamRunner)
+		y.pass()
+		y.pass()
+		clerk, err := y.GetCrew(y.ctx, "clerk")
+		must(t, err)
+		if m := crewMember(t, y); !clerk.Live() || y.f.n != 1 || m.Live() == left {
+			t.Errorf("left %v: %d starts in a pane, the clerk live %v, the member %+v", left, y.f.n, clerk.Live(), m)
+		}
+		wantReport := "its session is on the runner stream, which this daemon does not have"
+		if left {
+			wantReport = "none is started on the herdr one: this daemon does not have that runner"
+		}
+		if !strings.Contains(reported.String(), wantReport) {
+			t.Errorf("left %v: the missing runner was not reported with %q: %s", left, wantReport, reported.String())
+		}
 	}
 }

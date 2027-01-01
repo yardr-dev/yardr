@@ -986,19 +986,23 @@ PATH and sit dead in a running session (a binary behind a system dialog
 nobody sees, a CLI at "Not logged in"), and herdr reads any process of the
 harness's name as an idle agent. The yardmaster counts as up once its first
 prompt was delivered and it answered: herdr reports the agent working, or
-the pane shows output below the prompt.
+the pane shows output below the prompt. A yardmaster over [Claude Code's
+stream](crew.md#over-claude-codes-stream) has no pane: it counts as up while
+its last turn has not failed, once a turn has ended well or it has run a
+command.
 
 When the yardmaster is up, yardr prints where it is, as `herdr agent list` and
 `yardr crew show <yardmaster> --json` name it: the agent
 (`<yard>-<yardmaster>`), the workspace's label (`<yard> <yardmaster>`) and id,
 the tab and the pane; and how to get there: `herdr agent focus <agent>` brings
 its pane to the front in herdr, `herdr agent attach <agent>` opens it from any
-other terminal. The form then asks how to go on with the rest of the setup:
-"Talk to the yardmaster" or "Keep going here" ([setup.md](setup.md)). The
-first opens `yardr chat` on the yardmaster in the same terminal
-([chat.md](chat.md#from-the-onboarding)); the second is `yardr setup`, in the
-same run. `yardr init --start` in a terminal does not ask that and opens the
-chat.
+other terminal. One over the stream is in no pane: yardr says so, and names
+`yardr chat` and the path of the session's log. The form then asks how to go on
+with the rest of the setup: "Talk to the yardmaster" or "Keep going here"
+([setup.md](setup.md)). The first opens `yardr chat` on the yardmaster in the
+same terminal ([chat.md](chat.md#from-the-onboarding)); the second is
+`yardr setup`, in the same run. `yardr init --start` in a terminal does not
+ask that and opens the chat.
 
 The yardmaster `yardr init` adds has `greet=<operator>` in its config. The first
 prompt of a crew member with that key, in its first session only, asks it to
@@ -1019,19 +1023,22 @@ mail goes to the operator, so yardr says who the chat is for and how to open
 it as them (`--actor <operator>`), and the form's "Talk to the yardmaster" then
 brings the yardmaster's pane to the front as `--no-chat` does: herdr focuses a
 pane for any process that asks over its socket, and in a terminal outside
-herdr yardr adds that herdr has to be opened to see it.
+herdr yardr adds that herdr has to be opened to see it. Over the stream there
+is no pane to bring: both print that, with the path of the log.
 
 When the yardmaster is not up, yardr says why the wait ended (the time is up;
 the daemon gave up after five failed starts; a start failed with herdr or the
 harness not on PATH, which no waiting brings; the daemon ended; the yardmaster
 is disabled), what is known (which program is missing, and for herdr the
 command that runs its own installer, with its page, as `yardr doctor` gives it;
-the reason of the last failed start, the last lines of the yardmaster's pane,
-where the daemon logs) and how to go on. Of a session that runs without an answer, and of a start
-that failed with every program there, what is known has one more line: what
-one real call to the harness outside a pane came to, made once after the
+the reason of the last failed start, the last lines of the yardmaster's pane
+(over the stream, what Claude Code said when its turn failed), where the daemon
+logs) and how to go on. Of a session that runs without an answer, and of a
+start that failed with every program there, what is known has one more line:
+what one real call to the harness outside a pane came to, made once after the
 failure, with a terminal or without; how to go on says what that usually
-means, where it tells. `yardr init --start` then exits 1. The form opens no chat,
+means, where it tells. A session over the stream that runs without an answer
+gets no such line: its turn was that call. `yardr init --start` then exits 1. The form opens no chat,
 since nobody is there to answer in it: it prints what
 [`yardr doctor`](doctor.md) says of the yard (its `FAULT` lines and the
 yardmaster's own line, and for a session that runs without an answer the note
@@ -1039,8 +1046,10 @@ yardmaster's own line, and for a session that runs without an answer the note
 goes on to the command it was started for. `--json` carries the same under
 `start`: `herdr_log` (only when this run started herdr's server: where it
 logs), `daemon_started`, `daemon_log`, `running`, `yardmaster` (`agent`,
-`workspace`, `workspace_id`, `tab`, `pane`), `pane`, `chat` (the command for
-the conversation with the yardmaster, once it is up), `problem`, `known`,
+`workspace`, `workspace_id`, `tab`, `pane`, all empty over the stream, and
+`log`, the path of the session's log, there alone), `pane` (over the stream,
+what Claude Code said of the failure), `chat` (the command for the
+conversation with the yardmaster, once it is up), `problem`, `known`,
 `next`.
 
 A yardmaster the daemon had given up on is tried again before the wait, as
@@ -1066,7 +1075,8 @@ is known and how to go on. In a pane of herdr there is nothing to attach:
 herdr shows the yardmaster's pane in place of yardr's, yardr says how to come
 back to its own (`ctrl+b g`, herdr's list of panes) and waits there meanwhile.
 "Talk to the yardmaster" in [`yardr setup`](setup.md) asks the same of a
-yardmaster it finds that way. yardr types nothing into the pane: it answers
+yardmaster it finds that way. A yardmaster over the stream has no pane to
+open, and nothing is asked of it. yardr types nothing into the pane: it answers
 Claude Code's question about trusting the folder when the session starts
 ([groups.md](groups.md)), and nothing else a harness asks. A yardmaster
 without a session (a start that failed, a program that is missing) has no
@@ -1660,7 +1670,7 @@ value; `--json` has where it is from.
 | `hook_addr` | the TCP address the server takes webhooks on, `127.0.0.1:8790` say ([subscriptions.md](subscriptions.md)). The server reads it when it starts, so a change takes its next start: `yardr server stop`, and the next command starts it again; `settings set` says so. `YARDR_HOOK_ADDR`, set where the server starts, is used instead of it. An address that is not `host:port` with a port from 1 to 65535 is refused (`:8790` is every interface). The listener is plain HTTP: an address reachable from beyond a trusted network needs a TLS terminator in front ([integrations.md](integrations.md#1-an-address-the-service-can-reach)). The server writes what it listens on to `hooks.state` in the home, and `yardr doctor` reports it: the address and whether it is the variable's or the setting's. A server that cannot listen there (another yard has the address) keeps serving its yard, logs a `hook_listener_failed` event, and doctor says so with what to change. |
 | `hook_public_url` | the public address hooks are reached at, such as `https://yard.example/hooks`: the URL of hook `<name>` is it plus `/<name>`. The operator gives it, on a card or in a terminal; no proxy or tunnel address is worked out. A hook whose source names a register call with scheme `secret` is registered at that URL when its card is approved (the yard makes its secret and calls the service); no card for one is written while it is unset, and the refusal names this setting. An absolute `https` address (plain `http` to this machine alone, for a stand-in), with no user, query or fragment, is taken. |
 | `edge` | the edge this yard is connected to, one JSON value that `yardr edge connect` writes, `yardr edge findable` changes and `yardr edge disconnect` clears. `url` is the edge's address, its origin and nothing after it: `https`, or plain `http` to this machine alone for a stand-in. `key` is the edge's public key, which the yard pinned when it connected and never fetches again, so a different certificate, address or key served later moves nothing. `handle` is the account's at the edge, and `name` this yard's among its yards, which its hooks are reached under (a value from before yards had names holds no `name`, and reads as named as its account). `hook_public_url` is the `hook_public_url` that connecting replaced, which disconnecting puts back (absent when there was none). `findable` is true when the yard last told the edge to answer a lookup of its address (`yardr edge findable on`), and absent otherwise ([edge.md](edge.md#being-findable)). Connecting also sets `hook_public_url` to `<url>/hooks/<handle>/<name>`, so hooks print and register the right URL. A yard connects to one edge at a time. While it is set, the running server keeps the edge link: it dials the edge at once (no restart: it follows the setting), checks the edge's challenge against the pinned key, and serves what comes down the link with the listener's own handlers, with or without `hook_addr`, though not a pairing's three requests, which are not sealed ([peers.md](peers.md#linking-two-yards)); a dropped link is dialled again after 1 second, doubling to 60, with jitter. It logs `edge_link_up` and `edge_link_down` (with the reason: `closed`, `unanswered pings`, `refused key`, `refused`, `unreachable`, `stopped`) and writes `edge.state`, which `yardr status`, `yardr doctor` and `yardr edge status` show. Only the operator sets this setting; a run ask cannot. The web process keeps a second link with role `web`; only the yard link is shown by status and doctor ([edge.md](edge.md)). |
-| `router_addr` | the address of the yard's router on the user's network, `172.18.0.2` say, written by the provisioner of a hosted yard: `GiveSecret`, `SourceGrants`, `LoginCode`, `SessionScreen`, `SessionAction`, `InterruptSession`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `Teammates`, `UninviteTeammate`, `ProviderStep`, `TelemetryShow`, `IdentityHeldPayloads` and `HookPayload` are taken from that peer when it says the request came to it over https (`X-Forwarded-Proto: https`), and from the yard's own machine as before ([api.md](api.md#tls-is-yours-and-the-clients-rule)). An IP address, and nothing else, is taken: a name or a `host:port` is refused, since it is compared with the address the request came from. Read on every call, so a change moves nothing that runs; unset, a secret, a sign-in code, the grant list, a session's screen or latest action, stopping an agent's turn, a depot's line, the yard's ready stages, the providers board and what the daemon last read of their limits, the sources' status, the current limits, the groups and routes lists, the teammates list, a removal filing, a provider step, the telemetry preview, the messages a mapping card holds and a webhook delivery's body are taken from the yard's own machine alone. `ApproveAsk`, a pick that names `shown` (`AnswerAsk`, `AnswerAskExpected` and `ActCard`), `InviteTeammate`, `TelemetrySet`, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute` and `PutDepotFlow` are refused from that peer as from anywhere else; down the link from the edge the approvals are taken, the saves and the route changes as [edge.md](edge.md#footplate-through-the-link) says, and the switch is changed from neither. |
+| `router_addr` | the address of the yard's router on the user's network, `172.18.0.2` say, written by the provisioner of a hosted yard. The calls [api.md](api.md#tls-is-yours-and-the-clients-rule) names are taken from that peer when it says the request came to it over https (`X-Forwarded-Proto: https`); unset, they are taken from no other machine in this way. An IP address, and nothing else, is taken: a name or a `host:port` is refused, since it is compared with the address the request came from. Read on every call, so a change moves nothing that runs. |
 | `hosted` | whether this is a hosted yard, one the hosting service made and runs: `true` or `false`; unset, `false`. The provisioner writes it, with `router_addr` and the other settings of a hosted yard. On a hosted yard `GiveSecret` is taken from a device of the operator down the link from the edge for every secret ask, because the service runs the edge and the machine the yard lives on and the operator has no shell there to answer at; on any other yard down the link `GiveSecret` is taken for every secret ask when the call came sealed, from a device of the operator, and for the code of a harness login alone when it came plain ([api.md](api.md#tls-is-yours-and-the-clients-rule)). A device of a user who is not the operator gives no secret down the link on either but the code of their own sign-in, on a call that came sealed, and a call the edge says came in plain HTTP is refused. The prime of every crew member ([crew.md](crew.md)) has a "No terminal" section on every yard (`--json`: `no_terminal`): requests needing the operator's approval go by card, and a command that neither a card nor the delegated list carries is filed as a bead and never mailed as text to type. This setting changes three things in it: on a hosted yard it says that the yard is hosted and its people have no terminal; on any other it says that the yard sends nobody to one, and names the steps that stay the operator's on the yard's own machine; and an unset `yardmaster_delegation` reads as on only where the yard is hosted. Where delegation is on, the section adds that a command on the delegated list that the operator asked for in a local mail to the yardmaster is the yardmaster's to run, with no card and no bead filed for one, citing that mail, and that the yard tells the operator after it ran; where it is off, the section names the cards alone. On a hosted yard a general card for `edge connect`, `edge disconnect` or `hook add --secret-file` is refused, as the hosting service's. A session that runs keeps the prime it read. Read on every call, so a change moves nothing that runs. Only the operator sets it, and a run ask cannot: set on a yard you run yourself, it hands that yard's secrets to the edge it is connected to, to read in transit, and `yardr settings get hosted` shows it. |
 | `yardmaster_delegation` | how far the yardmaster may run an operator's defining commands for them without asking, a step: `off`, `mail`, `timed` or `standing` ([the steps](#the-steps-of-yardmaster_delegation)). `true` and `false` are taken too and read as `mail` and `off`, and the value is stored as typed; unset, it reads as `hosted` does. Each run is recorded, and mailed to the operator in the write that runs it, or, for a run at `standing` that cites no mail, in one mail at the next 08:00 ([users.md](users.md#told-after-and-taken-back)). Only the operator sets it, and the yardmaster never does: a run ask may propose any of the six values and no other, and a value above the step it stands at weighs trust, so its approval takes a strong card's gate; the hosted web's Config page lowers it for an operator, and raises it under a fresh sign-in. Read in every delegated write. |
 | `telemetry` | whether this yard sends yardr's opt-in telemetry, one daily batch of counts and fixed names (`true`), or nothing (`false`); unset, nothing ([telemetry.md](telemetry.md)). Changed with `yardr telemetry on` and `yardr telemetry off`, which record consent beside it, and previewed with `yardr telemetry show`; `yardr settings set` refuses the key and names those commands. Only the operator changes it, and a run ask cannot. The daemon reads it on every pass, so a change holds on the next one, with no restart. |

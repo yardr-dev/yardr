@@ -48,6 +48,16 @@ func (d *Dispatcher) crewJobs(ctx context.Context, rs []store.CrewMember, paused
 			d.reportCrew(r.Name, "runner "+r.Runner+" cannot run crew members")
 			continue
 		}
+		// What a runner this daemon does not have left running is not asked about
+		// and not replaced: nobody could end it.
+		keep := func(j crewKeep) {
+			h := j.session.st.Handle
+			if j.runner = d.runnerOf(r, h); j.runner == nil {
+				d.reportCrew(r.Name, "its session is on the runner "+r.RunnerOf(h)+", which this daemon does not have")
+				return
+			}
+			jobs = append(jobs, j)
+		}
 		var sessions []memberSession
 		if r.Serves(operator, false) {
 			sessions = append(sessions, newMemberSession(r, ""))
@@ -56,7 +66,7 @@ func (d *Dispatcher) crewJobs(ctx context.Context, rs []store.CrewMember, paused
 			sessions = append(sessions, newMemberSession(r, user))
 		}
 		for i := range sessions {
-			jobs = append(jobs, crewKeep{session: sessions[i], runner: d.runnerOf(r, sessions[i].st.Handle), starter: starter, paused: paused})
+			keep(crewKeep{session: sessions[i], starter: starter, paused: paused})
 		}
 		if paused {
 			continue
@@ -65,14 +75,12 @@ func (d *Dispatcher) crewJobs(ctx context.Context, rs []store.CrewMember, paused
 		// operator is not served, and a conversation the config no longer
 		// declares. Its row lingers, unread by every slice.
 		if !r.Serves(operator, false) && (r.Live() || len(r.Handle) > 0) {
-			s := newMemberSession(r, "")
-			jobs = append(jobs, crewKeep{session: s, runner: d.runnerOf(r, s.st.Handle), stop: "the crew member no longer serves the operator"})
+			keep(crewKeep{session: newMemberSession(r, ""), stop: "the crew member no longer serves the operator"})
 		}
 		for _, user := range slices.Sorted(maps.Keys(r.Conversations)) {
 			cs := r.Conversations[user]
 			if !r.HasConversation(user) && (cs.Live() || len(cs.Handle) > 0) {
-				s := newMemberSession(r, user)
-				jobs = append(jobs, crewKeep{session: s, runner: d.runnerOf(r, s.st.Handle), stop: "the crew member no longer keeps a conversation session for " + user})
+				keep(crewKeep{session: newMemberSession(r, user), stop: "the crew member no longer keeps a conversation session for " + user})
 			}
 		}
 	}

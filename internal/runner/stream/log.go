@@ -81,6 +81,13 @@ func callLine(tool string, input json.RawMessage) string {
 	return tool + " " + held(one.String())
 }
 
+// ranCommand reports whether the log has a command the agent ran: a line that
+// callLine wrote. A mail's lines are quoted and a result's are indented.
+func (d Dir) ranCommand() bool {
+	b, err := os.ReadFile(d.logFile())
+	return err == nil && (bytes.HasPrefix(b, []byte("$ ")) || bytes.Contains(b, []byte("\n$ ")))
+}
+
 // indented is the beginning of a tool's result, behind two spaces: its first
 // lines, and no more of them than heldBytes.
 func indented(result string) string {

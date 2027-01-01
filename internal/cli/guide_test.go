@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -19,6 +20,7 @@ import (
 	"github.com/charmbracelet/huh"
 
 	"yardr.dev/yardr/internal/config"
+	"yardr.dev/yardr/internal/runner/stream"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
@@ -651,6 +653,51 @@ func TestSetupTalkToTheYardmaster(t *testing.T) {
 		"yardmaster goes on from the step that is next: it reads `yardr --home "+home+" doctor`")
 	if !slices.Equal(*focused, []string{"y-yardmaster"}) || len(*chats) != 1 {
 		t.Fatalf("focused %v, chats %v\n%s", *focused, *chats, out)
+	}
+
+	// The handle, not the member's runner setting, says this session has no
+	// pane. Setup names its log and does not ask herdr to focus anything.
+	handle := streamHandle(t, stream.Status{State: stream.StateIdle, Turns: 1, Turn: &stream.Turn{}}, "")
+	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", handle); err != nil {
+		t.Fatal(err)
+	}
+	a := testApp(t, st, home)
+	a.actor, a.noChat = "me", true
+	cfg, err := a.config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	beforeFocus := len(*focused)
+	var said bytes.Buffer
+	g := &guide{a: a, cfg: cfg, st: st, w: &said, warn: io.Discard}
+	if err := g.toYardmaster(ctx); err != nil {
+		t.Fatal(err)
+	}
+	const noPane = "yardmaster is running, over Claude Code's own stream: it has no pane."
+	wantText(t, said.String(), noPane, "its log     "+handle["log"].(string))
+	if n := strings.Count(said.String(), noPane); n != 1 {
+		t.Errorf("the place is said %d times:\n%s", n, &said)
+	}
+	if at := g.yardmasterAt(ctx, "yardmaster"); at != "yardr chat" {
+		t.Errorf("the next step is offered in %q", at)
+	}
+	option := ""
+	stubAsk(t, func(fields ...huh.Field) error { option = fields[0].View(); return nil })
+	r, err := st.GetCrew(ctx, "yardmaster")
+	if err != nil {
+		t.Fatal(err)
+	}
+	said.Reset()
+	if err := a.handOff(&said, io.Discard, ctx, cfg, "yardmaster", placeOf(*r, home, "y")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(option, "says how to reach yardmaster") || strings.Contains(option, "to the front") {
+		t.Errorf("the option offered:\n%s", option)
+	}
+	wantText(t, said.String(), noPane)
+	if len(*focused) != beforeFocus {
+		t.Errorf("herdr was asked to focus %v", (*focused)[beforeFocus:])
 	}
 }
 

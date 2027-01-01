@@ -41,6 +41,10 @@ var askHerdrServer func(context.Context, string) serverCheck
 // stand-in harness to call.
 var realTry func(context.Context, string, string, []string) tryCheck
 
+// realPaneTail is paneTail as yardr has it, for a test of a session with no
+// pane, whose last words it reads from the session's own files.
+var realPaneTail func(context.Context, map[string]any, int) (string, error)
+
 // realAnswers is answers as yardr has it, for a test whose listener is real.
 var realAnswers func(string) bool
 
@@ -178,6 +182,7 @@ func TestMain(m *testing.M) {
 		}
 		return server.Connect(ctx, cfg)
 	}
+	realPaneTail = paneTail
 	paneTail = func(context.Context, map[string]any, int) (string, error) {
 		return "", errors.New("tests read no pane")
 	}

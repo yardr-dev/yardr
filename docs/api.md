@@ -1883,20 +1883,24 @@ giving that is taken is held to the approvals' rule there: when the edge says
 the device reached it in plain HTTP, it is refused as they are.
 
 A hosted yard takes `GiveSecret`, `SourceGrants`, `LoginCode`, `SessionScreen`,
-`SessionAction`, `InterruptSession`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`,
-`SourceStatus`, `Limits`, `Groups`, `Routes`, `Teammates`,
+`SessionAction`, `InterruptSession`, `TypeSession`, `Line`, `ReadyStages`, `Providers`,
+`ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `Teammates`,
 `UninviteTeammate`, `ProviderStep`, `TelemetryShow`, `IdentityHeldPayloads` and
 `HookPayload` from one peer besides
 its own machine: its router, the address the `router_addr` setting names,
 when the request says it came to the router over https
 (`X-Forwarded-Proto: https`). On that network the router is the only such
-peer. The header is read for a yes here, as it is read for a no from the
-yard's own machine: without it, or saying anything but https, the call is
-refused as from any other machine. From the router's peer `ApproveAsk`,
+peer, and with `router_addr` unset there is none. The header is read for a yes
+here, as it is read for a no from the yard's own machine: without it, or saying
+anything but https, the call is refused as from any other machine.
+`TypeSession` is taken from the router in a sealed call alone, as it is from
+anywhere. From the router's peer `ApproveAsk`,
 `InviteTeammate`, `TelemetrySet`, `SetSwitch`, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute` and `PutDepotFlow` are refused
 as from anywhere else: down the link from the edge the approvals and the
 invite filing are taken, and the saves and `SetSwitch` as above, from the router never, and
-the telemetry switch is changed from neither.
+the telemetry switch is changed from neither. A pick that names `shown`, in
+`AnswerAsk`, `AnswerAskExpected` or `ActCard`, is refused from the router as
+`ApproveAsk` is.
 
 Where a proxy stands in front for devices alone, let it pass `/user/` and
 nothing more: the listener also serves `/hooks/` and `/peers/`. A header a

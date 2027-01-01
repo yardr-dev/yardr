@@ -233,7 +233,7 @@ D=$(contrib/isolated-yard/isolated-yard bare)
 "$D/e" yardr crew stop yardmaster --actor ada   # it wants herdr, which is not here
 mkdir "$D/tools" "$D/h/hal" && echo walnut >"$D/h/hal/a.txt"
 ln -s "$(command -v claude)" "$D/tools/claude"
-(umask 077 && printf 'HOME=%s\nPATH=%s\nDISABLE_AUTOUPDATER=1\n' "$HOME" \
+(umask 077 && printf 'HOME=%s\nUSER=%s\nPATH=%s\nDISABLE_AUTOUPDATER=1\n' "$HOME" "$(id -un)" \
   "$D/tools:$D/bin:/usr/bin:/bin:/usr/sbin:/sbin" >"$D/claude.env")
 Y=$(cd "$D/bin" && pwd -P)/yardr
 "$D/e" yardr crew add hal --runner stream --dir "$D/h/hal" --actor ada \
@@ -246,6 +246,9 @@ Why each part:
 
 - `HOME` is your own, where Claude Code finds your login; the yard's `D/h` has
   none. The file is mode 600, which an `env_file` must be.
+- `USER` is for a pane. Over the stream the runner sets it; a pane of an `up`
+  yard has none, and on macOS Claude Code then says "Login expired" though the
+  login is good.
 - `PATH` puts the link to your `claude` ahead of the stand-in in `D/bin`, and
   holds no installed `yardr` or `herdr`.
 - `DISABLE_AUTOUPDATER` is so that the run does not update your Claude Code.
@@ -254,6 +257,9 @@ Why each part:
   servers out for the same reason.
 - The allow rule lets the member run the yard's `yardr`, by its path with the
   links resolved, or it asks before it can read its prime.
+
+In an `up` yard, a member in a pane runs the real Claude Code with the same
+`env_file`.
 
 Follow what it writes, send it a mail, and answer the card its `rm` raises with
 the ask's number. The stream ends with the session; a member with no role may

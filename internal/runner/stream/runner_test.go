@@ -359,6 +359,9 @@ func TestTheDaemonKeepsAMemberOverTheStream(t *testing.T) {
 		t.Errorf("the first message was %q, want it to point at the prime", got)
 	}
 	was := y.ida(t).Handle
+	if !Answered(was) {
+		t.Error("a first turn that ended well is no answer")
+	}
 	seq := y.mail(t, "jo", "slow")
 	until("the mail's turn", func(store.CrewMember) bool { return y.read("left") != "" })
 	background := left(t, y.work)
@@ -376,6 +379,9 @@ func TestTheDaemonKeepsAMemberOverTheStream(t *testing.T) {
 	until("the failed login marked", func(m store.CrewMember) bool { return m.LoginScreen })
 	if tail, err := y.r.Tail(ctx, was, 20); err != nil || tail != "Not logged in" {
 		t.Errorf("tail %q, %v", tail, err)
+	}
+	if Answered(was) {
+		t.Error("a session whose last turn failed has answered")
 	}
 	y.wantAnswers(t, reply(seq, "done"))
 	if left := y.unread(t, "ida"); left.Total != 1 || left.Last != failed {

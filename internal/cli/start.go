@@ -18,6 +18,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/runner/herdr"
+	"yardr.dev/yardr/internal/runner/stream"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -84,12 +85,16 @@ func preflight(ctx context.Context, w io.Writer) error {
 }
 
 // yardmasterPlace is where the yardmaster's session runs, as herdr names it.
+// Over Claude Code's stream there is no pane: herdr's fields are empty, and Log
+// is where what the session does is written.
 type yardmasterPlace struct {
 	Agent       string `json:"agent"`        // herdr agent list's name
 	Workspace   string `json:"workspace"`    // the workspace's label
 	WorkspaceID string `json:"workspace_id"` // and its id, the tab's and the pane's
 	Tab         string `json:"tab"`
 	Pane        string `json:"pane"`
+	Log         string `json:"log,omitempty"`
+	chat        string // the command that talks to it, said where there is no pane
 }
 
 // startResult is what starting the yard came to: herdr's server and the
@@ -104,8 +109,8 @@ type startResult struct {
 	Running bool `json:"running"`
 	// Yardmaster is where the session is, once there is one, up or not.
 	Yardmaster *yardmasterPlace `json:"yardmaster,omitempty"`
-	// Pane is the last lines of the yardmaster's pane when it did not come up:
-	// where a harness says why it does nothing.
+	// Pane is the last lines of the yardmaster's pane when it did not come up,
+	// over the stream what Claude Code said: where a harness says why.
 	Pane string `json:"pane,omitempty"`
 	// Chat is the command for the conversation with the yardmaster, once it is
 	// up: where its first message goes, and where a terminal is taken.
@@ -177,9 +182,16 @@ const (
 	gotoKeys   = "ctrl+b g"
 )
 
-// paneTail is the last lines a session's pane shows, blank ones left out;
-// tests replace it.
+// overStream reports whether the session of handle runs over Claude Code's
+// stream, which has no pane and no agent herdr knows.
+func overStream(handle map[string]any) bool { return handle["runner"] == store.StreamRunner }
+
+// paneTail is the last lines a session's pane shows, blank ones left out, and
+// over the stream what Claude Code said of a failure; tests replace it.
 var paneTail = func(ctx context.Context, handle map[string]any, lines int) (string, error) {
+	if overStream(handle) {
+		return (&stream.Runner{}).Tail(ctx, handle, lines)
+	}
 	return (&herdr.Herdr{Bin: "herdr"}).Tail(ctx, handle, lines)
 }
 
@@ -255,7 +267,7 @@ func (s *startResult) describe(ctx context.Context, cfg *config.Config, st store
 	s.Running, s.Yardmaster, s.Chat, s.Problem, s.Pane, s.Known, s.Next = false, nil, "", "", "", nil, nil
 	if r != nil && r.Live() {
 		all, _ := st.Settings(ctx)
-		s.Yardmaster = placeOf(*r, herdr.YardName(cfg.Home, all))
+		s.Yardmaster = placeOf(*r, cfg.Home, herdr.YardName(cfg.Home, all))
 	}
 	if problem == "" {
 		s.Running, s.Chat = true, yardrAt(cfg.Home)+" chat"
@@ -602,7 +614,7 @@ func sayHarnessWaits(warn io.Writer, ctx context.Context, cfg *config.Config, st
 		}
 	}
 	all, _ := st.Settings(ctx)
-	if p := placeOf(*r, herdr.YardName(cfg.Home, all)); p.Agent != "" {
+	if p := placeOf(*r, cfg.Home, herdr.YardName(cfg.Home, all)); p.Agent != "" {
 		fmt.Fprintf(warn, "\nTo reach it:\n\n"+
 			"  herdr agent focus %s     # in herdr: brings its pane to the front\n"+
 			"  herdr agent attach %s    # from any other terminal: opens its pane there\n", p.Agent, p.Agent)
@@ -613,8 +625,12 @@ func sayHarnessWaits(warn io.Writer, ctx context.Context, cfg *config.Config, st
 // prompt was delivered (the handle holds one herdr could not deliver as
 // pending) and the agent is working on it, or its pane shows output below
 // it. The pane is read as the daemon reads it, without moving it; its
-// history is fetched only when that read does not show the prompt.
+// history is fetched only when that read does not show the prompt. Over the
+// stream the session's own record says it (stream.Answered).
 func up(ctx context.Context, r store.CrewMember) bool {
+	if overStream(r.Handle) {
+		return stream.Answered(r.Handle)
+	}
 	if r.Handle[store.PendingPrompt] != nil {
 		return false
 	}
@@ -678,7 +694,10 @@ func absent(r store.CrewMember) []string {
 
 // placeOf reads where a running crew member is from the handle the runner
 // recorded; the workspace's label is the one the runner gave it.
-func placeOf(r store.CrewMember, yard string) *yardmasterPlace {
+func placeOf(r store.CrewMember, home, yard string) *yardmasterPlace {
+	if overStream(r.Handle) {
+		return &yardmasterPlace{Log: show(r.Handle["log"]), chat: yardrAt(home) + " chat"}
+	}
 	return &yardmasterPlace{Agent: show(r.Handle["agent"]), Workspace: herdr.CrewLabel(yard, r.Name),
 		WorkspaceID: show(r.Handle["workspace"]), Tab: show(r.Handle["tab"]), Pane: show(r.Handle["pane"])}
 }
@@ -692,11 +711,19 @@ func diagnose(ctx context.Context, cfg *config.Config, st store.API, r *store.Cr
 	// inPane where this PATH has the agent's, which its pane's shell did not.
 	unseen, inPane := "", ""
 	// ask is the harness to ask for one real answer: of a session that sits
-	// silent, or of a start that failed with every program there. The pane
-	// and the reason say what happened; the call says whether the harness
-	// works at all, without a pane.
+	// silent in its pane, or of a start that failed with every program there.
+	// The pane and the reason say what happened; the call says whether the
+	// harness works at all, without a pane.
 	ask := ""
-	if r != nil && r.Live() {
+	if r != nil && r.Live() && overStream(r.Handle) {
+		// The turn was a call to the harness already, and what failed it is
+		// quoted; where nothing is, all that is known is that none answered.
+		if res.Pane == "" {
+			known = append(known, fmt.Sprintf("the first prompt was handed over, and %s has not answered it", agents.Kind(r.Config)))
+		}
+		next = append(next, fmt.Sprintf("log Claude Code in if that is what it says, then have the daemon start %s afresh: %s crew restart %s",
+			yardmaster, yardr, yardmaster), "what the session did is in its log: "+res.Yardmaster.Log)
+	} else if r != nil && r.Live() {
 		// A session, and a harness that does not answer in it: the pane
 		// says why, and the person has to go there.
 		kind, _ := r.Config["kind"].(string)
@@ -914,12 +941,16 @@ func (s *startResult) printHead(w io.Writer) {
 	}
 }
 
-// printProblem says why the yardmaster is not up, with the last lines of its
-// pane.
+// printProblem says why the yardmaster is not up, with what its pane, or
+// Claude Code over the stream, showed last.
 func (s *startResult) printProblem(w io.Writer) {
 	fmt.Fprintf(w, "\n%s\n", s.Problem)
 	if s.Pane != "" {
-		fmt.Fprintf(w, "\nThe last lines of its pane:\n\n")
+		head := "The last lines of its pane:"
+		if s.Yardmaster.Log != "" {
+			head = "What Claude Code said last:"
+		}
+		fmt.Fprintf(w, "\n%s\n\n", head)
 		for _, l := range strings.Split(s.Pane, "\n") {
 			fmt.Fprintf(w, "  | %s\n", l)
 		}
@@ -929,6 +960,11 @@ func (s *startResult) printProblem(w io.Writer) {
 // print says where the running yardmaster is, as herdr names it, and how to get
 // there.
 func (p *yardmasterPlace) print(w io.Writer, yardmaster string) {
+	if p.Log != "" {
+		fmt.Fprintf(w, "%s is running, over Claude Code's own stream: it has no pane.\n\n"+
+			"  talk to it  %s\n  its log     %s\n", yardmaster, p.chat, p.Log)
+		return
+	}
 	fmt.Fprintf(w, "%s is running, in herdr:\n\n"+
 		"  agent      %s\n"+
 		"  workspace  %q (%s), tab %s, pane %s\n\n"+
@@ -942,6 +978,10 @@ func (p *yardmasterPlace) print(w io.Writer, yardmaster string) {
 // pane for any process that asks over its socket; what the person then sees
 // depends on where they sit, which the answer says.
 func openYardmaster(w io.Writer, ctx context.Context, yardmaster string, p *yardmasterPlace) {
+	if p.Log != "" { // there is no pane to bring to the front
+		p.print(w, yardmaster)
+		return
+	}
 	if err := focusAgent(ctx, p.Agent); err != nil {
 		fmt.Fprintf(w, "%s's pane could not be brought to the front: %v\n", yardmaster, err)
 		return

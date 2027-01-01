@@ -71,7 +71,8 @@ the same page for the rest: the plan says what the import would change.
 After each page it asks how to go on: keep going here, talk to the yardmaster
 (opens yardr chat on the yardmaster in this terminal; the yardmaster goes on
 from the same steps), or stop here. With --no-chat that choice prints where
-the yardmaster's pane is and brings it to the front instead. When the
+the yardmaster's pane is and brings it to the front instead (one over Claude
+Code's stream has no pane, and it prints where its log is). When the
 yardmaster is not running it opens nothing and prints what yardr doctor says
 of it. A page that is cancelled (ctrl+c, or no at its last question) has run
 no command: the yard is as the finished pages made it.
@@ -170,7 +171,8 @@ const (
 //
 // Talking to the yardmaster is yardr chat, opened here on the yardmaster
 // (toChat): the person is in the conversation in the window the form ran in.
-// Where no chat can open it is the yardmaster's pane, brought to the front.
+// Where no chat can open it is the yardmaster's pane, brought to the front, or,
+// over Claude Code's stream, how to reach it.
 func (a *app) handOff(w, warn io.Writer, ctx context.Context, cfg *config.Config, yardmaster string, place *yardmasterPlace) error {
 	st, err := a.store(ctx)
 	if err != nil {
@@ -185,6 +187,9 @@ func (a *app) handOff(w, warn io.Writer, ctx context.Context, cfg *config.Config
 	talk := "Talk to the yardmaster: opens the chat with " + yardmaster + " here"
 	if !a.chats() {
 		talk = "Talk to the yardmaster: brings " + yardmaster + "'s pane to the front in herdr"
+		if place.Log != "" {
+			talk = "Talk to the yardmaster: says how to reach " + yardmaster + ", which has no pane"
+		}
 	}
 	opts := []huh.Option[string]{huh.NewOption(talk, goYardmaster)}
 	next, err := askedNext(ctx, st, steps)
@@ -339,15 +344,16 @@ func (g *guide) goOn(ctx context.Context, next setupStep) (string, error) {
 	pick := goHere
 	err := ask(huh.NewSelect[string]().Key("go").Title("Next: "+next.Title).Options(
 		huh.NewOption("Keep going here", goHere),
-		huh.NewOption("Talk to the yardmaster: "+yardmaster+" goes on from this step, in "+g.yardmasterAt(), goYardmaster),
+		huh.NewOption("Talk to the yardmaster: "+yardmaster+" goes on from this step, in "+g.yardmasterAt(ctx, yardmaster), goYardmaster),
 		huh.NewOption("Stop here: yardr setup goes on from this step later", goStop),
 	).Value(&pick))
 	return pick, err
 }
 
-// yardmasterAt is where "talk to the yardmaster" leads: the chat, or its pane.
-func (g *guide) yardmasterAt() string {
-	if g.a.chats() {
+// yardmasterAt is where "talk to the yardmaster" leads: the chat, or its pane,
+// which one over Claude Code's stream does not have.
+func (g *guide) yardmasterAt(ctx context.Context, yardmaster string) string {
+	if r, err := g.st.GetCrew(ctx, yardmaster); g.a.chats() || err == nil && overStream(r.Handle) {
 		return "yardr chat"
 	}
 	return "its pane"
@@ -355,11 +361,11 @@ func (g *guide) yardmasterAt() string {
 
 // toYardmaster opens the chat on the yardmaster, as the onboarding does once
 // the yardmaster is up; with --no-chat it prints where the yardmaster is and
-// brings its pane to the front. The yardmaster needs no word of what the
-// forms did: its first run reads the same steps. A yardmaster that is not
-// running is no one to talk to: it says what yardr doctor says of it, and
-// opens no empty chat. One whose session runs without an answer is offered as
-// its pane first.
+// brings its pane, if it has one, to the front. The yardmaster needs no word
+// of what the forms did: its first run reads the same steps. A yardmaster that
+// is not running is no one to talk to: it says what yardr doctor says of it,
+// and opens no empty chat. One whose session runs without an answer is told of
+// first, with the way to its pane where it has one.
 func (g *guide) toYardmaster(ctx context.Context) error {
 	yardr := yardrAt(g.cfg.Home)
 	yardmaster := yardmasterOf(ctx, g.st)
@@ -402,10 +408,12 @@ func (g *guide) toYardmaster(ctx context.Context) error {
 		}
 	}
 	all, _ := g.st.Settings(ctx)
-	place := placeOf(*r, herdr.YardName(g.cfg.Home, all))
+	place := placeOf(*r, g.cfg.Home, herdr.YardName(g.cfg.Home, all))
 	fmt.Fprintln(g.w)
-	place.print(g.w, yardmaster)
-	fmt.Fprintln(g.w)
+	if place.Log == "" { // else openYardmaster says all there is of the place
+		place.print(g.w, yardmaster)
+		fmt.Fprintln(g.w)
+	}
 	openYardmaster(g.w, ctx, yardmaster, place)
 	fmt.Fprintf(g.w, "%s goes on from the step that is next: it reads `%s doctor`. Write to it there.\n", yardmaster, yardr)
 	return nil

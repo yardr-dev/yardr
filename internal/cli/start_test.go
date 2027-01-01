@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,7 +18,9 @@ import (
 
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/dispatch"
+	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/runner/herdr"
+	"yardr.dev/yardr/internal/runner/stream"
 	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/storetest"
 )
@@ -25,6 +28,36 @@ import (
 // yardmasterHandle is what the herdr runner records for a started yardmaster.
 func yardmasterHandle() map[string]any {
 	return map[string]any{"agent": "y-yardmaster", "workspace": "w2", "tab": "w2:t1", "pane": "w2:p1"}
+}
+
+// streamHandle is what the stream runner records for a started yardmaster: a
+// session directory of its own with the status and the log given, and for its
+// holder a process that stands in for it. That process is no ancestor of the
+// test's, whose own calls would otherwise be taken for the yardmaster's.
+func streamHandle(t *testing.T, s stream.Status, log string) map[string]any {
+	t.Helper()
+	holder := exec.Command("sleep", "60")
+	if err := holder.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = holder.Process.Kill()
+		_ = holder.Wait()
+	})
+	of, _ := peer.Describe(holder.Process.Pid) // no start time where the OS tells none
+	dir := t.TempDir()
+	status, err := json.Marshal(s)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, "status.json"), status, 0o600)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, "log"), []byte(log), 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]any{"runner": store.StreamRunner, "agent": "y-yardmaster", "stream_dir": dir,
+		"log": filepath.Join(dir, "log"), "shell_pid": holder.Process.Pid, "shell_start": of.Start}
 }
 
 // stubStart replaces the daemon's start with one that counts and, given a
@@ -292,6 +325,30 @@ func TestInitStart(t *testing.T) {
 		t.Fatalf("herdr's server started %d times: %+v", *herdrStarts, res.Start)
 	}
 
+	streamStore := storetest.New(t)
+	streamHome := newHomeDir(t)
+	handle := streamHandle(t, stream.Status{State: stream.StateIdle, Turns: 1, Turn: &stream.Turn{}}, "")
+	stubStart(t, streamStore, handle)
+	streamApp := testApp(t, streamStore, streamHome)
+	streamApp.actor, streamApp.json = "me", true
+	streamOut, err := run(t, streamApp.rootCmd(), "init", "--harness", "claude", "--start", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var streamResult struct {
+		Start *startResult `json:"start"`
+	}
+	if err := json.Unmarshal([]byte(streamOut), &streamResult); err != nil {
+		t.Fatalf("%v:\n%s", err, streamOut)
+	}
+	if streamResult.Start == nil || streamResult.Start.Yardmaster == nil ||
+		streamResult.Start.Yardmaster.Log != handle["log"].(string) ||
+		streamResult.Start.Yardmaster.Agent != "" || streamResult.Start.Yardmaster.Workspace != "" ||
+		streamResult.Start.Yardmaster.WorkspaceID != "" || streamResult.Start.Yardmaster.Tab != "" ||
+		streamResult.Start.Yardmaster.Pane != "" {
+		t.Fatalf("stream start = %+v\n%s", streamResult.Start, streamOut)
+	}
+
 	// A yardmaster the daemon gave up on is tried again by the init --start a
 	// person runs, and a stopped one is not. The stand-in starts what a
 	// daemon's pass would: an enabled member that is stopped, which one given
@@ -390,12 +447,15 @@ func TestInitStartWithRunningDaemon(t *testing.T) {
 func TestWaitForTheYardmastersOutput(t *testing.T) {
 	const prompt = "You are the yardr crew member \"yardmaster\". Run `/bin/yardr prime --crew yardmaster` and follow it."
 	for _, c := range []struct {
-		name    string
-		pending bool
-		status  string
-		pane    string
-		up      bool
-		want    []string
+		name         string
+		pending      bool
+		status       string
+		pane         string
+		streamStatus *stream.Status
+		log          string
+		up           bool
+		want         []string
+		forbid       []string
 	}{
 		{name: "answered", pane: answeredPane, up: true},
 		{name: "working", status: "working", pane: "", up: true},
@@ -412,29 +472,68 @@ func TestWaitForTheYardmastersOutput(t *testing.T) {
 			want: []string{"has not answered its first prompt", "  | Select login method:"}},
 		{name: "blank pane", pane: "",
 			want: []string{"has not answered its first prompt", "its pane shows nothing", "herdr agent attach y-yardmaster"}},
+		{name: "stream not logged in", streamStatus: &stream.Status{State: stream.StateIdle,
+			Turn: &stream.Turn{Failed: true, Kind: "authentication_failed", Reason: "Not logged in · Please run /login\x1b[31m"}},
+			log: "Not logged in · Please run /login\x1b[31m\n",
+			want: []string{"yardmaster's session is running, but it has not answered its first prompt within 30ms.",
+				"What Claude Code said last:", "  | Not logged in · Please run /login\\u{1b}[31m",
+				"then have the daemon start yardmaster afresh: yardr crew restart yardmaster",
+				"what the session did is in its log: "},
+			forbid: []string{"pane", "herdr agent"}},
+		{name: "stream answered", streamStatus: &stream.Status{State: stream.StateIdle, Turns: 1, Turn: &stream.Turn{}}, up: true,
+			want: []string{"yardmaster is running, over Claude Code's own stream: it has no pane.", "talk to it  yardr chat"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			home := newHomeDir(t)
 			stubLookPath(t, "claude", "git", "herdr")
 			st := storetest.New(t)
 			handle := yardmasterHandle()
+			if c.streamStatus != nil {
+				handle = streamHandle(t, *c.streamStatus, c.log)
+			}
 			if c.pending {
 				handle[store.PendingPrompt] = prompt
 			}
 			stubStart(t, st, handle)
+			if c.streamStatus != nil {
+				start := spawnDaemon
+				stub(t, &spawnDaemon, func(environ []string, cfg *config.Config) (<-chan error, error) {
+					unlock, err := lockDaemon(cfg.DaemonLock(), 0)
+					if err != nil {
+						return nil, err
+					}
+					t.Cleanup(unlock)
+					return start(environ, cfg)
+				})
+			}
 			stubPane(t, c.pane)
-			old := agentStatus
-			agentStatus = func(context.Context, map[string]any) (string, error) { return c.status, nil }
-			t.Cleanup(func() { agentStatus = old })
+			if c.streamStatus != nil {
+				stub(t, &paneTail, realPaneTail)
+			}
+			stub(t, &agentStatus, func(_ context.Context, handle map[string]any) (string, error) {
+				if overStream(handle) {
+					t.Error("herdr was asked about a stream session")
+				}
+				return c.status, nil
+			})
 			a := testApp(t, st, home)
 			a.actor = "me"
 			out, err := run(t, a.rootCmd(), "init", "--harness", "claude", "--start", "--wait", "30ms")
 			if c.up != (err == nil) {
 				t.Fatalf("err = %v\n%s", err, out)
 			}
-			for _, s := range c.want {
+			want := append([]string(nil), c.want...)
+			if c.streamStatus != nil && c.up {
+				want = append(want, "its log     "+handle["log"].(string))
+			}
+			for _, s := range want {
 				if s = hereAt(home, s); !strings.Contains(out, s) {
 					t.Errorf("output lacks %q:\n%s", s, out)
+				}
+			}
+			for _, s := range c.forbid {
+				if strings.Contains(out, s) {
+					t.Errorf("output has %q:\n%s", s, out)
 				}
 			}
 			if !c.up && strings.Contains(out, "is running, in herdr") {
@@ -865,22 +964,54 @@ func TestLastStartFailureReadsTheOldKind(t *testing.T) {
 // show it. Only then is the pane's history fetched, which herdr may scroll
 // the pane for; a pane that shows the prompt is read the once (yardr-dsmt).
 func TestUpReadsHistoryOnlyWhenThePromptLeftTheScreen(t *testing.T) {
-	r := store.CrewMember{Name: "yardmaster", Handle: yardmasterHandle()}
 	for _, c := range []struct {
 		name, screen, history string
+		status                string
+		streamStatus          *stream.Status
+		log                   string
+		gone                  bool
 		up                    bool
 		histories             int
 	}{
-		{"answered, on the screen", answeredPane, "", true, 0},
-		{"on the screen, no answer", "❯ " + herdr.CrewPromptLead + "\"yardmaster\".", answeredPane, false, 0},
-		{"answered, above the screen", "⏺ The yard is quiet.\n❯", answeredPane, true, 1},
-		{"nowhere", "sh$ claude", "sh$ claude", false, 1},
+		{name: "answered, on the screen", screen: answeredPane, up: true},
+		{name: "on the screen, no answer", screen: "❯ " + herdr.CrewPromptLead + "\"yardmaster\".", history: answeredPane},
+		{name: "answered, above the screen", screen: "⏺ The yard is quiet.\n❯", history: answeredPane, up: true, histories: 1},
+		{name: "nowhere", screen: "sh$ claude", history: "sh$ claude", histories: 1},
+		{name: "stream handed over and silent", streamStatus: &stream.Status{State: stream.StateRunning}, log: "> You are the yardr crew member \"yardmaster\".\n"},
+		{name: "stream printed a line while the turn runs", streamStatus: &stream.Status{State: stream.StateRunning}, log: "> You are the yardr crew member \"yardmaster\".\nNot logged in · Please run /login\n"},
+		{name: "stream printed a line and then failed", streamStatus: &stream.Status{State: stream.StateIdle, Turn: &stream.Turn{Failed: true}}, log: "Not logged in · Please run /login\n(This turn failed: Not logged in)\n"},
+		{name: "stream command", streamStatus: &stream.Status{State: stream.StateRunning}, log: "> You are the yardr crew member \"yardmaster\".\n$ yardr prime --crew yardmaster\n", up: true},
+		{name: "stream turn ended well", streamStatus: &stream.Status{State: stream.StateIdle, Turns: 1, Turn: &stream.Turn{}}, up: true},
+		{name: "stream turn stopped after it", streamStatus: &stream.Status{State: stream.StateIdle, Turns: 1, Turn: &stream.Turn{Failed: true, Stopped: true}}, up: true},
+		{name: "stream turn failed after it", streamStatus: &stream.Status{State: stream.StateIdle, Turns: 1, Turn: &stream.Turn{Failed: true}}},
+		{name: "stream holder is gone", streamStatus: &stream.Status{State: stream.StateIdle, Turns: 1}, gone: true},
 	} {
+		r := store.CrewMember{Name: "yardmaster", Handle: yardmasterHandle()}
+		if c.streamStatus != nil {
+			r.Handle = streamHandle(t, *c.streamStatus, c.log)
+			if c.gone {
+				r.Handle["shell_pid"] = 0
+			}
+		}
 		histories := 0
-		stub(t, &paneTail, func(context.Context, map[string]any, int) (string, error) { return c.screen, nil })
-		stub(t, &paneHistory, func(context.Context, map[string]any, int) (string, error) {
+		stub(t, &paneTail, func(_ context.Context, handle map[string]any, _ int) (string, error) {
+			if overStream(handle) {
+				t.Error("a pane was read for a stream session")
+			}
+			return c.screen, nil
+		})
+		stub(t, &paneHistory, func(_ context.Context, handle map[string]any, _ int) (string, error) {
+			if overStream(handle) {
+				t.Error("a pane history was read for a stream session")
+			}
 			histories++
 			return c.history, nil
+		})
+		stub(t, &agentStatus, func(_ context.Context, handle map[string]any) (string, error) {
+			if overStream(handle) {
+				t.Error("herdr was asked about a stream session")
+			}
+			return c.status, nil
 		})
 		if got := up(context.Background(), r); got != c.up || histories != c.histories {
 			t.Errorf("%s: up = %v after %d history reads, want %v after %d", c.name, got, histories, c.up, c.histories)

@@ -350,7 +350,9 @@ func (r *Runner) dropLive(ctx context.Context, d Dir) {
 }
 
 // Tail is why the last turn failed, or why Claude Code ended by itself: what a
-// pane would show as its last lines. A turn that went well leaves nothing.
+// pane would show as its last lines. A turn that went well leaves nothing. A
+// terminal prints it, and the agent can write the status, so its control
+// characters are codes, as the log's are.
 func (r *Runner) Tail(_ context.Context, handle map[string]any, _ int) (string, error) {
 	d, _ := holderOf(handle)
 	s, err := d.Status()
@@ -358,11 +360,26 @@ func (r *Runner) Tail(_ context.Context, handle map[string]any, _ int) (string, 
 	case err != nil:
 		return "", err
 	case s.End != nil && !s.End.Asked && s.End.Reason != "":
-		return s.End.Reason, nil
+		return shown(s.End.Reason), nil
 	case s.Turn != nil && s.Turn.Failed && !s.Turn.Stopped:
-		return s.Turn.Reason, nil
+		return shown(s.Turn.Reason), nil
 	}
 	return "", nil
+}
+
+// Answered reports whether the session of handle has answered: its holder runs,
+// its last turn did not fail, and a turn has ended well or the agent has run a
+// command, as its first prompt tells it to. Neither the state "working", which
+// the holder says once it has handed the prompt over, nor a printed line is
+// enough: a Claude Code that is not logged in prints one before its turn fails.
+// A turn that was stopped did not fail.
+func Answered(handle map[string]any) bool {
+	d, p := holderOf(handle)
+	s, err := d.Status()
+	if err != nil || !p.Alive() || s.Turn != nil && s.Turn.Failed && !s.Turn.Stopped {
+		return false
+	}
+	return s.Turns > 0 || d.ranCommand()
 }
 
 func (r *Runner) Context(ctx context.Context, handle map[string]any, startedAt time.Time) (used, window int, ok bool, err error) {

@@ -262,7 +262,9 @@ It asks how to go on with the step that is next:
   `yardr setup --no-chat`, and when who runs it is no user of the yard (the
   chat is a user's; it says so, and how to open it as the operator), it prints
   where the yardmaster is in herdr (agent, workspace, tab, pane) and brings
-  its pane to the front instead. When the yardmaster is not running it opens
+  its pane to the front instead. A yardmaster [over Claude Code's
+  stream](crew.md#over-claude-codes-stream) has no pane: it says so, with the
+  path of the session's log. When the yardmaster is not running it opens
   no chat: it prints what [`yardr doctor`](doctor.md) says of the yard (the
   `FAULT` lines and the yardmaster's line) and how to start it
   (`yardr init --start`).
