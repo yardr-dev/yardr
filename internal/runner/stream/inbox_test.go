@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/testload"
 )
 
 // mail writes to ida as from and gives the mail's number.
@@ -531,7 +532,9 @@ func TestAnErrandIsGivenUp(t *testing.T) {
 	bin, dir := yard(t)
 	must(t, os.WriteFile(filepath.Join(dir, "down"), nil, 0o600))
 	var errs tail
-	d, _, _, wait := inProcess(t, func(h *holder) { h.yard, h.tryFor, h.errs = bin, 200*time.Millisecond, &errs })
+	// Each try starts a script. On a loaded machine the first alone can outlast
+	// a short tryFor, and the test wants a second.
+	d, _, _, wait := inProcess(t, func(h *holder) { h.yard, h.tryFor, h.errs = bin, testload.Scale(time.Second), &errs })
 	must(t, d.send(me(), command{Do: doInbox, Through: 9}))
 	waitStatus(t, d, "idle again", func(s Status) bool { return s.State == StateIdle })
 	if n := strings.Count(asked(dir), "stream-inbox next --through 9"); n < 2 || !strings.Contains(errs.String(), "no server") {
