@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -181,7 +182,8 @@ func TestStreamNotesOnTheMemberAndInDoctor(t *testing.T) {
 // doctor reads a crew member as running where any session runs, and names
 // a conversation that does not start: an exclusive yardmaster with its
 // conversation up is no fault, and one whose conversation is blocked or gave
-// up is told of by user.
+// up is told of by user. A stream handle has no herdr agent, whether it belongs
+// to the line session or the first conversation that runs.
 func TestDoctorSeesConversationSessions(t *testing.T) {
 	t.Parallel()
 	st := userYard(t)
@@ -226,6 +228,42 @@ func TestDoctorSeesConversationSessions(t *testing.T) {
 	out = doctor()
 	if !strings.Contains(out, "yardmaster for hal is not running") || !strings.Contains(out, "crew start yardmaster") {
 		t.Errorf("doctor with the conversation failed:\n%s", out)
+	}
+	for _, session := range []struct {
+		name string
+		user string
+	}{{"line", ""}, {"conversation", "hal"}} {
+		session := session
+		t.Run(session.name+" stream", func(t *testing.T) {
+			t.Parallel()
+			st := userYard(t)
+			mustAs(t, st, "jo", "user", "add", "hal")
+			mustAs(t, st, "jo", "crew", "set", "yardmaster", "for=hal", "env_for_hal=/tmp/hal.env")
+			if err := st.CrewStartedFor(ctx, "yardmaster", session.user, map[string]any{"runner": store.StreamRunner, "agent": "y-ym"}); err != nil {
+				t.Fatal(err)
+			}
+			a := appOn(st)
+			a.actor = "jo"
+			out, _ := run(t, a.rootCmd(), "doctor")
+			wantText(t, out, "ok     yardmaster  yardmaster is running (over Claude Code's own stream)")
+			a = appOn(st)
+			a.actor = "jo"
+			out, _ = run(t, a.rootCmd(), "doctor", "--json")
+			var report struct {
+				State struct {
+					Yardmaster map[string]json.RawMessage `json:"yardmaster"`
+				} `json:"state"`
+			}
+			if err := json.Unmarshal([]byte(out), &report); err != nil {
+				t.Fatalf("doctor --json: %v\n%s", err, out)
+			}
+			if report.State.Yardmaster == nil {
+				t.Fatalf("doctor --json has no yardmaster:\n%s", out)
+			}
+			if _, ok := report.State.Yardmaster["agent"]; ok {
+				t.Errorf("doctor --json has an agent for a stream session:\n%s", out)
+			}
+		})
 	}
 }
 

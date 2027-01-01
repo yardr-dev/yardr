@@ -134,7 +134,8 @@ type yardmasterState struct {
 	Enabled    bool   `json:"enabled"`
 	Running    bool   `json:"running"`
 	State      string `json:"state,omitempty"` // the crew member's: stopped running failed
-	Agent      string `json:"agent,omitempty"` // herdr's name for its session
+	Agent      string `json:"agent,omitempty"` // herdr's name for its session, "" over the stream
+	stream     bool   // it runs over Claude Code's own stream
 	Failures   int    `json:"failures,omitempty"`
 	Reason     string `json:"reason,omitempty"` // of its last failed start, else of what blocks its start
 }
@@ -420,18 +421,12 @@ func readState(ctx context.Context, cfg *config.Config, st store.API, crew []sto
 			}
 		}
 		login("", r.CrewSession)
-		running, agent := r.Live(), ""
-		if running {
-			agent = show(r.Handle["agent"])
-		}
+		running, handle := r.Live(), r.Handle
 		for _, u := range r.ConversationUsers() {
 			cs := r.Session(u)
 			login(u, cs)
-			if cs.Live() {
-				running = true
-				if agent == "" {
-					agent = show(cs.Handle["agent"])
-				}
+			if cs.Live() && !running {
+				running, handle = true, cs.Handle
 			}
 			// Each conversation that does not start is named, the yardmaster's own
 			// with the rest: its own line covers only the line session.
@@ -442,9 +437,9 @@ func readState(ctx context.Context, cfg *config.Config, st store.API, crew []sto
 		line, failing := notStarting(ctx, st, r, "")
 		if r.Name == yardmaster {
 			state.Yardmaster = &yardmasterState{Name: yardmaster, CrewMember: true, Enabled: r.Enabled, Running: running, State: r.State,
-				Agent: agent, Failures: r.Failures, Reason: line.Reason}
-			if !running {
-				state.Yardmaster.Agent = ""
+				stream: r.RunnerOf(handle) == store.StreamRunner, Failures: r.Failures, Reason: line.Reason}
+			if running && !state.Yardmaster.stream {
+				state.Yardmaster.Agent = show(handle["agent"])
 			}
 		} else if failing {
 			state.Failing = append(state.Failing, line)
@@ -796,7 +791,11 @@ func (s *yardState) lines(home string) []docLine {
 			out = append(out, docLine{tagNote, "yardmaster", fmt.Sprintf("%s is %s: the daemon's last pass ended then (%s crew list)", m.Name, store.UnknownSince(*s.DaemonLostAt), yardr)})
 			break
 		}
-		out = append(out, docLine{tagOK, "yardmaster", fmt.Sprintf("%s is running (herdr agent %s)", m.Name, or(m.Agent, "unknown"))})
+		where := "herdr agent " + or(m.Agent, "unknown")
+		if m.stream {
+			where = "over Claude Code's own stream"
+		}
+		out = append(out, docLine{tagOK, "yardmaster", fmt.Sprintf("%s is running (%s)", m.Name, where)})
 	case !m.Enabled:
 		out = append(out, docLine{tagNote, "yardmaster", fmt.Sprintf("%s is stopped (disabled). Let it run again: %s crew start %s", m.Name, yardr, m.Name)})
 	case m.Failures > 0 || m.State == "failed":

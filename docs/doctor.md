@@ -282,7 +282,7 @@ Not printed on a home with no yard.
 | `FAULT upgrade upgrade to <rev> failed at <stage>: <reason>; the yard is down — fix it and run yardr upgrade, or remove <home>/upgrade.failed` | a failed upgrade left the yard down ([upgrade.md](upgrade.md)). The marker is read from the home without the server, so the fault is loud while the yard is dead, until the next successful upgrade logs the failure event and clears it, or it is removed by hand |
 | `ok daemon running` | a daemon holds the home's lock |
 | `FAULT daemon not running: no bead is dispatched and no crew member starts. Start it in a pane of its own (yardr daemon) or in the background (yardr init --start)` | |
-| `ok yardmaster <name> is running (herdr agent <agent>)` | the crew member named by the `yardmaster` setting has a session |
+| `ok yardmaster <name> is running (herdr agent <agent>)` | the crew member named by the `yardmaster` setting has a session. `(over Claude Code's own stream)` where it runs over that, which herdr does not know |
 | `note yardmaster <name> is unknown since <time>: the daemon's last pass ended then (yardr crew list)` | a `daemon_lost` event stands with no start after it: the session reads running, but only the daemon knows, and it is gone |
 | `FAULT yardmaster no crew member <name>: yardr init adds it` | |
 | `note yardmaster <name> is stopped (disabled). Let it run again: yardr crew start <name>` | stopped on purpose: no fault |
