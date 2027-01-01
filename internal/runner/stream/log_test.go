@@ -38,6 +38,8 @@ func TestWhatTheLogHolds(t *testing.T) {
 		"a command":                   {call("Bash", `{"command":"ls -l","description":"List"}`), "$ ls -l\n"},
 		"another tool":                {call("Read", "{\"file_path\": \"/a\",\n \"limit\": 3}"), `Read {"file_path":"/a","limit":3}` + "\n"},
 		"a Bash with no command":      {call("Bash", `{"restart":true}`), `Bash {"restart":true}` + "\n"},
+		"1 KB of a large input":       {call("Write", `{"file_path":"/a","content":"`+strings.Repeat("é", 600)+`"}`), `Write {"file_path":"/a","content":"` + strings.Repeat("é", 497) + "\n"},
+		"a long command, whole":       {call("Bash", `{"command":"`+strings.Repeat("x", 2000)+`"}`), "$ " + strings.Repeat("x", 2000) + "\n"},
 		"ten lines of a result":       {result("1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n"), "  1\n  2\n  3\n  4\n  5\n  6\n  7\n  8\n  9\n  10\n"},
 		"1 KB of it, whole letters":   {result("a" + strings.Repeat("é", 600)), "  a" + strings.Repeat("é", 511) + "\n"},
 		"a result that says nothing":  {result("\n"), ""},

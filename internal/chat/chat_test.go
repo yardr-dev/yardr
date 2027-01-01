@@ -1048,6 +1048,20 @@ func TestPaneKey(t *testing.T) {
 		t.Fatalf("a pane was focused for a crew member that does not run: %v", in.focused)
 	}
 	in.shows("chief has no pane, it is not running: yardr crew start chief")
+
+	// A member over the stream runs and has no pane: in herdr and outside it
+	// herdr is asked for nothing.
+	_, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner, Config: map[string]any{"kind": "claude"}}, "jo")
+	must(t, err)
+	must(t, st.CrewStartedFor(ctx, "ida", "", map[string]any{"runner": store.StreamRunner, "agent": "yard-ida"}))
+	for _, herdr := range []bool{true, false} {
+		v := open(t, st, "ida", 120, 24, func(o *Options) { o.InHerdr = herdr })
+		v.key(tea.KeyCtrlG)
+		if len(v.focused) != 0 {
+			t.Fatalf("in herdr %t, a pane was focused for a member over the stream: %v", herdr, v.focused)
+		}
+		v.shows("ida runs over Claude Code's stream and has no pane")
+	}
 }
 
 // A list of the crew read before a status the stream told of does

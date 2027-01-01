@@ -532,7 +532,8 @@ What is different from a pane:
 - **Its screen is a log, and there is nothing to type in.** Where an app shows a
   pane's screen, this member's shows what was done: each message it was handed,
   behind `> `, what it wrote, each tool call with the first lines of what came
-  of it, and how a turn ended that failed or was stopped. The log goes with the
+  of it, and how a turn ended that failed or was stopped. Of a tool's input the
+  log has the first 1 KB, and a Bash command whole. The log goes with the
   session. Typing into it is refused: mail the member instead. Interrupt stops
   its turn, one that waits for a permission too.
 - **Going on in a terminal is another session.** `yardr crew show` prints how:
@@ -750,7 +751,9 @@ has the figures of a bead's `session_usage` (`input`, `fresh_input`, `output`,
 short), or `missing` with the reason in their place; the daemon waits as long
 for Claude Code's own total as it does for a bead's session. A kind herdr names
 no id for (Muse and Grok today) reads `missing: no session id`. `yardr events --kind
-crew_usage` lists them, and `yardr report` adds them up by member.
+crew_usage` lists them, and `yardr report` adds them up by member. A session
+taken up again has an event for each end, each with the session's whole count,
+and `yardr report` and `yardr route report` take the last.
 
 ## A nudge said again
 

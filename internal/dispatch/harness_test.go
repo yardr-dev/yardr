@@ -782,6 +782,7 @@ func TestMuseSessionOnAFailedTurnIsReported(t *testing.T) {
 // was never told of. Its pane is read when it is idle with its inbox
 // unread, and the error raises session_harness_error on its journal, with
 // the crew member named, to whoever hears that kind: once while it stands.
+// Its hint only names a pane for a member that has one.
 func TestCrewMemberAtItsUsageLimitIsReported(t *testing.T) {
 	t.Parallel()
 	s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "kimi"}})
@@ -930,6 +931,31 @@ func TestCrewMemberAtItsUsageLimitIsReported(t *testing.T) {
 	if n := len(loginLed()); n != 2 {
 		t.Fatalf("login_led events = %d after the inbox of a session that stopped on its login was handled, want 2", n)
 	}
+
+	t.Run("harness hint follows runner", func(t *testing.T) {
+		const begins = "the crew member's harness stopped on an error and sits idle with its inbox unread; the line is in line, "
+		const ends = "start a fresh session with `yardr crew restart yardmaster`"
+		for _, c := range []struct{ runner, want string }{
+			{"fake", begins + "its pane's last lines in tail. It is left as it is: get the agent going in its pane, or " + ends},
+			{store.StreamRunner, begins + "what Claude Code said last is in tail. It is left as it is: " + ends},
+		} {
+			t.Run(c.runner, func(t *testing.T) {
+				s, f, d := crewSetup(t, store.CrewMember{Runner: c.runner, Config: map[string]any{"kind": "claude"}})
+				d.Runners[c.runner] = f
+				ctx := context.Background()
+				must(t, d.Reconcile(ctx))
+				must(t, d.Reconcile(ctx))
+				f.show("API Error: 400 the request was refused")
+				must(t, s.Mail(ctx, "yardmaster", "review yardr-1my8", "chris"))
+				must(t, d.Reconcile(ctx))
+				r, err := s.GetCrew(ctx, "yardmaster")
+				must(t, err)
+				if evs := eventKinds(t, s, r.Journal, "session_harness_error"); len(evs) != 1 || evs[0].Data["hint"] != c.want {
+					t.Fatalf("%s: session_harness_error = %v, want one with the hint %q", c.runner, evs, c.want)
+				}
+			})
+		}
+	})
 }
 
 // A pi crew member whose provider kept failing sits idle at the line pi gives

@@ -99,9 +99,9 @@ type routeKindRow struct {
 }
 
 // routeCrewRow is one CREW row: one member's counted crew sessions in the
-// window. Sessions counts its crew_usage events; Tokens, Usage, Partial
-// and Uncounted are as the cell's. There is no pending: the log shows no
-// crew session until its count is recorded.
+// window. Sessions counts its crew_usage events, a resumed session once
+// (lastCrewUsage); Tokens, Usage, Partial and Uncounted are as the cell's.
+// No pending: the log shows no crew session before its count is recorded.
 type routeCrewRow struct {
 	Member    string      `json:"member"`
 	Sessions  int         `json:"sessions"`
@@ -524,7 +524,7 @@ func summarizeRouteEvents(evs []store.Event, beads map[string]store.Bead, o rout
 	// reported is the model a session's agent reported where it was not the
 	// one asked for.
 	reported := map[string]string{}
-	for _, e := range evs {
+	for _, e := range lastCrewUsage(evs) {
 		// Crew counts belong to no bead, so they are read before the
 		// bead check, under the time filter alone.
 		if e.Kind == "crew_usage" {

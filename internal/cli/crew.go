@@ -1461,9 +1461,9 @@ Before you write a loop, a script or a file of your own, find the row; if there 
 
 - This session has no memory of its own: a rule or fact for later sessions is
   `+"`yardr remember - -b -`"+`; `+"`yardr recall`"+` reads.
-%[4]s- yardr crew handoff %[1]s - with the words on stdin: end your session. Write what you are doing, what is next and
-  what to watch, with bead ids, not history (max 6 KB); context lives in bead notes, the journal
-  and memories, which recall and bead show read. Yardr starts your next session from it.
+%[4]s- yardr crew handoff %[1]s - with the words on stdin, when your context is heavy or you are asked to. With nothing to do, end your turn instead:
+  yardr tells you here when something comes. A handoff ends your session, and yardr starts the next one from it at once. Write what you are doing,
+  what is next and what to watch, with bead ids, not history (max 6 KB); context lives in bead notes, the journal and memories, which recall and bead show read.
 - yardr remember - -b - with the words on stdin, the title its first line and the body (what, who
   said it and when, why) the lines after it: a rule or a fact that should change how you act in
   later sessions; the title is what a later session sees, so let it say the rule.

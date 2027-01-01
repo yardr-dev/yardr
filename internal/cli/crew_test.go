@@ -40,7 +40,9 @@ func TestFirstLineCutsBetweenCharacters(t *testing.T) {
 }
 
 // A handoff carries pointers, not history: its help and the prime's How
-// you work state the 6 KB rule in the same words (yardr-7xk9).
+// you work state the 6 KB rule in the same words (yardr-7xk9). The prime also
+// says when to hand off, and that a member with nothing to do ends its turn,
+// which keeps it from ending one session after another.
 func TestHandoffHelpAndPrimeStateTheSixKBRule(t *testing.T) {
 	t.Parallel()
 	cmd := (&app{}).crewCmd()
@@ -56,7 +58,8 @@ func TestHandoffHelpAndPrimeStateTheSixKBRule(t *testing.T) {
 		t.Errorf("crew handoff help still names 16 KB: %q", handoff.Short+handoff.Long)
 	}
 	out := mustAs(t, userYard(t), "yardmaster", "prime", "--crew", "yardmaster")
-	for _, want := range []string{"what is next and", "what to watch, with bead ids, not history (max 6 KB)", "which recall and bead show read"} {
+	for _, want := range []string{"what is next and", "what to watch, with bead ids, not history (max 6 KB)", "which recall and bead show read",
+		"when your context is heavy or you are asked to", "With nothing to do, end your turn instead"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the prime lacks %q:\n%s", want, out)
 		}

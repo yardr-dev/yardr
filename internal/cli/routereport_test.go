@@ -1422,6 +1422,13 @@ func testSummarizeRouteEventsTokens(t *testing.T) {
 		return store.Event{Seq: seq, Kind: "crew_usage", At: at,
 			Data: map[string]any{"member": member, "usage": usage}}
 	}
+	// resumed is an end of the agent session id of member, which may be taken up
+	// again: each of its ends says the whole count.
+	resumed := func(seq uint64, at time.Time, member, id string, usage map[string]any) store.Event {
+		e := crewUsed(seq, at, member, usage)
+		e.Data["agent_session"] = id
+		return e
+	}
 	count := func(fresh, out, read, write int) map[string]any {
 		return map[string]any{"input": fresh + read, "fresh_input": fresh,
 			"output": out, "cache_read": read, "cache_write": write}
@@ -1468,6 +1475,11 @@ func testSummarizeRouteEventsTokens(t *testing.T) {
 		crewUsed(17, t0.Add(time.Hour), "yardmaster", count(1000, 500, 9000, 100)),
 		crewUsed(18, t0.Add(time.Hour), "yardmaster", map[string]any{"missing": "no session id"}),
 		crewUsed(19, t0.Add(time.Hour), "clerk", count(200, 0, 0, 0)),
+		// clerk's session a1 was cut off and taken up again, so its last end
+		// counts alone, and a2 beside it.
+		resumed(20, t0.Add(2*time.Hour), "clerk", "a1", count(100, 0, 0, 0)),
+		resumed(21, t0.Add(3*time.Hour), "clerk", "a1", count(300, 0, 0, 0)),
+		resumed(22, t0.Add(3*time.Hour), "clerk", "a2", count(50, 0, 0, 0)),
 	}, beads, routeReportOpts{prefixes: prefixes, stages: stages}, nil)
 	if len(rep.Rows) != 3 {
 		t.Fatalf("rows = %+v, want g, g2 and people", rep.Rows)
@@ -1525,8 +1537,8 @@ func testSummarizeRouteEventsTokens(t *testing.T) {
 	if clerk.Member != "clerk" || master.Member != "yardmaster" {
 		t.Fatalf("crew = %+v, want clerk then yardmaster", rep.Crew)
 	}
-	if clerk.Sessions != 1 || clerk.Tokens != 200 || clerk.Uncounted != 0 {
-		t.Errorf("clerk = %+v, want 1 session of 200 tokens", clerk)
+	if clerk.Sessions != 3 || clerk.Tokens != 550 || clerk.Uncounted != 0 {
+		t.Errorf("clerk = %+v, want 3 sessions of 550 tokens", clerk)
 	}
 	if master.Sessions != 2 || master.Tokens != 1600 || master.Uncounted != 1 {
 		t.Errorf("yardmaster = %+v, want 2 sessions, 1600 tokens, 1 uncounted", master)

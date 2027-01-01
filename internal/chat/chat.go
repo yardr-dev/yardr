@@ -836,6 +836,10 @@ func (m *Model) pane() tea.Cmd {
 		m.notice = fmt.Sprintf("%s has no pane, it is not running: %s crew start %s", r.Name, m.opt.Yardr, r.Name)
 		return nil
 	}
+	if r.Runner == store.StreamRunner {
+		m.notice = fmt.Sprintf("%s runs over Claude Code's stream and has no pane", r.Name)
+		return nil
+	}
 	if !m.opt.InHerdr || m.opt.Focus == nil {
 		m.notice = fmt.Sprintf("%s's pane: herdr agent attach %s (in herdr: herdr agent focus %s)", r.Name, agent, agent)
 		return nil

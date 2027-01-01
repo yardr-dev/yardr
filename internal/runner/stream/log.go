@@ -19,9 +19,10 @@ const (
 	// logKept bytes: as much of a log as the yard shows.
 	logMax  = 1 << 20
 	logKept = 64 << 10
-	// resultLines and resultBytes bound what the log has of a tool's result.
+	// The log has the first resultLines lines of a tool's result, and of those,
+	// or of a tool's input, no more than heldBytes.
 	resultLines = 10
-	resultBytes = 1 << 10
+	heldBytes   = 1 << 10
 )
 
 // stoppedLine says that a turn was stopped, in the log and in the letter of one.
@@ -63,8 +64,9 @@ func (l *sessionLog) end(t *Turn) {
 	}
 }
 
-// callLine is a call as the log has it: a command as it is typed, and any other
-// tool with what it is used with, on one line.
+// callLine is a call as the log has it: a command whole, as it is typed, which is
+// what a person looks for, and any other tool with the beginning of what it is
+// used with, on one line, so that one large call does not push the rest out.
 func callLine(tool string, input json.RawMessage) string {
 	var bash struct {
 		Command string `json:"command"`
@@ -76,22 +78,27 @@ func callLine(tool string, input json.RawMessage) string {
 	if json.Compact(&one, input) != nil {
 		return tool
 	}
-	return tool + " " + one.String()
+	return tool + " " + held(one.String())
 }
 
 // indented is the beginning of a tool's result, behind two spaces: its first
-// lines, and no more of them than resultBytes hold.
+// lines, and no more of them than heldBytes.
 func indented(result string) string {
 	result = strings.TrimRight(result, "\n")
 	if result == "" {
 		return ""
 	}
 	lines := strings.SplitN(result, "\n", resultLines+1)
-	result = strings.Join(lines[:min(len(lines), resultLines)], "\n")
-	if len(result) > resultBytes {
-		result = strings.ToValidUTF8(result[:resultBytes], "")
-	}
+	result = held(strings.Join(lines[:min(len(lines), resultLines)], "\n"))
 	return "  " + strings.ReplaceAll(result, "\n", "\n  ")
+}
+
+// held is the first heldBytes of s, in whole letters.
+func held(s string) string {
+	if len(s) > heldBytes {
+		s = strings.ToValidUTF8(s[:heldBytes], "")
+	}
+	return s
 }
 
 // add appends entry on lines of its own, and does nothing with an empty one.

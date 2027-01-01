@@ -163,6 +163,34 @@ type reportTrail struct {
 
 func (t *reportTrail) ready() bool { return t.in && !t.held && !t.blocked && t.session == "" }
 
+// lastCrewUsage is evs without each crew_usage event that a later one of the
+// same member and agent session replaces. A session that was cut off and taken
+// up again ends again, and each end logs what its whole session file holds by
+// then, so the last one counts it once. Events with no agent session are of
+// sessions that no id tells apart, and all stay. One that says the count is
+// missing replaces none, so that a count that was read is kept.
+func lastCrewUsage(evs []store.Event) []store.Event {
+	type session struct{ member, agent string }
+	read := map[session]bool{} // the sessions that a later event has a count of
+	out := make([]store.Event, 0, len(evs))
+	for _, e := range slices.Backward(evs) {
+		if e.Kind == "crew_usage" {
+			member, _ := e.Data["member"].(string)
+			agent, _ := e.Data["agent_session"].(string)
+			s := session{member, agent}
+			if read[s] {
+				continue
+			}
+			if u, ok := usageOf(e.Data); ok && u.missing == "" && agent != "" {
+				read[s] = true
+			}
+		}
+		out = append(out, e)
+	}
+	slices.Reverse(out)
+	return out
+}
+
 // summarizeYard counts the report from the events, oldest first, and the yard
 // as it stands at now.
 func summarizeYard(evs []store.Event, y reportYard, since, now time.Time) *yardReport {
@@ -206,7 +234,7 @@ func summarizeYard(evs []store.Event, y reportYard, since, now time.Time) *yardR
 	usage, models, failed := map[string]routeSessionUsage{}, map[string]string{}, map[string]uint64{}
 	var claims []store.ETABuildClaim
 	var exits []store.ETABuildExit
-	for _, e := range evs {
+	for _, e := range lastCrewUsage(evs) {
 		// A crew member's standing block outlives the pruning of the log
 		// around it, so it does not say where the log starts.
 		if rep.LogFrom == nil && store.EventKind(e.Kind) != "crew_blocked" {

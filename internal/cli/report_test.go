@@ -140,6 +140,9 @@ func summarizedYard() *yardReport {
 	ev(now.AddDate(0, 0, -38), "session_usage", "before", "session", "s6", "usage", used(400))
 	bead("before", "merged", "", closed(now.AddDate(0, 0, -38), "merged"))
 	ev(now.AddDate(0, 0, -40), "crew_usage", "", "member", "yardmaster", "usage", used(7))
+	ev(now.Add(-3*time.Hour), "crew_usage", "", "member", "yardmaster", "agent_session", "a1", "usage", used(1000))
+	ev(now.Add(-2*time.Hour), "crew_usage", "", "member", "yardmaster", "agent_session", "a1", "usage", used(3000)) // a1 taken up again
+	ev(now.Add(-2*time.Hour), "crew_usage", "", "member", "yardmaster", "agent_session", "a2", "usage", used(500))
 	ev(now.Add(-time.Hour), "crew_usage", "", "member", "yardmaster", "usage", used(5000))
 	return summarizeYard(evs, y, now.AddDate(0, 0, -30), now)
 }
@@ -175,7 +178,7 @@ func TestSummarizeYard(t *testing.T) {
 	usage, _ := json.Marshal(rep.Usage)
 	if got, want := string(usage), `[{"group":"builders","model":"opus","crew":false,"beads":2,"tokens_per_bead":600,"counted_beads":1,"tokens":600,"partial":false,"sessions":4,"uncounted_sessions":1},`+
 		`{"group":"builders","model":"sonnet","crew":false,"beads":1,"tokens_per_bead":null,"counted_beads":0,"tokens":null,"partial":false,"sessions":1,"uncounted_sessions":1},`+
-		`{"group":"yardmaster","model":"","crew":true,"beads":0,"tokens_per_bead":null,"counted_beads":0,"tokens":5000,"partial":false,"sessions":1,"uncounted_sessions":0}]`; got != want {
+		`{"group":"yardmaster","model":"","crew":true,"beads":0,"tokens_per_bead":null,"counted_beads":0,"tokens":8500,"partial":false,"sessions":3,"uncounted_sessions":0}]`; got != want {
 		t.Errorf("usage:\n%s, want\n%s", got, want)
 	}
 	var waiting []string
@@ -184,6 +187,41 @@ func TestSummarizeYard(t *testing.T) {
 	}
 	if got, want := strings.Join(waiting, ", "), "old 2400h0m0s, k 120h0m0s, c 48h0m0s"; got != want {
 		t.Errorf("waiting %s, want %s", got, want)
+	}
+}
+
+// Of a crew session that ended more than once, the last count stands, and what
+// no id or no count tells apart stays as it is.
+func TestLastCrewUsage(t *testing.T) {
+	t.Parallel()
+	used := func(seq uint64, member, agent string, usage map[string]any) store.Event {
+		return store.Event{Seq: seq, Kind: "crew_usage", Data: map[string]any{"member": member, "agent_session": agent, "usage": usage}}
+	}
+	count, missing := map[string]any{"output": 1}, map[string]any{"missing": "no file"}
+	unnamed := used(1, "ada", "", count)
+	delete(unnamed.Data, "agent_session")
+	for _, c := range []struct {
+		name string
+		evs  []store.Event
+		want []uint64
+	}{
+		{"no agent session, or an empty one", []store.Event{unnamed, used(2, "ada", "", count), used(3, "ada", "", count)}, []uint64{1, 2, 3}},
+		{"the last of a session, among others", []store.Event{used(1, "ada", "s", count), {Seq: 2, Kind: "claimed"}, used(3, "ada", "t", count), used(4, "ada", "s", count)}, []uint64{2, 3, 4}},
+		{"a later missing one", []store.Event{used(1, "ada", "s", count), used(2, "ada", "s", missing)}, []uint64{1, 2}},
+		{"an earlier missing one", []store.Event{used(1, "ada", "s", missing), used(2, "ada", "s", count)}, []uint64{2}},
+		{"two members with the same id", []store.Event{used(1, "ada", "s", count), used(2, "hal", "s", count)}, []uint64{1, 2}},
+	} {
+		given := slices.Clone(c.evs)
+		var got []uint64
+		for _, e := range lastCrewUsage(c.evs) {
+			got = append(got, e.Seq)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: events %v stay, want %v", c.name, got, c.want)
+		}
+		if !slices.EqualFunc(c.evs, given, func(a, b store.Event) bool { return a.Seq == b.Seq }) {
+			t.Errorf("%s: the slice it was given changed", c.name)
+		}
 	}
 }
 
@@ -251,7 +289,7 @@ func TestPrintYardReport(t *testing.T) {
 		"The event log starts on 1 Dec 2026",
 		"HOW MUCH GETS DONE", "25 Nov, part of a week 1 0", "30 Nov 1 1", "21 Dec, part of a week 0 0",
 		"HOW LONG EACH STAGE TAKES", "new 2h (5) 2h (3) 1 3 1 1 of 5", "review 1h (3) 1h (3) 1 2 0 -",
-		"WHAT IT USES", "2 600 (1) ≥600 4 1", "builders sonnet 1 - - 1 1", "yardmaster (crew) - - - 5k 1 0", "A crew session that still runs",
+		"WHAT IT USES", "2 600 (1) ≥600 4 1", "builders sonnet 1 - - 1 1", "yardmaster (crew) - - - 8.5k 3 0", "A crew session that still runs",
 		"WHERE IT IS STUCK", "old review 100d a long title", "k decide 5d piece k", "longest median wait was at new.",
 	} {
 		at := strings.Index(got, want)
