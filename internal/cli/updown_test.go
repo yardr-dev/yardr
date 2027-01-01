@@ -668,6 +668,63 @@ func TestDownStopsAStartThatWasUnderway(t *testing.T) {
 	}
 }
 
+// A session over Claude Code's stream has a handle with an agent that herdr
+// does not know: down --json and crew show name none for it, and herdr's for
+// the one in a pane.
+func TestDownAndCrewShowNameNoAgentOverTheStream(t *testing.T) {
+	_, st, panes, _, a, _ := downYard(t, map[string]string{"yardmaster": "idle"})
+	held := &paneRunner{status: map[string]string{"y-ym-hal": "idle"}}
+	stub(t, &yardRunners, func(string, store.API) map[string]dispatch.Runner {
+		return map[string]dispatch.Runner{"herdr": panes, store.StreamRunner: held}
+	})
+	mustAs(t, st, "Jo", "user", "add", "hal")
+	mustAs(t, st, "Jo", "crew", "set", "yardmaster", "for=Jo,hal", "env_for_hal=/tmp/hal.env")
+	show := func(handle map[string]any) string {
+		t.Helper()
+		if err := st.CrewStartedFor(context.Background(), "yardmaster", "hal", handle); err != nil {
+			t.Fatal(err)
+		}
+		return mustAs(t, st, "Jo", "crew", "show", "yardmaster")
+	}
+	wantText(t, show(map[string]any{"agent": "y-ym-hal"}), "for hal: running · y-ym-hal · inbox")
+	wantText(t, show(map[string]any{"runner": store.StreamRunner, "agent": "y-ym-hal"}), "for hal: running · over Claude Code's own stream · inbox")
+	out, err := run(t, a(true).rootCmd(), "down", "--json", "--handoff-wait", "0")
+	if err != nil {
+		t.Fatalf("down --json: %v\n%s", err, out)
+	}
+	var report struct {
+		Agents []map[string]json.RawMessage `json:"agents"`
+	}
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatalf("down --json: %v\n%s", err, out)
+	}
+	byFor := map[string]map[string]json.RawMessage{}
+	for _, agent := range report.Agents {
+		var user string
+		if rawFor := agent["for"]; len(rawFor) != 0 {
+			if err := json.Unmarshal(rawFor, &user); err != nil {
+				t.Fatalf("down --json for: %v\n%s", err, out)
+			}
+		}
+		byFor[user] = agent
+	}
+	herdr, ok := byFor[""]
+	if !ok {
+		t.Fatalf("down --json has no line session:\n%s", out)
+	}
+	var herdrName string
+	if err := json.Unmarshal(herdr["agent"], &herdrName); err != nil || herdrName != "yardmaster" {
+		t.Errorf("down --json line session agent = %q, %v; want yardmaster\n%s", herdrName, err, out)
+	}
+	stream, ok := byFor["hal"]
+	if !ok {
+		t.Fatalf("down --json has no hal conversation:\n%s", out)
+	}
+	if _, ok := stream["agent"]; ok {
+		t.Errorf("down --json has an agent for the stream conversation:\n%s", out)
+	}
+}
+
 // A crew member on its way to another runner is ended by the one that has its
 // session.
 func TestDownDuringASwitchOfTheRunner(t *testing.T) {

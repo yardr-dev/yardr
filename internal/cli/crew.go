@@ -608,15 +608,6 @@ func crewAgent(r store.CrewMember) string {
 	return strings.Join(parts, " · ")
 }
 
-// sessionAgent is the herdr agent name of the session running in handle,
-// "-" where none runs.
-func sessionAgent(handle map[string]any) string {
-	if agent, _ := handle["agent"].(string); agent != "" {
-		return agent
-	}
-	return "-"
-}
-
 // shortWindow is tokens as people write a context window: 200k, 1m.
 func shortWindow(tokens int) string {
 	switch {

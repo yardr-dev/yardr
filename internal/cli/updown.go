@@ -517,7 +517,7 @@ type yardAgent struct {
 	For   string `json:"for,omitempty"`
 	Stage string `json:"stage,omitempty"`
 	Group string `json:"group,omitempty"`
-	// Agent is herdr's name for it; "" for a script's session.
+	// Agent is herdr's name for it; "" for a script's session and over the stream.
 	Agent string `json:"agent,omitempty"`
 	// State is what it is doing: working (in the middle of a turn), idle,
 	// blocked (it waits at a question in its pane), unknown (it could not
@@ -991,7 +991,7 @@ func yardAgents(ctx context.Context, st store.API, runners map[string]dispatch.R
 	}
 	for i := range agents {
 		g := &agents[i]
-		g.Agent, _ = g.handle["agent"].(string)
+		g.Agent = herdrAgent(g.handle)
 		g.State = agentState(ctx, runners[g.runner], g.handle, g.runner == "herdr" && herdrDown)
 	}
 	// What a failed start left on the crew member stays there once its pane

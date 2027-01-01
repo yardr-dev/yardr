@@ -265,6 +265,9 @@ yardr crew set yardmaster for=mira env_for_mira=~/.yardr/crew/mira.env
 yardr crew show yardmaster    # … for mira: running · yardr-yardmaster-mira · inbox 1 unread
 ```
 
+A conversation over Claude Code's own stream has no herdr agent, and the line
+says so in its place: `for mira: running · over Claude Code's own stream · …`.
+
 `for=` names the users the crew member serves, and mail from anyone else
 is refused at write, naming whom it serves. Unset, it serves everyone.
 A member marked own-login-only is served only where `for=` allows them and

@@ -78,3 +78,23 @@ func newerClaudeNote(crew []store.CrewMember, machine []need) []string {
 	}
 	return nil
 }
+
+// sessionAgent says where the session of handle runs: its herdr agent's name,
+// or that it is over the stream; "-" where none runs.
+func sessionAgent(handle map[string]any) string {
+	if overStream(handle) {
+		return "over Claude Code's own stream"
+	}
+	return or(herdrAgent(handle), "-")
+}
+
+// herdrAgent is herdr's name for the agent of handle; "" for a session that has
+// none. One over the stream has a name in its handle too, which herdr does not
+// know.
+func herdrAgent(handle map[string]any) string {
+	if overStream(handle) {
+		return ""
+	}
+	agent, _ := handle["agent"].(string)
+	return agent
+}

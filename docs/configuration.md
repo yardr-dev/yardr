@@ -1199,8 +1199,9 @@ A part is `part` (`herdr`, `server`, `daemon`, `web`, `otel`),
 `running` as it is after the command, `started` or `stopped` when this run
 did it, `pid`, `url`, `detail`, and `error` with `do` for what could not be
 done. An agent is `kind` (`bead` or `crew`), `name` (the bead or the crew
-member), `stage`, `group`, `agent` (herdr's name for it), `state`,
-`stopped`, `handoff`, and `error` with `do`. `yardr status --json` says what
+member), `stage`, `group`, `agent` (herdr's name for it; none for
+a session over Claude Code's own stream), `state`, `stopped`, `handoff`, and
+`error` with `do`. `yardr status --json` says what
 runs without changing anything ([doctor.md](doctor.md#yardr-status)).
 
 Stopping the daemon alone — `yardr daemon stop`, a crash, a kill — leaves
