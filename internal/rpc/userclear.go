@@ -71,6 +71,7 @@ var transports = map[string]transport{
 	"SessionScreen":        {"a session's screen", "read it on the yard's machine.", true, linkPaired},
 	"TypeSession":          {"typing into a session's pane", "type on the yard's machine.", true, sealedOnly},
 	"SessionAction":        {"a session's screen", "read it on the yard's machine.", true, linkPaired},
+	"InterruptSession":     {"stopping an agent's turn", "stop it on the yard's machine.", true, linkPaired}, // it carries no text and can only end a turn
 	"Line":                 {"a depot's line", "read it on the yard's machine.", true, linkPaired},
 	"ReadyStages":          {"the ready stages list", "read it on the yard's machine.", true, linkPaired},
 	"Teammates":            {"the teammates list", "read it on the yard's machine.", true, linkPaired},

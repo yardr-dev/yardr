@@ -218,7 +218,7 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	if len(served) != len(Calls) || len(served) != wantCalls {
 		t.Errorf("%d calls are served and Calls has %d, want %d of each: %v", len(served), len(Calls), wantCalls, served)
 	}
-	wantOperators := []string{"ApproveAsk", "GiveSecret", "Groups", "HookPayload", "IdentityHeldPayloads", "InviteTeammate", "Line", "LoginCode", "PutCrewSettings", "PutDepotFlow", "PutGroupSettings", "PutPrompt", "PutRoute", "PutStageFile", "ReadyStages", "Routes", "SessionAction", "SessionScreen", "SetSwitch", "SourceGrants", "Teammates", "TelemetrySet", "TelemetryShow", "TypeSession", "UninviteTeammate", "DepotFile", "Limits", "ProviderStatus", "ProviderStep", "Providers", "SourceStatus"}
+	wantOperators := []string{"ApproveAsk", "GiveSecret", "Groups", "HookPayload", "IdentityHeldPayloads", "InterruptSession", "InviteTeammate", "Line", "LoginCode", "PutCrewSettings", "PutDepotFlow", "PutGroupSettings", "PutPrompt", "PutRoute", "PutStageFile", "ReadyStages", "Routes", "SessionAction", "SessionScreen", "SetSwitch", "SourceGrants", "Teammates", "TelemetrySet", "TelemetryShow", "TypeSession", "UninviteTeammate", "DepotFile", "Limits", "ProviderStatus", "ProviderStep", "Providers", "SourceStatus"}
 	if !slices.Equal(operators, wantOperators) || len(OperatorCalls) != wantOperatorCalls {
 		t.Errorf("a device of the operator is served %v, want %v, and OperatorCalls has %d, want %d", operators, wantOperators, len(OperatorCalls), wantOperatorCalls)
 	}
@@ -328,18 +328,21 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 	// stays under the transport rule. The crew member's name resolves to
 	// its own session, whose visible screen keeps the ANSI styling.
 	// SessionAction, what its agent did last in its own words, is served by
-	// the same rule, and refused in the screen's words.
+	// the same rule, and refused in the screen's words; InterruptSession,
+	// which stops its turn, by the same rule in words of its own.
 	if err := st.CrewStartedFor(context.Background(), "yardmaster", "", map[string]any{"pane": "p1"}); err != nil {
 		t.Fatal(err)
 	}
 	st.SetScreenReader(userScreenReader("\x1b[1mYardr yardmaster\x1b[0m\n❯ "))
-	for _, c := range []struct{ name, answer string }{
-		{"SessionScreen", `"screen":"\u001b[1mYardr yardmaster\u001b[0m\n❯ "`},
-		{"SessionAction", `"text":"Editing quota.go"`},
+	st.SetInterrupter(apiInterrupter{})
+	for _, c := range []struct{ name, what, answer string }{
+		{"SessionScreen", "a session's screen", `"screen":"\u001b[1mYardr yardmaster\u001b[0m\n❯ "`},
+		{"SessionAction", "a session's screen", `"text":"Editing quota.go"`},
+		{"InterruptSession", "stopping an agent's turn", `"sent":true`},
 	} {
 		w = ask(h, http.MethodPost, "/user/call/"+c.name, token, unread{t})
 		for _, want := range []string{
-			"a session's screen is taken over https only",
+			c.what + " is taken over https only",
 			"in plain HTTP from another machine",
 			"The device's token was sent with it",
 			"yardr user device rm",
@@ -598,7 +601,6 @@ func TestUserServesTheCallsAndNoOther(t *testing.T) {
 		{"DevicePairState", []string{`{}`}},
 		{"DevicePairClose", []string{`{}`, `{"actor":"jo"}`}},
 		{"Prime", []string{`{}`, `{"crew":"yardmaster"}`}},
-		{"InterruptSession", []string{`{}`, `{"session":"yardmaster"}`}},
 		// Filing one's own pairing card is the web view's, on the socket
 		// alone, as opening one's own pairing is: no device is served it,
 		// for its own user or another.

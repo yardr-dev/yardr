@@ -1770,8 +1770,9 @@ The edge reads the screen with the device's token, as it reads every call.
 A screen can show what an agent printed, a secret among it, so a member's
 device is answered as for a method the yard does not have. The latest thing the
 session's agent did ([api.md](api.md#sessionaction)) crosses the same way, and
-a member's device is refused it too. `yardr user device rm` ends a device's
-reach at its next request.
+so does the stop of its turn ([api.md](api.md#interruptsession)), which carries
+no text; a member's device is refused both. `yardr user device rm` ends a
+device's reach at its next request.
 
 **Typing into an agent's pane.** The operator can type into a running agent's
 pane from its screen in a client, on the yard's own machine or from a paired

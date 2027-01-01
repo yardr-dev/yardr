@@ -315,8 +315,9 @@ the yard's ready stages, and `Providers` and `ProviderStatus`, the providers
 board, with the address of each account the yard can read one of, and what the
 daemon last read of their limits, and `SourceStatus`, how
 each source last answered, and `Limits`, the current limits, and `Groups` and
-`Routes`, the yard's groups and routes, cross the same way. A member's device
-is answered as for a method the yard does not have.
+`Routes`, the yard's groups and routes, cross the same way, and so does
+`InterruptSession`, which stops that session's turn and carries no text. A
+member's device is answered as for a method the yard does not have.
 `TypeSession`, which types into that session's pane, crosses sealed alone, on a
 hosted yard too: the edge carries it as ciphertext, and a plain call is refused
 ([api.md](api.md#typing-into-a-sessions-pane)).

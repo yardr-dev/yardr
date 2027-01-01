@@ -909,10 +909,9 @@ nothing else. What is not the same:
   alone](#for-the-operator-alone).
   `/ping`, `/wake` and every other path are not there. The calls for the
   operator alone are there besides, for a device of an operator of the yard
-  and for nobody else — but for the five that are the socket's alone and are
+  and for nobody else — but for the four that are the socket's alone and are
   answered as no method at all: the three that open, read and end a pairing
-  (`DevicePairOpen`, `DevicePairState` and `DevicePairClose`), `Prime`, and
-  `InterruptSession`, which stops a running agent's turn;
+  (`DevicePairOpen`, `DevicePairState` and `DevicePairClose`) and `Prime`;
   `GiveSecret` is there too for a device of a user, for an ask with
   `secret.user` or `secret.as` that names them: their own address or
   credential in a source, with `secret.login` the code their own login's
@@ -1699,17 +1698,17 @@ address that is `http://` unless its host is loopback** (`127.0.0.1`, `::1`,
 reads (mode 0600) or in the system's key store, never in a settings file.
 
 A secret, an approval, the grant list, the teammates list, a removal
-or an invite filing, a provider step, a code card's sign-in code, a session's screen or latest action, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
+or an invite filing, a provider step, a code card's sign-in code, a session's screen or latest action, stopping an agent's turn, a depot's line and the yard's ready stages, the yard's providers and their recorded and current limits, the yard's sources and how each last answered, the yard's groups and routes, the telemetry switch, a stage
 file's or a prompt's save, a flow or stage file of a depot's repository, a group's settings save, a route's or a switch's change, a save of a depot's flow, the messages a mapping card holds and
 a webhook delivery's body are what the yard holds
 to this itself, as far as it can see.
 [`GiveSecret`, `ApproveAsk`, `SourceGrants`, `Teammates`,
-`UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `SessionAction`, `TypeSession`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
+`UninviteTeammate`, `InviteTeammate`, `ProviderStep`, `LoginCode`, `SessionScreen`, `SessionAction`, `InterruptSession`, `TypeSession`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, `TelemetryShow`, `TelemetrySet`,
 `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute`, `SetSwitch`, `PutDepotFlow`, `IdentityHeldPayloads` and
 `HookPayload`](#for-the-operator-alone) are taken only from a request
 that reached the listener from the yard's own machine, where the proxy or
 tunnel that ends TLS stands (or a client on that machine) — the
-approval, `SessionScreen`, `SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
+approval, `SessionScreen`, `SessionAction`, `InterruptSession`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`, `SourceStatus`, `Limits`, `Groups`, `Routes`, the teammates
 calls, `LoginCode` (sealed or plain, as the code of a harness login is given), `IdentityHeldPayloads` and `HookPayload` also down the link from
 the edge, `PutStageFile`, `DepotFile`, `PutPrompt`, `PutGroupSettings`, `PutCrewSettings`, `PutRoute`, `SetSwitch` and `PutDepotFlow` there on a hosted yard and, on any
 other, when the call came sealed, and `GiveSecret` there for every secret on a
@@ -1746,7 +1745,10 @@ and approves nothing; it is held to the rule because the operator's device
 token goes with the request. A session's screen can show what an agent or a
 script printed, a secret among it, so `SessionScreen` is held to the rule for
 what the screen carries, and crosses the link as an approval does. The latest
-action is the agent's own words, so `SessionAction` is held with it. A depot's
+action is the agent's own words, so `SessionAction` is held with it.
+`InterruptSession` carries no text and can only end a turn; it is held to the
+rule for the operator's device token, and crosses the link as an approval does,
+plain or sealed, where typing is taken sealed alone. A depot's
 line carries a group's `cmd` and its prompts whole, so `Line` is held to the rule
 for what the line carries, and crosses the link as an approval does. Ready stages
 carry their stage text and agent role text too, so `ReadyStages` is held to the
@@ -1790,9 +1792,8 @@ control uses the separate `web` link and the JWT-authenticated view, acting
 as the mapped yard user. Every
 other call is served wherever it comes from, as before. The three that
 open, read and end a pairing, `DevicePairOpen`, `DevicePairState` and
-`DevicePairClose`, `Prime`, which reads a crew member's role and a
-depot's rules, and `InterruptSession`, which stops an agent's turn,
-are the socket's alone: the listener answers each as a
+`DevicePairClose`, and `Prime`, which reads a crew member's role and a
+depot's rules, are the socket's alone: the listener answers each as a
 method the yard does not have, to a device of the operator too, so the
 rule above has no request of theirs to hold.
 
@@ -1863,7 +1864,7 @@ giving that is taken is held to the approvals' rule there: when the edge says
 the device reached it in plain HTTP, it is refused as they are.
 
 A hosted yard takes `GiveSecret`, `SourceGrants`, `LoginCode`, `SessionScreen`,
-`SessionAction`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`,
+`SessionAction`, `InterruptSession`, `Line`, `ReadyStages`, `Providers`, `ProviderStatus`,
 `SourceStatus`, `Limits`, `Groups`, `Routes`, `Teammates`,
 `UninviteTeammate`, `ProviderStep`, `TelemetryShow`, `IdentityHeldPayloads` and
 `HookPayload` from one peer besides
@@ -8761,14 +8762,13 @@ no card ([weighty cards](#weighty-cards)). Where they are served, and to whom:
   calls by the token and not by a word of the caller's; it cannot know
   whether an agent on some machine sent the request, so whoever holds
   that token gives and approves as the operator.
-- **Five are the socket's alone.** `DevicePairOpen`, `DevicePairState`
+- **Four are the socket's alone.** `DevicePairOpen`, `DevicePairState`
   and `DevicePairClose` open, read and end a device pairing for a window
   on the yard's own machine. A device token never opens a pairing, so on
   the listener each is answered as a method the yard does not have, to a
   device of the operator too, and down the yard link from the edge alike.
   So is `Prime`: a role and a depot's rules are text the listener does not
-  carry to any device. And so is `InterruptSession`, which stops a running
-  agent's turn.
+  carry to any device.
 - **A giving can be a user's own too.** A secret ask with `secret.user`
   asks for that user's own address in a source that tells people (for
   Pushover the user key), and one with `secret.as` for their own
@@ -9382,7 +9382,7 @@ POST /call/SessionAction
 
 ### `InterruptSession`
 
-Soft-cancels the turn of a running agent, through its runner, and never ends the pane or the process: in a pane it presses Escape once, and for a crew member over Claude Code's stream the process that holds the session is told to stop the turn ([what its person then gets](crew.md#how-a-member-over-the-stream-answers)). `session` is a session id, the herdr agent name of a live session, or a crew member's name, as for [`SessionScreen`](#sessionscreen); a crew member's name is its line session, else its one live conversation session (several are refused, naming their agents). It is refused, with nothing sent, for a session that is not running, one with no pane that is no stream member's, a stream member that neither runs a turn nor waits for a permission, a yard whose server has no runner to send with, a pane that is no longer the session's (the herdr session or shell recorded for it is not the pane's now, checked before the read and again at the key, so a reused pane gets none), an agent a fresh read does not show working, and a harness other than `claude`, `codex` and `agy`. A reply says the interrupt was sent, not that the turn has ended: read the session's screen or status for that. It is the operator's alone, on the socket alone: refused from every agent's pane, a crew member's included, and not served on the listener.
+Soft-cancels the turn of a running agent, through its runner, and never ends the pane or the process: in a pane it presses Escape once, and for a crew member over Claude Code's stream the process that holds the session is told to stop the turn ([what its person then gets](crew.md#how-a-member-over-the-stream-answers)). `session` is a session id, the herdr agent name of a live session, or a crew member's name, as for [`SessionScreen`](#sessionscreen); a crew member's name is its line session, else its one live conversation session (several are refused, naming their agents). It is refused, with nothing sent, for a session that is not running, one with no pane that is no stream member's, a stream member that neither runs a turn nor waits for a permission, a yard whose server has no runner to send with, a pane that is no longer the session's (the herdr session or shell recorded for it is not the pane's now, checked before the read and again at the key, so a reused pane gets none), an agent a fresh read does not show working, and a harness other than `claude`, `codex` and `agy`. A reply says the interrupt was sent, not that the turn has ended: read the session's screen or status for that. It is the operator's alone: on the socket it is refused from every agent's pane, a crew member's included, and on the listener it is there for a device of the operator and for no other caller. It carries no text and can only end a turn, so the listener takes it over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, sealed or not ([edge.md](edge.md#footplate-through-the-link)).
 
 | argument | type | |
 |---|---|---|

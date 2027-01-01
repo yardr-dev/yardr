@@ -139,6 +139,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"SourceGrants", here + " (`yardr source grants`)."},
 		{"SessionScreen", here + "."},
 		{"SessionAction", here + "."},
+		{"InterruptSession", "stop it on the yard's machine."},
 		{"Line", here + "."},
 		{"ReadyStages", here + "."},
 		{"Groups", here + " (`yardr group list`)."},
@@ -170,6 +171,7 @@ func TestRefusalsGiveTheFixAfterOrInLowerCase(t *testing.T) {
 		{"ProviderStep", "file it on the yard's machine."},
 		{"IdentityHeldPayloads", "read them on the yard's machine."},
 		{"HookPayload", here + " (`yardr hook show <seq>`)."},
+		{"InterruptSession", "stop it on the yard's machine."},
 		{"Line", here + "."},
 		{"ReadyStages", here + "."},
 		{"Groups", here + " (`yardr group list`)."},
@@ -314,7 +316,7 @@ func TestTransportsNameEveryServedCallAndItsDoors(t *testing.T) {
 		"sealed":        "PutStageFile DepotFile PutDepotFlow PutPrompt PutGroupSettings PutCrewSettings PutRoute SetSwitch",
 		"sealed, plain": "ApproveAsk InviteTeammate",
 		"sealed alone":  "TypeSession",
-		"router, sealed, plain": "LoginCode SessionScreen SessionAction Line ReadyStages Teammates UninviteTeammate ProviderStep " +
+		"router, sealed, plain": "LoginCode SessionScreen SessionAction InterruptSession Line ReadyStages Teammates UninviteTeammate ProviderStep " +
 			"IdentityHeldPayloads HookPayload Providers ProviderStatus SourceStatus Limits Groups Routes",
 	} {
 		for _, name := range strings.Fields(names) {

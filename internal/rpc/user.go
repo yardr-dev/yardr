@@ -57,9 +57,8 @@ import (
 //     devices (operatorCall). GiveSecret and ApproveAsk also have narrow
 //     paths for a user's own secret and pairing approval
 //     (ownSecret, ownPairApproval). Calls in socketOnly are unavailable
-//     to every device. Opening, reading and closing a pairing, reading a
-//     crew role with Prime, and pressing Escape in an agent pane with
-//     InterruptSession all require the local socket;
+//     to every device. Opening, reading and closing a pairing, and reading
+//     a crew role with Prime, require the local socket;
 //   - every call is made as the user the credential resolves to (asUser);
 //   - Settings answers the keys of the store's device settings and no
 //     other, and the stream carries the value of a setting_changed for

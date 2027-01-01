@@ -1658,4 +1658,9 @@ func TestE2ESealedCallJudgedAsPlainAtTheListener(t *testing.T) {
 	if got := sealedScreen(t, link, nil); !strings.Contains(got, "the yardmaster's pane") {
 		t.Errorf("a sealed call down the link whose envelope the edge says came in plain is answered %q, want the screen", got)
 	}
+	// Stopping a turn is taken sealed down the link, as it is plain.
+	y.st.SetInterrupter(apiInterrupter{})
+	if _, _, _, _, got := d.call(t, http.MethodPost, "/user/call/InterruptSession", nil, []byte(screen), plain, plain); !strings.Contains(string(got), `"sent":true`) {
+		t.Errorf("a sealed call down the link to stop a turn is answered %s, want it sent", got)
+	}
 }
