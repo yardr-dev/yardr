@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"yardr.dev/yardr/internal/depotfile"
 	"yardr.dev/yardr/internal/pack"
@@ -33,6 +34,8 @@ func TestMain(m *testing.M) {
 	}
 	testload.PreferRealGit()
 	storetest.Line = pack.RepoLine
+	// No test here is about the save's limit, and a loaded machine passes 20 s.
+	depotfile.EditTimeout = 5 * time.Minute
 	code := m.Run()
 	scripttest.Remove()
 	os.Exit(code)

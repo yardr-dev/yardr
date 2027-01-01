@@ -19,13 +19,12 @@ import (
 	"yardr.dev/yardr/internal/store"
 )
 
-// editTimeout bounds a whole call of DepotFile, under the 30 s a client waits
+// EditTimeout bounds a whole call of DepotFile, under the 30 s a client waits
 // for an answer. The last afterPush of it are kept for what follows the push,
 // so that a slow remote does not leave the local base behind.
-const (
-	editTimeout = 25 * time.Second
-	afterPush   = 5 * time.Second
-)
+var EditTimeout = 25 * time.Second
+
+const afterPush = 5 * time.Second
 
 // Read is a flow or stage file as the depot's base has it, raw: {{operator}}
 // stands in the text as the repository has it, so that a save writes it back.
@@ -87,7 +86,7 @@ func Call(st store.API) func(ctx context.Context, depot, path string, text *stri
 		}
 		e := &edit{st: st, depot: d, path: path, readAt: readAt, actor: actor}
 		if text == nil {
-			ctx, cancel := context.WithTimeout(ctx, editTimeout)
+			ctx, cancel := context.WithTimeout(ctx, EditTimeout)
 			defer cancel()
 			return e.read(ctx)
 		}
@@ -240,7 +239,7 @@ type stand struct {
 // It starts over once: where the base moved while the commit was made, or the
 // remote's did before the push reached it.
 func (e *edit) save(ctx context.Context) (*Saved, error) {
-	end := time.Now().Add(editTimeout)
+	end := time.Now().Add(EditTimeout)
 	before, cancel := context.WithDeadline(ctx, end.Add(-afterPush))
 	defer cancel()
 	// A caller that goes away does not cut off a push, whose end nobody would
