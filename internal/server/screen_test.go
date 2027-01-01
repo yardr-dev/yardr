@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,8 +19,10 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/agents"
+	"yardr.dev/yardr/internal/peer"
 	"yardr.dev/yardr/internal/scripttest"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/storetest"
 	"yardr.dev/yardr/internal/testload"
 )
 
@@ -129,6 +132,80 @@ func TestScreenReader(t *testing.T) {
 	denied := screenReader{panes: namedPanes{err: &fs.PathError{Op: "open", Path: filepath.Join(dir, "s1.jsonl"), Err: fs.ErrPermission}}}
 	if _, _, err := denied.Action(ctx, map[string]any{"pane": "w1:p1"}); err == nil || err.Error() != "cannot read its session file: permission denied" || !errors.Is(err, fs.ErrPermission) {
 		t.Errorf("a session file that cannot be read = %v, want it refused without the path", err)
+	}
+}
+
+// pressed is a herdr that notes whose agent it was asked to interrupt.
+type pressed struct{ handles []map[string]any }
+
+func (p *pressed) InterruptAgent(_ context.Context, handle map[string]any) (bool, error) {
+	p.handles = append(p.handles, handle)
+	return true, nil
+}
+
+// A crew member over the stream has no pane: the store answers its screen from
+// the log its holder keeps, and an interrupt reaches that holder, while one in
+// a pane is still herdr's.
+func TestAStreamMemberIsLookedIntoAndStopped(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := storetest.Open(t, filepath.Join(t.TempDir(), "yard.db"))
+	// A holder as the store knows one: this process, whose status says that a
+	// turn runs, and which takes its commands from files.
+	dir := t.TempDir()
+	const logged = "> mail from jo: look\nLooking.\n"
+	if err := os.Mkdir(filepath.Join(dir, "commands"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, holds := range map[string]string{"log": logged, "status.json": `{"version":2,"state":"running"}`} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(holds), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	woken := make(chan os.Signal, 1)
+	signal.Notify(woken, syscall.SIGUSR1) // how a holder is told of a command
+	defer signal.Stop(woken)
+	self, err := peer.Describe(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		runner string
+		handle map[string]any
+	}{
+		"ida": {store.StreamRunner, map[string]any{"runner": store.StreamRunner, "stream_dir": dir,
+			"log": filepath.Join(dir, "log"), "shell_pid": os.Getpid(), "shell_start": self.Start}},
+		"bo": {"herdr", map[string]any{"pane": "w1:p1"}},
+	} {
+		if _, err := st.PutCrew(ctx, store.CrewMember{Name: name, Runner: c.runner, Config: map[string]any{"kind": "claude"}}, "jo"); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CrewStartedFor(ctx, name, "", c.handle); err != nil {
+			t.Fatal(err)
+		}
+	}
+	herdr := &pressed{}
+	st.SetScreenReader(screenReader{panes: namedPanes{}})
+	st.SetInterrupter(interrupter{panes: herdr})
+
+	for name, want := range map[string]string{"ida": logged, "bo": "screen of w1:p1"} {
+		if got, err := st.SessionScreen(ctx, name); err != nil || got.Screen != want {
+			t.Errorf("the screen of %s = %+v, %v, want %q", name, got, err, want)
+		}
+	}
+	if _, err := st.InterruptSession(ctx, "ida"); err != nil {
+		t.Fatal(err)
+	}
+	commands, err := os.ReadDir(filepath.Join(dir, "commands"))
+	if err != nil || len(commands) != 1 {
+		t.Fatalf("commands %v, %v, want one for the holder", commands, err)
+	}
+	command, err := os.ReadFile(filepath.Join(dir, "commands", commands[0].Name()))
+	if err != nil || !strings.Contains(string(command), `"do":"stop"`) || len(herdr.handles) != 0 {
+		t.Errorf("the holder was told %s, %v, and herdr %v, want a stop for the holder alone", command, err, herdr.handles)
+	}
+	if _, err := st.InterruptSession(ctx, "bo"); err != nil || len(herdr.handles) != 1 || herdr.handles[0]["pane"] != "w1:p1" {
+		t.Errorf("herdr was asked of %v, %v, want the pane", herdr.handles, err)
 	}
 }
 

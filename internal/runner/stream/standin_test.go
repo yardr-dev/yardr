@@ -100,8 +100,9 @@ func self() string {
 	return path
 }
 
-// handedMail is a person's mail as the inbox hands it over.
-var handedMail = regexp.MustCompile(`(?s)^What you write last .*?\n\n *(\d+) .*?mail from \w+: (.*)\n$`)
+// handedMail is a mail as the inbox hands it over: a person's, or a member's in
+// a turn that answers nobody.
+var handedMail = regexp.MustCompile(`(?s)^(?:What you write last|Nobody is sent) .*?\n\n *(\d+) .*?mail from \w+: (.*)\n$`)
 
 // standin answers as Claude Code does over its stream, by the first word of a
 // message. dir is where it leaves what a test reads.
@@ -120,10 +121,30 @@ func standin(dir string) {
 			say(`{"type":"system","subtype":"session_state_changed","state":"` + s + `"}`)
 		}
 	}
-	text := func(s string) {
+	// quoted is s as a text of JSON.
+	quoted := func(s string) string {
 		b, _ := json.Marshal(s)
+		return string(b)
+	}
+	// whole is a message there whole, which follows its pieces.
+	whole := func(kind, content string) {
+		say(`{"type":"` + kind + `","parent_tool_use_id":null,"message":{"role":"` + kind + `","content":[` + content + `]}}`)
+	}
+	// pieces is a message as it is written, and written is it there whole.
+	pieces := func(s string) {
 		say(`{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_start","message":{"id":"m1"}}}`,
-			`{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":`+string(b)+`}}}`)
+			`{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","delta":{"type":"text_delta","text":`+quoted(s)+`}}}`)
+	}
+	written := func(s string) { whole("assistant", `{"type":"text","text":`+quoted(s)+`}`) }
+	text := func(s string) {
+		pieces(s)
+		written(s)
+	}
+	// stopped ends a turn as Claude Code does one it was told to stop: with words
+	// of its own and a result that failed.
+	stopped := func() {
+		whole("user", `{"type":"text","text":"[Request interrupted by user]"}`)
+		say(`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["interrupted"]}`)
 	}
 	// ended ends a turn whose last text was result; of is the run that began it.
 	ended := func(result, of string) {
@@ -146,13 +167,21 @@ func standin(dir string) {
 	var background func(rest string)
 	// command runs a command as Claude Code does: with the shell it was given,
 	// in a session of its own.
-	command := func(line string) {
+	command := func(line string) string {
 		cmd := exec.Command(os.Getenv(shellVariable), "-c", line)
 		cmd.Dir = dir
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		if out, err := cmd.CombinedOutput(); err != nil {
+		out, err := cmd.CombinedOutput()
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "%s: %v: %s\n", line, err, out)
 		}
+		return string(out)
+	}
+	// call runs a command as a tool's, and says the call and what came of it.
+	call := func(line string) {
+		whole("assistant", `{"type":"tool_use","id":"t1","name":"Bash","input":{"command":`+quoted(line)+`}}`)
+		out := command(line)
+		whole("user", `{"type":"tool_result","tool_use_id":"t1","content":`+quoted(out)+`}`)
 	}
 
 	type in struct {
@@ -302,7 +331,7 @@ func standin(dir string) {
 				`{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}`)
 		case "tool":
 			say(`{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Bash"}}}`)
-			command(rest)
+			call(rest)
 			done()
 		case "ask":
 			ask("")
@@ -345,15 +374,26 @@ func standin(dir string) {
 				}
 			}
 			if interrupted {
-				say(`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["interrupted"]}`)
+				stopped()
 			} else {
 				done()
 			}
 		case "helper":
 			ask(`,"parent_tool_use_id":"t1"`)
 			done()
-		case "slow":
-			text("begun")
+		// A turn that goes on until the file go is there or it is stopped. A slow
+		// one has said something by then, and one that finishes all the same ends
+		// well when it is stopped.
+		case "slow", "mute":
+			if word == "slow" {
+				pieces("begun")
+			}
+			// What was written comes whole at the turn's end, and after a stop.
+			wrote := func() {
+				if word == "slow" {
+					written("begun")
+				}
+			}
 			command("sleep 300 >/dev/null 2>&1 & echo $! >left")
 			for waiting := true; waiting; {
 				select {
@@ -362,11 +402,17 @@ func standin(dir string) {
 						lines = nil
 					}
 					if l.Request.Subtype == "interrupt" {
-						say(`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["interrupted"]}`)
+						wrote()
+						if rest == "finishes" {
+							done()
+						} else {
+							stopped()
+						}
 						waiting = false
 					}
 				case <-time.After(10 * time.Millisecond):
 					if _, err := os.Stat(filepath.Join(dir, "go")); err == nil {
+						wrote()
 						done()
 						waiting = false
 					}

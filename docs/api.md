@@ -912,7 +912,7 @@ nothing else. What is not the same:
   and for nobody else — but for the five that are the socket's alone and are
   answered as no method at all: the three that open, read and end a pairing
   (`DevicePairOpen`, `DevicePairState` and `DevicePairClose`), `Prime`, and
-  `InterruptSession`, which presses a key in a running agent's pane;
+  `InterruptSession`, which stops a running agent's turn;
   `GiveSecret` is there too for a device of a user, for an ask with
   `secret.user` or `secret.as` that names them: their own address or
   credential in a source, with `secret.login` the code their own login's
@@ -1791,7 +1791,7 @@ as the mapped yard user. Every
 other call is served wherever it comes from, as before. The three that
 open, read and end a pairing, `DevicePairOpen`, `DevicePairState` and
 `DevicePairClose`, `Prime`, which reads a crew member's role and a
-depot's rules, and `InterruptSession`, which presses a key in an agent's pane,
+depot's rules, and `InterruptSession`, which stops an agent's turn,
 are the socket's alone: the listener answers each as a
 method the yard does not have, to a device of the operator too, so the
 rule above has no request of theirs to hold.
@@ -8767,8 +8767,8 @@ no card ([weighty cards](#weighty-cards)). Where they are served, and to whom:
   the listener each is answered as a method the yard does not have, to a
   device of the operator too, and down the yard link from the edge alike.
   So is `Prime`: a role and a depot's rules are text the listener does not
-  carry to any device. And so is `InterruptSession`, which presses a key in
-  a running agent's pane.
+  carry to any device. And so is `InterruptSession`, which stops a running
+  agent's turn.
 - **A giving can be a user's own too.** A secret ask with `secret.user`
   asks for that user's own address in a source that tells people (for
   Pushover the user key), and one with `secret.as` for their own
@@ -9334,7 +9334,7 @@ POST /call/SourceGrants
 
 ### `SessionScreen`
 
-Reads what a running session shows, so the operator sees whether something hangs (a dialog, a login screen, a spinner): the visible screen of its pane, with the terminal's ANSI styling, or, for a session an exec group runs (a landing, a deploy, a stage script), what its command has printed so far. `session` is a session id, the herdr agent name of a live session (starting or running) or its runner as the board shows it (`exec pid 1234`), or a crew member's name, in that order; a crew member's name is its own session's screen. Reading a pane is passive: it moves nothing in the pane, on the alternate screen or off it. An exec session has no pane, and its log is read instead, only while the session is live: from where its own output starts in the file, at most the last 64 KiB of that and of those the last 200 lines, with colours and carriage returns left in. Two sessions of one group that run at once with one `log` are mixed in the answer; a group with no `log` has a file for each session and never is. It is refused, as having no pane, for a session with neither a pane nor a log, and for an exec session that has ended, since what follows its output in the file may be another's. The reply is the screen alone: no width or height rides with it, and a client that draws it measures them itself. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller. A screen can show what an agent or a script printed, a secret among it, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
+Reads what a running session shows, so the operator sees whether something hangs (a dialog, a login screen, a spinner): the visible screen of its pane, with the terminal's ANSI styling, or, for a session with no pane, its log: what the command of a session an exec group runs (a landing, a deploy, a stage script) has printed so far, or what a crew member [over Claude Code's stream](crew.md#over-claude-codes-stream) has done. `session` is a session id, the herdr agent name of a live session (starting or running) or its runner as the board shows it (`exec pid 1234`), or a crew member's name, in that order; a crew member's name is its own session's screen. Reading a pane is passive: it moves nothing in the pane, on the alternate screen or off it. An exec session has no pane, and its log is read instead, only while the session is live: from where its own output starts in the file, at most the last 64 KiB of that and of those the last 200 lines, with colours and carriage returns left in. Two sessions of one group that run at once with one `log` are mixed in the answer; a group with no `log` has a file for each session and never is. A crew member over the stream has no pane either. The process that holds its session writes its log as it goes, in plain text: each message it was handed, every line behind `> `, what the agent wrote, each tool call with the first lines of what came of it, and how a turn ended that failed or was stopped, with a code such as `\u{1b}` in place of each control character. It is read as an exec session's log is, from its start. It is refused, as having no pane, for a session with neither a pane nor a log, and for one without a pane that has ended, since what follows an exec session's output in the file may be another's. The reply is the screen alone: no width or height rides with it, and a client that draws it measures them itself. It is the operator's to read: on the socket the operator's alone, and on the listener there for a device of the operator and for no other caller. A screen can show what an agent or a script printed, a secret among it, so the listener takes it only over https or from the yard's own machine, like the other calls of this list, and down the link from the edge from a paired device of the operator, as an approval ([edge.md](edge.md#footplate-through-the-link)).
 
 | argument | type | |
 |---|---|---|
@@ -9353,7 +9353,7 @@ POST /call/SessionScreen
 
 | field of the result | type | |
 |---|---|---|
-| `screen` | string | the pane's visible screen, with the terminal's ANSI styling, or what an exec session's command has printed to its log |
+| `screen` | string | the pane's visible screen, with the terminal's ANSI styling, or the end of the log of a session with no pane |
 
 ### `SessionAction`
 
@@ -9382,7 +9382,7 @@ POST /call/SessionAction
 
 ### `InterruptSession`
 
-Soft-cancels the turn of a running agent: presses Escape once in its pane, through the runner, and never ends the pane or the process. `session` is a session id, the herdr agent name of a live session, or a crew member's name, as for [`SessionScreen`](#sessionscreen); a crew member's name is its line session, else its one live conversation session (several are refused, naming their agents). It is refused, with nothing sent, for a session that is not running, one with no pane, a yard whose server has no runner to send with, a pane that is no longer the session's (the herdr session or shell recorded for it is not the pane's now, checked before the read and again at the key, so a reused pane gets none), an agent a fresh read does not show working, and a harness other than `claude`, `codex` and `agy`. A reply says the key was sent, not that the turn has ended: read the session's screen or status for that. It is the operator's alone, on the socket alone: refused from every agent's pane, a crew member's included, and not served on the listener.
+Soft-cancels the turn of a running agent, through its runner, and never ends the pane or the process: in a pane it presses Escape once, and for a crew member over Claude Code's stream the process that holds the session is told to stop the turn ([what its person then gets](crew.md#how-a-member-over-the-stream-answers)). `session` is a session id, the herdr agent name of a live session, or a crew member's name, as for [`SessionScreen`](#sessionscreen); a crew member's name is its line session, else its one live conversation session (several are refused, naming their agents). It is refused, with nothing sent, for a session that is not running, one with no pane that is no stream member's, a stream member that neither runs a turn nor waits for a permission, a yard whose server has no runner to send with, a pane that is no longer the session's (the herdr session or shell recorded for it is not the pane's now, checked before the read and again at the key, so a reused pane gets none), an agent a fresh read does not show working, and a harness other than `claude`, `codex` and `agy`. A reply says the interrupt was sent, not that the turn has ended: read the session's screen or status for that. It is the operator's alone, on the socket alone: refused from every agent's pane, a crew member's included, and not served on the listener.
 
 | argument | type | |
 |---|---|---|
@@ -9401,7 +9401,7 @@ POST /call/InterruptSession
 
 | field of the result | type | |
 |---|---|---|
-| `sent` | bool | `true`: the interrupt key was sent; a call that sends none is an error |
+| `sent` | bool | `true`: the interrupt was sent; a call that sends none is an error |
 
 ### `TypeSession`
 

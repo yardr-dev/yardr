@@ -46,6 +46,7 @@ const (
 	saysTool    = `{"type":"stream_event","event":{"type":"content_block_start","content_block":{"type":"tool_use","name":"Bash"}}}`
 	saysRun     = `{"type":"system","subtype":"task_started","run_id":"R1"}`
 	saysFailed  = `{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}`
+	saysStopped = `{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["interrupted"]}`
 )
 
 func saysText(s string) string {
@@ -147,16 +148,63 @@ func TestLiveTextSaysWhatIsWritten(t *testing.T) {
 	is(liveText{State: "ready", Text: "I try."})
 	idle("the failed turn over")
 
+	// obeyed waits until the holder has taken the commands, which it carries out
+	// before it hears the next line.
+	obeyed := func() {
+		t.Helper()
+		eventually(t, "the command taken", func() bool { e, err := os.ReadDir(d.commands()); return err == nil && len(e) == 0 })
+	}
+	stop := func() { t.Helper(); must(t, d.send(me(), command{Do: doStop})); obeyed() }
+	// A stopped turn's text ends as its letter reads.
+	hand("10", true, "a third mail")
+	say(saysBegin, saysText("Half of"))
+	is(liveText{State: "writing", Answers: 10, Text: "Half of"})
+	stop()
+	say(saysStopped, saysIdle)
+	is(liveText{State: "ready", Answers: 10, Text: "Half of\n\n" + stoppedLine})
+	idle("that letter sent")
+	// Before a message of its own, the text at hand is not the turn's.
+	hand("11", true, "a fourth mail")
+	stop()
+	say(saysStopped, saysIdle)
+	is(liveText{State: "ready", Answers: 11, Text: stoppedLine})
+	idle("the bare letter sent")
+	// A stop that comes when a turn has ended was for that one: the next turn's
+	// failure is not taken for a stop.
+	hand("12", true, "a fifth mail")
+	say(saysBegin, saysEnd("Yes.", ""))
+	is(liveText{State: "writing", Answers: 12, Text: "Yes."}) // not idle yet
+	stop()
+	say(saysIdle)
+	idle("the answer sent")
+	hand("13", true, "a sixth mail")
+	say(saysFailed, saysIdle)
+	waitStatus(t, d, "the failure, not taken for a stop", func(s Status) bool {
+		return s.State == StateIdle && s.Turn != nil && s.Turn.Failed && !s.Turn.Stopped
+	})
+	for _, want := range []string{
+		"stream-inbox answer 10 <Half of\n\n" + stoppedLine + ">",
+		"stream-inbox answer 11 <" + stoppedLine + ">",
+		"stream-inbox answer 12 <Yes.>",
+	} {
+		if !strings.Contains(asked(dir), want) {
+			t.Errorf("asked %q, want %q", asked(dir), want)
+		}
+	}
+	if strings.Contains(asked(dir), "stream-inbox answer 13") {
+		t.Errorf("asked %q, want the failed turn to answer nobody", asked(dir))
+	}
+
 	// A question has no number until its card stands.
 	must(t, os.Remove(filepath.Join(work, "puppet")))
 	put("holdput", "")
 	put("holdwait", "")
 	must(t, d.send(me(), command{Do: doMessage, Text: "permit [" + removes("x") + "]"}))
-	is(liveText{State: "asking", Text: "I try."})
+	is(liveText{State: "asking", Text: "Yes."})
 	must(t, os.Remove(filepath.Join(dir, "holdput")))
-	is(liveText{State: "asking", Ask: 5, Text: "I try."})
+	is(liveText{State: "asking", Ask: 5, Text: "Yes."})
 	must(t, os.Remove(filepath.Join(dir, "holdwait")))
-	is(liveText{State: "ready", Text: "I try."})
+	is(liveText{State: "ready", Text: "Yes."})
 
 	must(t, d.send(me(), command{Do: doEnd}))
 	must(t, wait())

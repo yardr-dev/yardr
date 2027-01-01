@@ -170,7 +170,9 @@ it lists every exported name with its comment, faster than grepping.
   status file, and commands as files with SIGUSR1 as the wake-up, none of which
   may carry the answer to a permission question; who the holder is stands on
   the session's handle alone. What the member is writing it keeps in
-  `<home>/live/` (`live.go`), which `rpc` streams. It also hands the member its
+  `<home>/live/` (`live.go`), which `rpc` streams, and what the session did in
+  the `log` of its directory (`log.go`), which the store answers
+  `SessionScreen` from. It also hands the member its
   inbox and sends what a turn ends with (`inbox.go`), through a hidden
   subcommand it runs as the
   member, `yardr stream-inbox` (`internal/cli/streaminbox.go`), which holds the

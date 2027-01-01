@@ -12,6 +12,7 @@ import (
 	"time"
 
 	runnerpkg "yardr.dev/yardr/internal/runner"
+	"yardr.dev/yardr/internal/runner/stream"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -70,6 +71,19 @@ func (r screenReader) Action(ctx context.Context, handle map[string]any) (string
 		err = fmt.Errorf("cannot read its session file: %w", named.Err)
 	}
 	return text, at, err
+}
+
+// interrupter is the store's Interrupter: a crew member over the stream has its
+// holder told to stop the turn, and every other session is sent its harness's
+// key in its pane.
+type interrupter struct{ panes store.Interrupter }
+
+func (i interrupter) InterruptAgent(ctx context.Context, handle map[string]any) (bool, error) {
+	if handle["runner"] == store.StreamRunner {
+		// The handle alone says who the holder is.
+		return (&stream.Runner{}).InterruptAgent(ctx, handle)
+	}
+	return i.panes.InterruptAgent(ctx, handle)
 }
 
 // logScreen is what the file at path holds after its first from bytes, at

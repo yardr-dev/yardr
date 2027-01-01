@@ -71,6 +71,7 @@ type holder struct {
 	status   Status
 	groups   *groups
 	decoder  Decoder
+	log      sessionLog
 	unsent   [][]byte // lines for Claude Code that its pipe has not taken yet
 	stopping bool     // the turn was asked to stop
 	states   bool     // Claude Code tells its state
@@ -97,6 +98,7 @@ func (h *holder) run() error {
 	h.told, h.back = StateIdle, make(chan returned, 1)
 	h.carded, h.judged = make(chan carded), make(chan judged)
 	h.live = newLive(h.dir.liveFile())
+	h.log = sessionLog{path: h.dir.logFile(), failed: func(err error) { h.complain("keep the log:", err) }}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.ctx = ctx
 	defer func() { // no errand outlives the holder
@@ -347,6 +349,9 @@ func (h *holder) hear(line []byte) {
 	if h.began.IsZero() && (e.Kind == EventMessage || e.Kind == EventState && e.Text == StateRunning) {
 		h.began = time.Now()
 	}
+	for _, b := range e.Blocks {
+		h.log.block(b)
+	}
 	switch e.Kind {
 	case EventMessage:
 		h.text.Reset()
@@ -375,6 +380,7 @@ func (h *holder) hear(line []byte) {
 	case EventTurnEnd:
 		e.Turn.Stopped, h.stopping = h.stopping, false
 		e.Turn.Reason = short(e.Turn.Reason)
+		h.log.end(e.Turn)
 		h.status.Turn = e.Turn
 		if !e.Turn.Failed {
 			h.status.Turns++

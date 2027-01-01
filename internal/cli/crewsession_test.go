@@ -93,7 +93,8 @@ func TestPrimeCrewForShowsSlice(t *testing.T) {
 }
 
 // crew show --for shows that slice's count; without it, each session's
-// line carries its own.
+// line carries its own. A session over the stream, which has no pane, has a
+// line on going on in a terminal, and one in a pane has none.
 func TestCrewShowSession(t *testing.T) {
 	t.Parallel()
 	st := sessionYard(t)
@@ -101,8 +102,21 @@ func TestCrewShowSession(t *testing.T) {
 	if out := mustAs(t, st, "jo", "crew", "show", "yardmaster", "--for", "hal"); !strings.Contains(out, "inbox 1 unread for hal") {
 		t.Errorf("show --for hal:\n%s", out)
 	}
-	if out := mustAs(t, st, "jo", "crew", "show", "yardmaster"); !strings.Contains(out, "for hal: running") || !strings.Contains(out, "inbox 1 unread") {
+	if out := mustAs(t, st, "jo", "crew", "show", "yardmaster"); !strings.Contains(out, "for hal: running") || !strings.Contains(out, "inbox 1 unread") || strings.Contains(out, "claude --resume") {
 		t.Errorf("show:\n%s", out)
+	}
+
+	ctx := context.Background()
+	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner, Dir: "/srv/ida", Config: map[string]any{"kind": "claude"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	const id = "11111111-2222-4333-8444-555555555555"
+	if err := st.CrewStartedFor(ctx, "ida", "", map[string]any{"runner": store.StreamRunner, store.HandleAgentSession: id}); err != nil {
+		t.Fatal(err)
+	}
+	want := "  to go on with its session yourself: yardr crew stop ida, then claude --resume " + id + " in /srv/ida; what you type there runs as you, not as ida\n"
+	if out := mustAs(t, st, "jo", "crew", "show", "ida"); !strings.Contains(out, want) {
+		t.Errorf("show of a stream member lacks %q:\n%s", want, out)
 	}
 }
 

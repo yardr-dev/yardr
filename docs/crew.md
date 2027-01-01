@@ -529,8 +529,15 @@ What is different from a pane:
   with, `yardr` itself first: a member that may not run it asks you before it
   can read its prime. An allow rule names `yardr` by the path its first prompt
   does, with links resolved.
-- **There is nothing to look into and nothing to type in.** `yardr crew show`
-  says whether it works or is idle, and its journal what it did.
+- **Its screen is a log, and there is nothing to type in.** Where an app shows a
+  pane's screen, this member's shows what was done: each message it was handed,
+  behind `> `, what it wrote, each tool call with the first lines of what came
+  of it, and how a turn ended that failed or was stopped. The log goes with the
+  session. Typing into it is refused: mail the member instead. Interrupt stops
+  its turn, one that waits for a permission too.
+- **Going on in a terminal is another session.** `yardr crew show` prints how:
+  `yardr crew stop <name>`, then `claude --resume <id>` in the member's
+  directory. What you type there runs as you, not as the member.
 - **Nobody is asked whether a folder is trusted.** Under `claude -p`, Claude
   Code runs the hooks of the project in the member's directory and connects the
   servers of its `.mcp.json` without a question, also where the folder was
@@ -560,6 +567,15 @@ and `_` has no live text, and its letters come as usual.
 What stands between two people's mails, the mail of other members and the
 yard's events, is handed over together, and that turn answers nobody. The agent
 writes to another member with `yardr mail`, as in a pane.
+
+A turn that you stop, with Interrupt, sends the person whose mail it was for
+the last message the agent was writing in it, as far as it had got, and under it
+the line `(This turn was stopped before it ended.)`; where there are no words,
+the line alone. The mail is marked handled, and what waits behind it is handed
+over as usual. A turn that
+answers nobody has its entries marked handled all the same, and one that a
+command in the background began answers nobody when it is stopped. A turn that
+ended before the stop reached it is answered as it would have been.
 
 Nothing is sent, either, when:
 

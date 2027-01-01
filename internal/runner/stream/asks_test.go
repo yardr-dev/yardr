@@ -179,8 +179,9 @@ func TestAPermissionCardIsTakenBack(t *testing.T) {
 	for name, over := range map[string]func(y *crewYard, handle map[string]any){
 		"withdrawn": func(y *crewYard, handle map[string]any) { y.write(t, "withdraw"); y.idle(t, handle) },
 		"the turn stopped": func(y *crewYard, handle map[string]any) {
-			d, p := holderOf(handle)
-			must(t, d.Stop(p))
+			y.SetInterrupter(y.r)
+			_, err := y.InterruptSession(ctx, "ida")
+			must(t, err)
 			y.idle(t, handle)
 		},
 		"the session stopped": func(y *crewYard, handle map[string]any) {

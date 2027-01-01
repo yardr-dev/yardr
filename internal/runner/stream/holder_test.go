@@ -167,6 +167,7 @@ func TestHolderTurns(t *testing.T) {
 		{message: "talk Hello, <b>you</b>", said: "Hello, <b>you</b>", end: good},
 		{message: "talk " + strings.Repeat("long ", 50_000), said: strings.Repeat("long ", 50_000), end: good},
 		{message: "tool echo ran >ran", said: "[Bash]", end: good},
+		{message: `tool printf 'walnut\n\033[31mred\n'`, said: "[Bash]", end: good},
 		{message: "ask", said: "deny: " + cannotAsk, end: good},
 		{message: "helper", said: "deny: " + helperCannotAsk, end: good},
 		{message: "slow", said: "begun", stop: true, end: Turn{Result: "error_during_execution", Failed: true, Reason: "interrupted", Stopped: true}},
@@ -191,6 +192,23 @@ func TestHolderTurns(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(work, "ran")); err != nil || string(b) != "ran\n" {
 		t.Errorf("the tool's command left %q, %v", b, err)
+	}
+	// The log, which stands for the screen, says what was done in those turns.
+	log, err := os.ReadFile(d.logFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"> talk Hello, <b>you</b>\nHello, <b>you</b>\n",
+		`> tool printf 'walnut\n\033[31mred\n'` + "\n" + `$ printf 'walnut\n\033[31mred\n'` + "\n  walnut\n" + `  \u{1b}[31mred` + "\n",
+		"> slow\nbegun\n" + stoppedLine + "\n> fail\n(This turn failed: Not logged in)\n> talk again\nagain\n",
+	} {
+		if !strings.Contains(string(log), want) {
+			t.Errorf("the log lacks %q; its end is %q", want, log[max(0, len(log)-600):])
+		}
+	}
+	if info, err := os.Stat(d.logFile()); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the log's mode is %v, %v, want the user's alone", info.Mode(), err)
 	}
 	// The process here is the holder, so Dir.End would wait for it.
 	if err := d.send(me(), command{Do: doEnd}); err != nil {

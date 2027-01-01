@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 )
@@ -27,6 +28,7 @@ const (
 	EventError                      // a call to the model failed; Text is the error's kind
 	EventAsked                      // it asked Request, which is no permission, of its host
 	EventRun                        // a command began that may outlast its turn; Text is the run's id
+	EventWhole                      // a message, or what a tool gave back, is there whole, in Blocks
 )
 
 // The states of a session, in Claude Code's own words.
@@ -35,6 +37,22 @@ const (
 	StateRunning = "running"
 	StateAsking  = "requires_action"
 )
+
+// The kinds of a Block, in Claude Code's own words.
+const (
+	BlockText   = "text"
+	BlockCall   = "tool_use"
+	BlockResult = "tool_result"
+)
+
+// Block is a part of a message that is there whole: what the agent wrote, a
+// tool it calls, or what a tool gave back.
+type Block struct {
+	Kind  string
+	Text  string          // what was written, or given back
+	Tool  string          // the tool that is called
+	Input json.RawMessage // and what it is used with
+}
 
 // Event is one thing Claude Code said.
 type Event struct {
@@ -45,6 +63,7 @@ type Event struct {
 	Question *Question
 	Turn     *Turn
 	Limit    *Limit
+	Blocks   []Block // of an EventWhole, and of an EventError that said something
 }
 
 // Question is a call that needs a permission.
@@ -116,6 +135,9 @@ func (d *Decoder) Decode(line []byte) Event {
 			Kind  string `json:"kind"`
 			RunID string `json:"runId"`
 		} `json:"origin"`
+		Message struct {
+			Content []part `json:"content"` // a plain text where nothing is in parts
+		} `json:"message"`
 		Response struct {
 			RequestID string `json:"request_id"`
 		} `json:"response"`
@@ -172,8 +194,17 @@ func (d *Decoder) Decode(line []byte) Event {
 	case "assistant":
 		// A message without an error ends what the one before it failed of.
 		d.failure = ""
+		said := blocksOf(m.Message.Content, BlockText, BlockCall)
 		if json.Unmarshal(m.Error, &d.failure) == nil && d.failure != "" {
-			return Event{Kind: EventError, Text: d.failure}
+			return Event{Kind: EventError, Text: d.failure, Blocks: said}
+		}
+		if said != nil {
+			return Event{Kind: EventWhole, Blocks: said}
+		}
+	case "user":
+		// Its texts are not the agent's: only what its tools gave back is taken.
+		if said := blocksOf(m.Message.Content, BlockResult); said != nil {
+			return Event{Kind: EventWhole, Blocks: said}
 		}
 	case "rate_limit_event":
 		if m.Limit != nil {
@@ -206,6 +237,45 @@ func (d *Decoder) Decode(line []byte) Event {
 			Input: m.Request.Input, Helper: helper}}
 	}
 	return Event{}
+}
+
+// part is a part of a message as Claude Code writes it.
+type part struct {
+	Type    string          `json:"type"`
+	Text    string          `json:"text"`
+	Name    string          `json:"name"`
+	Input   json.RawMessage `json:"input"`
+	Content json.RawMessage `json:"content"` // of a result: a text, or parts
+}
+
+// blocksOf are the blocks of the kinds wanted that parts hold.
+func blocksOf(parts []part, kinds ...string) (blocks []Block) {
+	for _, p := range parts {
+		if !slices.Contains(kinds, p.Type) {
+			continue
+		}
+		b := Block{Kind: p.Type, Text: p.Text, Tool: p.Name, Input: p.Input}
+		if p.Type == BlockResult {
+			b.Text = textOf(p.Content)
+		}
+		blocks = append(blocks, b)
+	}
+	return blocks
+}
+
+// textOf is the text of what a tool gave back. A picture in it is left out.
+func textOf(content json.RawMessage) string {
+	var s string
+	if json.Unmarshal(content, &s) == nil {
+		return s
+	}
+	var parts []part
+	_ = json.Unmarshal(content, &parts)
+	var texts []string
+	for _, b := range blocksOf(parts, BlockText) {
+		texts = append(texts, b.Text)
+	}
+	return strings.Join(texts, "\n")
 }
 
 // The lines to Claude Code. Each ends in its line break.

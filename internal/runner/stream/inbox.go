@@ -103,7 +103,9 @@ func (h *holder) pump() {
 	case len(h.queue) > 0:
 		m := h.queue[0]
 		h.queue = h.queue[1:]
-		h.turn, h.folded, h.told = &m, false, StateRunning
+		// A stop that came between two turns was for the one that had ended.
+		h.turn, h.folded, h.told, h.stopping = &m, false, StateRunning, false
+		h.log.message(m.Text)
 		h.send(Message(m.Text))
 	case h.through > 0:
 		h.goOn(errand{do: errandNext, seq: h.through})
@@ -127,7 +129,11 @@ func (h *holder) turnEnded(t *Turn) {
 	} else {
 		m := h.turn
 		h.turn = nil
-		if t.Failed { // the next would fail too, as without a login
+		// A turn that failed by being stopped says nothing of the next one: what
+		// waits is handed over, and what was stopped is not begun anew.
+		stopped := t.Stopped && t.Failed
+		failed := t.Failed && !stopped
+		if failed { // the next would fail too, as without a login
 			h.through = 0
 			h.queue = slices.DeleteFunc(h.queue, func(q Handing) bool { return q.Seq != 0 })
 		}
@@ -135,7 +141,9 @@ func (h *holder) turnEnded(t *Turn) {
 			mail = m.Seq
 		}
 		switch {
-		case t.Failed || m == nil || m.Seq == 0:
+		case failed || m == nil || m.Seq == 0:
+		case m.Answer && stopped:
+			e = errand{do: errandAnswer, seq: m.Seq, text: h.stoppedLetter(m.Seq)}
 		case m.Answer:
 			e = errand{do: errandAnswer, seq: m.Seq, text: t.Text}
 		default:
@@ -159,9 +167,20 @@ func (h *holder) turnEnded(t *Turn) {
 	h.errands = append(h.errands, e)
 	if e.do == errandAnswer {
 		h.text.Reset()
-		h.text.WriteString(t.Text)
+		h.text.WriteString(e.text)
 		h.answers = e.seq
 	}
+}
+
+// stoppedLetter is what a person is sent of a turn that was stopped: what there
+// is of the message being written, and that it was stopped. Until a message of
+// this turn has begun, which is what says whom it answers, the text at hand is
+// the turn's before.
+func (h *holder) stoppedLetter(mail uint64) string {
+	if written := strings.TrimSpace(h.text.String()); h.answers == mail && written != "" {
+		return written + "\n\n" + stoppedLine
+	}
+	return stoppedLine
 }
 
 // unfold is for a message that was handed over just as Claude Code began a turn

@@ -299,7 +299,7 @@ var Access = map[string]Class{
 	"FailureCount":        Read,
 	"SessionScreen":       Operator, // a screen can show what an agent printed, a secret among it
 	"SessionAction":       Operator, // the agent's own words for what it does, which can hold a secret too
-	"InterruptSession":    Operator, // it presses Escape in an agent's pane, stopping its turn
+	"InterruptSession":    Operator, // it stops an agent's turn
 	"TypeSession":         Operator, // it types into an agent's pane
 	"ClearNudgeHold":      Operator, // a person lifts the hold on yardr's typing into a pane after looking at it
 	"Line":                Operator, // a cmd and a prompt are the operator's to read

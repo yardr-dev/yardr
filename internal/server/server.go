@@ -213,8 +213,8 @@ func (r *runner) serve(ctx context.Context) (string, bool, error) {
 	runner := &herdr.Herdr{Bin: "herdr", WorktreeRoot: c.Worktrees(), YardHome: c.Home, Store: st}
 	st.SetScreenReader(screenReader{panes: runner})
 	// The same herdr soft-interrupts an agent for InterruptSession, behind
-	// the pane ownership fence.
-	st.SetInterrupter(runner)
+	// the pane ownership fence; a stream member's holder is told instead.
+	st.SetInterrupter(interrupter{panes: runner})
 	st.SetTypist(runner)
 	// How TelemetryShow and TelemetrySet turn the switch and preview the
 	// next request: the CLI's own functions, on this home's state file.

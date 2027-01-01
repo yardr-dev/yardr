@@ -196,6 +196,55 @@ func TestWhatElseAnswersAMail(t *testing.T) {
 	}
 }
 
+// A stopped turn answers its mail with what there was of it, and one that
+// answers nobody is marked as handled all the same. What waits behind it is
+// handed over.
+func TestAStoppedTurn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y := newCrewYard(t, nil)
+	handle := y.start(t)
+	y.idle(t, handle)
+	y.SetInterrupter(y.r)
+	// stop stops the turn once it is in its middle, as InterruptSession does.
+	stop := func() {
+		t.Helper()
+		left(t, y.work)
+		must(t, os.Remove(filepath.Join(y.work, "left")))
+		_, err := y.InterruptSession(ctx, "ida")
+		must(t, err)
+	}
+	handled := func(what string) {
+		t.Helper()
+		eventually(t, what, func() bool { return y.unread(t, "ida").Total == 0 })
+		y.idle(t, handle)
+	}
+
+	one := y.mail(t, "jo", "slow")
+	y.take(t, "ida", handle)
+	stop()
+	handled("the stopped mail")
+	y.wantAnswers(t, reply(one, "begun\n\n"+stoppedLine))
+
+	two := y.mail(t, "jo", "mute") // nothing is written before it is stopped
+	three := y.mail(t, "jo", "talk after")
+	four := y.mail(t, "jo", "slow finishes") // it ends well all the same
+	y.mail(t, "bo", "mute")                  // a turn that answers nobody
+	y.take(t, "ida", handle)
+	stop() // two
+	stop() // four
+	stop() // the other member's mail
+	handled("what waited behind")
+	y.wantAnswers(t, reply(one, "begun\n\n"+stoppedLine), reply(two, stoppedLine), reply(three, "after"), reply(four, "done"))
+	if n := strings.Count(y.read("messages"), "mute"); n != 2 {
+		t.Errorf("what was stopped was handed over %d times, want each once", n)
+	}
+
+	if _, err := y.InterruptSession(ctx, "ida"); err == nil || !strings.Contains(err.Error(), "sent no interrupt") {
+		t.Errorf("a stop to an idle member = %v, want it refused", err)
+	}
+}
+
 // A turn that a command in the background began goes on with the mail whose
 // turn started the command, where that is known.
 func TestATurnOfClaudeCodesOwn(t *testing.T) {

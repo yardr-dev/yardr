@@ -13,8 +13,8 @@ import (
 )
 
 // SessionScreen is what a running session shows: its pane's visible screen,
-// with the terminal's styling left in as SGR escapes, or the end of what an
-// exec session's command has printed.
+// with the terminal's styling left in as SGR escapes, or the end of its log:
+// what an exec session's command printed, or a stream member's holder noted.
 type SessionScreen struct {
 	Screen string `json:"screen"`
 }
@@ -60,7 +60,7 @@ func (s *Store) SetScreenReader(r ScreenReader) { s.screenReader = r }
 
 // SessionScreen answers what the session session names shows: its pane's
 // visible screen with the ANSI styling, read passively (docs/groups.md "How a
-// pane is read"), or what an exec session's command has printed to its log.
+// pane is read"), or what its log holds where it has no pane.
 // session is a session id, the herdr agent name of a live session (starting or
 // running) or its runner as the board shows it ("exec pid 1234"), or a crew
 // member's name, in that order; a crew member's name is its own session's
@@ -143,17 +143,16 @@ func (s *Store) WatchSession(ctx context.Context, session string) (frames <-chan
 	}, nil
 }
 
-// SessionInterrupt is what InterruptSession answers: the interrupt key was
-// sent to the session's agent.
+// SessionInterrupt is what InterruptSession answers: the interrupt was sent
+// to the session's agent.
 type SessionInterrupt struct {
 	Sent bool `json:"sent"`
 }
 
-// Interrupter soft-stops a working agent through its runner:
-// it sends the harness's proven
-// interrupt key (Escape) once, never ending the pane or process, and
-// reports whether it sent it. The process that owns the store registers
-// it (SetInterrupter); a store no server owns has none.
+// Interrupter soft-stops a working agent through its runner, which ends neither
+// pane nor process, and reports whether it did: herdr presses the harness's
+// proven key, a stream member's holder is told. The process that owns the
+// store registers it (SetInterrupter); a store no server owns has none.
 type Interrupter interface {
 	InterruptAgent(ctx context.Context, handle map[string]any) (sent bool, err error)
 }
@@ -165,10 +164,11 @@ func (s *Store) SetInterrupter(i Interrupter) { s.interrupter = i }
 // InterruptSession soft-cancels the turn of the running session session
 // names (a session id, a live session's herdr agent name, or a crew
 // member's name, as SessionScreen takes it) by sending its harness's
-// interrupt key once through the runner. It is refused for a session that
-// is not running, has no pane, or whose runner or harness has no proven
-// key, and where the agent reads idle, at a dialog or a login screen, or
-// is not offering the key: nothing is sent then. It is the operator's call
+// interrupt key once through the runner, or, for a stream member, having its
+// holder stop. It is refused for a session that is not running or has no pane
+// (a stream member needs none), whose runner or harness has no proven key,
+// and where the agent reads idle, at a dialog or a login screen, or is not
+// offering the key: nothing is sent then. It is the operator's call
 // (rpc.OperatorCalls).
 func (s *Store) InterruptSession(ctx context.Context, session string) (*SessionInterrupt, error) {
 	p, err := s.sessionPane(ctx, session)
@@ -178,7 +178,7 @@ func (s *Store) InterruptSession(ctx context.Context, session string) (*SessionI
 	if !p.live {
 		return nil, fmt.Errorf("%s is not running; only a running agent's turn is interrupted", p.what)
 	}
-	if pane, _ := p.handle["pane"].(string); pane == "" {
+	if pane, _ := p.handle["pane"].(string); pane == "" && p.handle["runner"] != StreamRunner {
 		return nil, fmt.Errorf("%s has no pane to interrupt", p.what)
 	}
 	if s.interrupter == nil {

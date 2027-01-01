@@ -49,6 +49,9 @@ func (d Dir) shell() string      { return filepath.Join(string(d), "shell") }
 // holds nothing of the session's.
 func (d Dir) errorsFile() string { return filepath.Join(string(d), "holder.err") }
 
+// logFile is what the session did, in plain text, for the member's Screen.
+func (d Dir) logFile() string { return filepath.Join(string(d), "log") }
+
 // liveFile is where the yard reads what the member of this session is writing.
 // The directory is named <member>.<the session>, and the file by the member
 // alone, so that a member's sessions take each other's place.

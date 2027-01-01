@@ -95,6 +95,7 @@ func (r *Runner) StartCrew(ctx context.Context, m store.CrewMember, user string)
 		return handle, err
 	}
 	handle["runner"], handle[handleDir], handle[store.HandleAgentSession] = store.StreamRunner, string(d), id
+	handle["log"] = d.logFile() // which stands for a screen where there is no pane
 	handle["shell_pid"], handle["shell_start"] = p.PID, p.Start
 	if p.Start == 0 && peer.HaveStat() {
 		err = errors.New("the holder's start time cannot be read, and without it the member's commands would not be known as its own")
@@ -288,6 +289,23 @@ func (r *Runner) Status(ctx context.Context, handle map[string]any) (string, err
 		return "blocked", nil
 	}
 	return "working", nil
+}
+
+// InterruptAgent has the holder stop the turn that runs (store.Interrupter). A
+// session with no turn running, or whose holder is gone, is sent nothing.
+func (r *Runner) InterruptAgent(_ context.Context, handle map[string]any) (bool, error) {
+	d, p := holderOf(handle)
+	if !p.Alive() {
+		return false, nil
+	}
+	s, err := d.Status()
+	switch {
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		return false, err
+	case s.State != StateRunning && s.State != StateAsking:
+		return false, nil
+	}
+	return true, d.Stop(p)
 }
 
 // OpenAsk is the first card the session waits for (dispatch.OwnAsker).

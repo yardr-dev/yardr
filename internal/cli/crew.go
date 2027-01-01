@@ -360,24 +360,7 @@ for its links (yardr peer list).`,
 						fmt.Fprintln(w, "  yardr doctor --try asks its harness for one real answer (a model call), yardr doctor for the rest")
 					}
 				}
-				for _, u := range r.ConversationUsers() {
-					cs := r.Session(u)
-					csState := or(cs.State, "stopped")
-					if lost && cs.Live() {
-						csState = store.UnknownSince(lostAt)
-					}
-					fmt.Fprintf(w, "  for %s: %s · %s · inbox %d unread\n", u, csState, sessionAgent(cs.Handle), unread[u])
-					if cs.ContextAt != nil {
-						fmt.Fprintf(w, "  for %s: context %d%% of %s at %s\n", u, cs.ContextPct, shortWindow(cs.ContextWindow), cs.ContextAt.Local().Format("15:04"))
-					}
-					if f := sessionFailures(r.Name, r.Enabled, u, cs, time.Now()); f != "" {
-						fmt.Fprintf(w, "  for %s: %s", u, f)
-						if reason := lastSessionFailure(c.Context(), st, *r, u); reason != "" {
-							fmt.Fprintf(w, ", the last with: %s", reason)
-						}
-						fmt.Fprintln(w)
-					}
-				}
+				printSessions(c.Context(), w, st, *r, a.home(), unread, lost, lostAt)
 				for _, e := range env {
 					fmt.Fprintf(w, "  %s %s", e.Setting, e.From)
 					if len(e.Keys) > 0 {
