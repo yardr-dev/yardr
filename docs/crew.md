@@ -19,8 +19,8 @@ yardr crew show yardmaster              # state, unread inbox, recent journal
 **Changing a crew member.** `yardr crew set <name> key=value …` changes the
 settings named and keeps the rest of the definition. `key=value` is a config
 key as `--set` on `crew add` takes it, `--unset <key>` removes one, and
-`--dir`, `--on`, `--max-age`, `--handoff-grace` and `--context-handoff`
-change what those flags of `add` set. It prints each setting it changed, as
+`--runner`, `--dir`, `--on`, `--max-age`, `--handoff-grace` and
+`--context-handoff` change what those flags of `add` set. It prints each setting it changed, as
 it was and as it is:
 
 ```sh
@@ -120,6 +120,10 @@ agents will then be, and says that the agents skip permissions only where the
 preset does. Another member's kind, model and directory are not on the card:
 the yardmaster changes those on the operator's mail, or the operator types
 them. A model alone needs no card, since any member may set its own.
+
+`runner=<runner>` is on the card for every member, and the yardmaster never runs
+it on the operator's mail: it [moves the member between a pane and Claude Code's
+stream](#moving-between-a-pane-and-the-stream).
 
 The card holds a plan: each field it changes, as the yard's records hold it
 when the card is written and as the approval would leave it. The approval
@@ -516,9 +520,9 @@ process of its own holds each session, so the daemon and the server can be
 replaced in the middle of a turn.
 
 Adding one is the operator's, at a terminal or on the card of a `crew add` with
-`runner=stream`. A member keeps the runner it was added with: to change it, add
-the member anew under another name. No other kind runs over the stream, no group
-does, and neither does a member with [conversation
+`runner=stream`. One that exists can be [moved here from a pane, and
+back](#moving-between-a-pane-and-the-stream). No other kind runs over the
+stream, no group does, and neither does a member with [conversation
 sessions](#conversation-sessions).
 
 What is different from a pane:
@@ -549,6 +553,38 @@ What is different from a pane:
   puts `--strict-mcp-config` in the member's `args`.
 - **A login that ended is not entered here.** The member's state says so, as in a
   pane. Log Claude Code in on the machine, then `yardr crew restart <name>`.
+
+### Moving between a pane and the stream
+
+```sh
+yardr crew set yardmaster --runner stream
+# crew member yardmaster saved
+#   --runner: herdr -> stream
+# yardmaster is asked for its handoff, and its next session starts there
+yardr crew set yardmaster --runner herdr     # and back
+```
+
+Only the operator can, at a terminal or on the card of a `crew set` with
+`runner=<runner>`, which a crew member may propose. `--dry-run` prints what
+would change and writes nothing.
+
+A member that is running is asked for its handoff once it is idle. One that waits
+for a permission is not idle, so answer its card first. Its session then ends, and
+the next one starts from the handoff on the other runner. A member that does not
+write a handoff is moved after `--handoff-grace`. While the old session cannot be
+ended, no new one is started, and yardr tries again. A member that is not running
+starts on the new runner the next time it starts.
+
+If the new session does not start, or is gone within a minute, the member goes
+back to where it ran, and the operator is mailed why. A member of a kind the
+stream does not run goes back in the same way. This holds for a member that was
+running when it was moved. One that was not keeps the new runner, and its state
+says why it does not start.
+
+- **What moves:** the handoff, and all that is the member's own: its name,
+  settings, journal, inbox and grants.
+- **What does not:** the conversation. The next session knows what the handoff
+  and the journal say, and nothing else of the last one.
 
 ### How a member over the stream answers
 
@@ -720,7 +756,9 @@ The first start that fails on the new settings, or whose session is gone
 within a minute, puts the old ones back: the member starts on them at once,
 from its handoff, and the operator is mailed why. A setting changed with
 `yardr crew set` in the meantime keeps its newer value. `yardr crew set`
-itself asks for no handoff: what it changes is read at the next start.
+itself asks for no handoff: what it changes is read at the next start. Only a
+change of [`--runner`](#moving-between-a-pane-and-the-stream) moves the member at
+once, in the way this section describes.
 
 ## What a crew session used
 

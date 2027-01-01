@@ -31,11 +31,11 @@ import (
 )
 
 // crewSetUse is how a refusal names the crew set row of the strong few.
-const crewSetUse = "yardr crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir>"
+const crewSetUse = "yardr crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir> | runner=<runner>"
 
 // crewSetKeys are the settings the row carries, in the order its stored form
 // writes them.
-var crewSetKeys = []string{"prompt", "preset", "kind", "model", "dir"}
+var crewSetKeys = []string{"prompt", "preset", "kind", "model", "dir", "runner"}
 
 func init() {
 	runList = append(runList, setRow[crewSetSpec]{
@@ -60,9 +60,13 @@ func init() {
 			"--dir": func(_ *wtx, _ AskRun, _ RunPlan, c PlanChange) []string {
 				return []string{fmt.Sprintf("It works in %s now.", or(c.Before, "the yard's home")), fmt.Sprintf("It will work in %s.", c.After)}
 			},
+			"--runner": func(_ *wtx, _ AskRun, _ RunPlan, c PlanChange) []string {
+				return []string{fmt.Sprintf("It runs %s now.", runnerWords[c.Before]),
+					fmt.Sprintf("It will run %s. If it is running, it is asked for its handoff first, and it goes back if it does not start there.", runnerWords[c.After])}
+			},
 			"args": crewPresetLines,
 		},
-		order:     []string{"prompt", "kind", "model", "--dir", "args"},
+		order:     []string{"--runner", "prompt", "kind", "model", "--dir", "args"},
 		backOrder: []string{"prompt", "args", "kind", "model"},
 		backBy:    "only the operator",
 		seen: func(run AskRun, spec crewSetSpec) map[string]string {
@@ -176,6 +180,12 @@ func (w *wtx) crewSetPlan(run AskRun) (RunPlan, crewSetSpec, error) {
 		}
 		spec.want.Dir = clean
 	}
+	if runner, ok := sets["runner"]; ok {
+		if !RunsHarness(runner) {
+			return RunPlan{}, spec, fmt.Errorf("%s: the runner is %s, not %q", subject, strings.Join(harnessRunners, " or "), runner)
+		}
+		spec.want.Runner = runner
+	}
 	if label, ok := sets["preset"]; ok {
 		var p Permission
 		if own {
@@ -197,7 +207,11 @@ func (w *wtx) crewSetPlan(run AskRun) (RunPlan, crewSetSpec, error) {
 		spec.want.Config = map[string]any{}
 	}
 	maps.Copy(spec.want.Config, spec.set)
-	if ps := configProblems(w.catalogue(), CrewConfig, name, spec.have.Runner, spec.want.Config, spec.have.Config); len(ps) > 0 {
+	kept := spec.have.Config
+	if spec.want.Runner != spec.have.Runner {
+		kept = nil // as putCrew reads it
+	}
+	if ps := configProblems(w.catalogue(), CrewConfig, name, spec.want.Runner, spec.want.Config, kept); len(ps) > 0 {
 		return RunPlan{}, spec, ps[0]
 	}
 	have, want := asStored(spec.have.Config), asStored(spec.want.Config)
@@ -213,6 +227,7 @@ func (w *wtx) crewSetPlan(run AskRun) (RunPlan, crewSetSpec, error) {
 		plan.Changes = planned(plan.Changes, key, value(have, key), value(want, key))
 	}
 	plan.Changes = planned(plan.Changes, "--dir", spec.have.Dir, spec.want.Dir)
+	plan.Changes = planned(plan.Changes, "--runner", spec.have.Runner, spec.want.Runner)
 	// The card shows what the prompt file it runs now holds, which no
 	// record keeps: the plan holds its reading, so a file rewritten since
 	// reads as another plan.
@@ -222,6 +237,9 @@ func (w *wtx) crewSetPlan(run AskRun) (RunPlan, crewSetSpec, error) {
 	}
 	return plan, spec, nil
 }
+
+// runnerWords say where a member's sessions run, by runner.
+var runnerWords = map[string]string{"herdr": "in a herdr pane", StreamRunner: "over Claude Code's own stream, with no pane to look into"}
 
 // heldArgs is a plan's args value read back as config holds it: a list from
 // its JSON, a string as it is.
@@ -304,7 +322,10 @@ func runCrewSet(ctx context.Context, w *wtx, _ AskRun, spec crewSetSpec, actor s
 	}
 	lines := []string{fmt.Sprintf("crew member %s saved", spec.name)}
 	var atStart []string
-	// The terminal's order: the field first, then the config keys by name.
+	// The terminal's order: the fields first, then the config keys by name.
+	if spec.want.Runner != spec.have.Runner {
+		lines = append(lines, fmt.Sprintf("  --runner: %s -> %s", spec.have.Runner, spec.want.Runner))
+	}
 	if spec.want.Dir != spec.have.Dir {
 		lines = append(lines, fmt.Sprintf("  --dir: %s -> %s", or(spec.have.Dir, "(not set)"), or(spec.want.Dir, "(dropped)")))
 		atStart = append(atStart, "--dir")
@@ -319,7 +340,9 @@ func runCrewSet(ctx context.Context, w *wtx, _ AskRun, spec crewSetSpec, actor s
 	}
 	// A session that runs keeps what it started with: the change is its next
 	// session's, as the terminal's crew set says.
-	if r.Live() && len(atStart) > 0 {
+	if r.Switch != nil && spec.want.Runner != spec.have.Runner {
+		lines = append(lines, spec.name+" is asked for its handoff, and its next session starts there")
+	} else if r.Live() && len(atStart) > 0 {
 		lines = append(lines, fmt.Sprintf("%s is running and keeps its session: its next one starts with the new %s (yardr crew restart %s)", spec.name, strings.Join(atStart, ", "), spec.name))
 	}
 	return strings.Join(lines, "\n"), nil

@@ -359,7 +359,7 @@ func (a *app) status(ctx context.Context, cfg *config.Config) (*statusReport, er
 		if r.Live() && doc.State.DaemonLostAt != nil {
 			rs.State = store.UnknownSince(*doc.State.DaemonLostAt)
 		}
-		if r.Live() && r.Runner == "herdr" && r.Handle["agent"] != nil {
+		if r.Live() && r.RunnerOf(r.Handle) == "herdr" && r.Handle["agent"] != nil {
 			rs.Agent = show(r.Handle["agent"])
 		}
 		rep.Crew = append(rep.Crew, rs)

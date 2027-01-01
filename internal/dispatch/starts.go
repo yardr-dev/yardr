@@ -241,6 +241,9 @@ func (d *Dispatcher) reserveCrew(ctx context.Context, cj *crewJob) (bool, error)
 	}
 	starting[store.HandleHerdrSession] = ""
 	starting[store.HandleSwitch] = cj.switchMark
+	if cj.session.member.Runner == store.StreamRunner {
+		starting["runner"] = store.StreamRunner // from the first record on (store.RunnerOf)
+	}
 	if err := d.Store.CrewStartingFor(ctx, name, user, starting); err != nil {
 		return false, err
 	}
@@ -248,7 +251,7 @@ func (d *Dispatcher) reserveCrew(ctx context.Context, cj *crewJob) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	if !reflect.DeepEqual(r.Config, cj.read) {
+	if r.Runner != cj.session.member.Runner || !reflect.DeepEqual(r.Config, cj.read) {
 		return false, d.Store.CrewStartingFor(ctx, name, user, left)
 	}
 	cj.switchMark = r.Switch.Mark()
@@ -317,6 +320,6 @@ func (d *Dispatcher) startCrew(ctx context.Context, cj crewJob) (apply func(cont
 			failed(storeErr) // the agent runs, though the store does not say so
 			return
 		}
-		failed(d.closeLeft(ctx, cj.runner, &s))
+		failed(d.closeLeft(ctx, &s))
 	}
 }

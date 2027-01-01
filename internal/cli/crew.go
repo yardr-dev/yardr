@@ -197,15 +197,13 @@ for its links (yardr peer list).`,
 			}
 			return a.out(c.OutOrStdout(), r, func(w io.Writer) {
 				fmt.Fprintf(w, "crew member %s saved; journal %s\n", r.Name, r.Journal)
-				if len(changes) > 0 {
-					fmt.Fprintln(w, changeLines(changes))
-				}
+				fmt.Fprint(w, savedChanges(r, changes))
 			})
 		},
 	}
 	f := add.Flags()
 	f.BoolVar(&replace, "replace", false, "the crew member exists: save this definition in its place without asking (settings left out are dropped)")
-	f.StringVar(&def.Runner, "runner", "herdr", "runner: herdr, or stream for Claude Code over its own stream (a crew member keeps the one it was added with)")
+	f.StringVar(&def.Runner, "runner", "herdr", "runner: herdr, or stream for Claude Code over its own stream")
 	f.StringArrayVar(&sets, "set", nil, "runner config key=value (repeatable): kind, model, fallback_model, args, prompt, env_file, env_command, for, open_threads, set_state, peers")
 	f.StringVar(&def.Dir, "dir", "", "directory the crew member works in (default: the yard home)")
 	f.StringSliceVar(&def.On, "on", defaultOn, "event kinds delivered to its inbox (mail always is), or "+store.KindAttention+", the kinds that need someone; replaces the list, so name every kind wanted")

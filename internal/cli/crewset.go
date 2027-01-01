@@ -23,7 +23,7 @@ import (
 // running crew member everything that was not retyped.
 func (a *app) crewSetCmd() *cobra.Command {
 	var unset, on []string
-	var dir, maxAge, grace, contextHandoff, rev string
+	var runner, dir, maxAge, grace, contextHandoff, rev string
 	var dryRun bool
 	cmd := &cobra.Command{
 		Use:   "set <name> [key=value ...]",
@@ -31,7 +31,7 @@ func (a *app) crewSetCmd() *cobra.Command {
 		Long: `Changes the settings named and keeps the rest of the crew member's definition.
 key=value is a runner config key, as --set on yardr crew add takes it
 (kind, model, fallback_model, args, prompt, env_file, env_command, for, open_threads,
-set_state, peers); --unset <key> removes one. --dir, --on, --max-age,
+set_state, peers); --unset <key> removes one. --runner, --dir, --on, --max-age,
 --handoff-grace and --context-handoff change what the same flags of add set.
 
 It prints each setting changed, as it was and as it is. The value of a key
@@ -48,15 +48,22 @@ set_state, peers), whom it serves (for), fallback_model, --on, --max-age and
 starts with (kind, model, args, prompt, its environment, --dir) is read when
 the next one starts: yardr crew restart <name>, or --for <user> for a conversation session.
 
+--runner is the one that does not wait, and the operator's alone: it moves the
+crew member between a herdr pane and Claude Code's own stream. A running one is
+asked for its handoff, its session ends, and the next starts from the handoff on
+the other runner. Where that one does not start, the member goes back and the
+operator is mailed.
+
 --dry-run writes nothing and prints the plan of a card of the same settings
 (yardr bead ask --run): each field the yard would change, as it stands and as
 the approval would leave it, read from the yard's records now, and the
 command that takes it back. It takes the settings a card carries: prompt,
-preset, kind, model and dir (or --dir). A card's prompt is a file the yard
+preset, kind, model, dir and runner (or --dir, --runner). A card's prompt is a file the yard
 writes from the text, named by its digest, and the plan names that file.`,
 		Example: `  yardr crew set yardmaster set_state=acme
   yardr crew set yardmaster model=opus 'args=["--permission-mode","auto"]' --max-age 24h
   yardr crew set yardmaster --unset open_threads
+  yardr crew set yardmaster --runner stream
   yardr crew set yardmaster preset=bypass --dry-run`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -76,14 +83,14 @@ writes from the text, named by its digest, and the plan names that file.`,
 			if dryRun {
 				// The words as typed: the run reads preset= into args before
 				// it gets here (delegate), and the card takes the preset.
-				return a.crewSetDryRun(c, st, name, c.Flags().Args()[1:], dir)
+				return a.crewSetDryRun(c, st, name, c.Flags().Args()[1:], dir, runner)
 			}
 			sets, err := store.ParseSets(args[1:])
 			if err != nil {
 				return err
 			}
-			if len(sets) == 0 && len(unset) == 0 && !fl.Changed("dir") && !fl.Changed("on") && !fl.Changed("max-age") && !fl.Changed("handoff-grace") && !fl.Changed("context-handoff") {
-				return fmt.Errorf("nothing to set: give key=value, --unset <key>, --dir, --on, --max-age, --handoff-grace or --context-handoff")
+			if len(sets) == 0 && len(unset) == 0 && !fl.Changed("runner") && !fl.Changed("dir") && !fl.Changed("on") && !fl.Changed("max-age") && !fl.Changed("handoff-grace") && !fl.Changed("context-handoff") {
+				return fmt.Errorf("nothing to set: give key=value, --unset <key>, --runner, --dir, --on, --max-age, --handoff-grace or --context-handoff")
 			}
 			for _, k := range unset {
 				if _, both := sets[k]; both {
@@ -114,6 +121,9 @@ writes from the text, named by its digest, and the plan names that file.`,
 				def := *have
 				if def.Config, err = store.MergeConfig(name, have.Config, sets, unset); err != nil {
 					return err
+				}
+				if fl.Changed("runner") {
+					def.Runner = runner
 				}
 				if fl.Changed("dir") {
 					def.Dir = dir
@@ -147,14 +157,14 @@ writes from the text, named by its digest, and the plan names that file.`,
 					fmt.Fprintf(w, "crew member %s unchanged: it is set so already\n", name)
 					return
 				}
-				fmt.Fprintf(w, "crew member %s saved\n%s\n", name, changeLines(changes))
+				fmt.Fprintf(w, "crew member %s saved\n%s", name, savedChanges(r, changes))
 				var atStart []string
 				for _, ch := range changes {
-					if !slices.Contains([]string{store.OpenThreads, store.SetState, store.MailPeers, "fallback_model", "--on", "--max-age", "--handoff-grace", "--context-handoff"}, ch.Key) {
+					if !slices.Contains([]string{store.OpenThreads, store.SetState, store.MailPeers, "fallback_model", "--runner", "--on", "--max-age", "--handoff-grace", "--context-handoff"}, ch.Key) {
 						atStart = append(atStart, ch.Key)
 					}
 				}
-				if r.Live() && len(atStart) > 0 {
+				if r.Live() && len(atStart) > 0 && !movesRunner(r, changes) {
 					fmt.Fprintf(w, "%s is running and keeps its session: its next one starts with the new %s (yardr crew restart %s)\n",
 						name, strings.Join(atStart, ", "), name)
 				}
@@ -163,6 +173,7 @@ writes from the text, named by its digest, and the plan names that file.`,
 	}
 	f := cmd.Flags()
 	f.StringArrayVar(&unset, "unset", nil, "remove this runner config key (repeatable)")
+	f.StringVar(&runner, "runner", "", "where its sessions run: herdr, or stream for Claude Code over its own stream; a running member is moved there by its handoff")
 	f.StringVar(&dir, "dir", "", "directory the crew member works in (empty: the yard home)")
 	f.StringSliceVar(&on, "on", nil, "event kinds delivered to its inbox, or "+store.KindAttention+", the kinds that need someone; replaces the list, so name every kind wanted")
 	f.StringVar(&maxAge, "max-age", "", "ask for a handoff after this long, e.g. 24h (empty: never)")
@@ -176,19 +187,19 @@ writes from the text, named by its digest, and the plan names that file.`,
 // crewSetDryRun prints the plan of a card of crew set name with the words
 // sets, as the store draws it (PlanRun), so that the dry run and the card
 // read one truth. The words are the card's: a prompt's text is read from its
-// file here, as yardr bead ask reads it beside the ask, and --dir is the
-// card's dir=. Any other flag is no card's and has no plan.
-func (a *app) crewSetDryRun(c *cobra.Command, st store.API, name string, sets []string, dir string) error {
+// file here, as yardr bead ask reads it beside the ask, and --dir and --runner
+// are the card's dir= and runner=. Any other flag is no card's and has no plan.
+func (a *app) crewSetDryRun(c *cobra.Command, st store.API, name string, sets []string, dir, runner string) error {
 	var others []string
 	// VisitAll and Changed, as commandWords reads them: the copy lists the
 	// flags it holds and not the ones that were set.
 	c.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
-		if f.Changed && f.Name != "dry-run" && f.Name != "dir" {
+		if f.Changed && !slices.Contains([]string{"dry-run", "dir", "runner"}, f.Name) {
 			others = append(others, "--"+f.Name)
 		}
 	})
 	if len(others) > 0 {
-		return fmt.Errorf("--dry-run plans what a card of crew set carries (prompt, preset, kind, model, dir), and %s is none of it", strings.Join(others, ", "))
+		return fmt.Errorf("--dry-run plans what a card of crew set carries (prompt, preset, kind, model, dir, runner), and %s is none of it", strings.Join(others, ", "))
 	}
 	argv := append([]string{"crew", "set", name}, sets...)
 	if c.Flags().Changed("dir") {
@@ -197,6 +208,9 @@ func (a *app) crewSetDryRun(c *cobra.Command, st store.API, name string, sets []
 			return err
 		}
 		argv = append(argv, "dir="+abs)
+	}
+	if c.Flags().Changed("runner") {
+		argv = append(argv, "runner="+runner)
 	}
 	var role string
 	for _, kv := range sets {
@@ -327,6 +341,25 @@ func bareSetHint(err error) error {
 		return err
 	}
 	return errors.New(strings.Replace(err.Error(), "write --set '", "write '", 1))
+}
+
+// movesRunner reports whether the save of changes, which left r, moves a
+// session of it to another runner: the store keeps a switch only where one runs.
+func movesRunner(r *store.CrewMember, changes []defChange) bool {
+	return r.Switch != nil && slices.ContainsFunc(changes, func(ch defChange) bool { return ch.Key == "--runner" })
+}
+
+// savedChanges is what the save of changes, which left r, prints of them: a line
+// for each, and what becomes of a session that is moved to another runner.
+func savedChanges(r *store.CrewMember, changes []defChange) string {
+	if len(changes) == 0 {
+		return ""
+	}
+	out := changeLines(changes) + "\n"
+	if movesRunner(r, changes) {
+		out += r.Name + " is asked for its handoff, and its next session starts there\n"
+	}
+	return out
 }
 
 // changeLines prints changes one to a line, indented: "model: opus -> sonnet".

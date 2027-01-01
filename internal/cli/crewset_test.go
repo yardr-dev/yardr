@@ -351,7 +351,8 @@ func TestCrewRefusesASettingTheRunnerCannotRead(t *testing.T) {
 		refusedAs(t, st, "jo", want, "crew", "add", "x", "--runner", runner)
 	}
 	refusedAs(t, st, "jo", "group g: the stream runner runs crew members only", "group", "add", "g", "--runner", "stream")
-	refusedAs(t, st, "jo", "crew member clerk runs on the herdr runner, and that is not changed", "crew", "add", "clerk", "--replace", "--runner", "stream")
+	refusedAs(t, st, "jo", `crew member clerk: the runner is herdr or stream, not "steam"`, "crew", "set", "clerk", "--runner", "steam")
+	refusedAs(t, st, "jo", "the exec runner runs no crew members", "crew", "add", "clerk", "--replace", "--runner", "exec")
 	if _, err := st.GetCrew(ctx, "x"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("a refused crew member was stored: %v", err)
 	}
@@ -483,6 +484,11 @@ func TestCrewSetDryRunPrintsTheCardsPlan(t *testing.T) {
 	if !strings.Contains(out, "kind: claude -> codex") || !strings.Contains(out, "bypass") {
 		t.Fatalf("kind and preset dry run = %q", out)
 	}
+	out = mustAs(t, st, "jo", "crew", "set", "clerk", "--runner", "stream", "--dry-run")
+	if want := "crew member clerk, as a card of yardr crew set clerk runner=stream would change it (nothing is written):\n" +
+		"  --runner: herdr -> stream\ntaken back with: yardr crew set clerk --runner herdr\n"; out != want {
+		t.Fatalf("dry run of a runner = %q, want %q", out, want)
+	}
 	for want, args := range map[string][]string{
 		"preset=<label-of-the-new-kind>": {"clerk", "kind=codex"},
 		"--max-age is none of it":        {"clerk", "preset=bypass", "--max-age", "2h"},
@@ -493,5 +499,43 @@ func TestCrewSetDryRunPrintsTheCardsPlan(t *testing.T) {
 	}
 	if got := member(t, st, "clerk"); got.Revision != was.Revision {
 		t.Fatalf("a refused dry run wrote: %+v", got)
+	}
+}
+
+// A change of runner is the operator's. Of a member that runs it is a switch,
+// and the command says that it is asked for its handoff, by crew set and by
+// crew add --replace alike; of one that does not, it is a setting like another.
+func TestCrewSetRunner(t *testing.T) {
+	t.Parallel()
+	st, was := clerkYard(t)
+	ctx := context.Background()
+	refusedAs(t, st, "clerk", "only the operator (jo) may change the runner of crew member clerk", "crew", "set", "clerk", "--runner", "stream")
+	for _, runner := range []string{"stream", "herdr"} {
+		if out := mustAs(t, st, "jo", "crew", "set", "clerk", "--runner", runner); !strings.HasPrefix(out, "crew member clerk saved\n  --runner: ") || strings.Count(out, "\n") != 2 {
+			t.Fatalf("of a member that does not run: %q", out)
+		}
+	}
+	sameDefinition(t, member(t, st, "clerk"), was)
+
+	if err := st.CrewStartedFor(ctx, "clerk", "", map[string]any{"agent": "y-clerk"}); err != nil {
+		t.Fatal(err)
+	}
+	const moved = "clerk is asked for its handoff, and its next session starts there\n"
+	out := mustAs(t, st, "jo", "crew", "set", "clerk", "--runner", "stream", "model=sonnet")
+	if want := "crew member clerk saved\n  --runner: herdr -> stream\n  model: opus -> sonnet\n" + moved; out != want {
+		t.Fatalf("crew set --runner = %q, want %q", out, want)
+	}
+	r := member(t, st, "clerk")
+	if r.Runner != store.StreamRunner || r.Switch == nil || r.RunnerOf(r.Handle) != "herdr" {
+		t.Fatalf("after crew set --runner: %+v", r)
+	}
+	if err := st.CrewStartedFor(ctx, "clerk", "", map[string]any{"runner": store.StreamRunner, store.HandleSwitch: r.Switch.Mark()}); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustAs(t, st, "jo", "crew", "add", "clerk", "--replace", "--set", "kind=claude"); !strings.Contains(out, "  --runner: stream -> herdr\n") || !strings.HasSuffix(out, moved) {
+		t.Fatalf("crew add --replace to the other runner: %q", out)
+	}
+	if r := member(t, st, "clerk"); r.Runner != "herdr" || r.RunnerOf(r.Handle) != store.StreamRunner {
+		t.Fatalf("after crew add --replace: %+v", r)
 	}
 }

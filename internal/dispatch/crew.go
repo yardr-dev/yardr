@@ -356,6 +356,8 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 			return d.crewRunning(ctx, runner, s, status, grace)
 		}
 	}
+	// From here on it is the next session's, which the member's own runner has.
+	runner = d.Runners[def.Runner]
 	if !def.Enabled || s.st.State == "failed" {
 		return nil
 	}
@@ -398,6 +400,9 @@ func (d *Dispatcher) keepSession(ctx context.Context, runner Runner, starter Cre
 		d.Log.Info("would start, intake paused", "crew", def.Name, "session", s.label())
 		return nil
 	}
+	if err := d.endLeftStart(ctx, s); err != nil {
+		return err
+	}
 	// Ask for the start and go on: the pass hands it over in member order
 	// after the join (see crew), and it runs beside the pass (startCrew).
 	job := d.crewFallbackJob(ctx, s, runner, starter)
@@ -419,11 +424,7 @@ const earlyExit = "early_exit"
 // to none when every leftover never ran. Only handles yardr recorded are
 // closed, never what merely carries the crew member's label; one the runner
 // keeps or cannot close stays listed for the next start.
-func (d *Dispatcher) closeLeft(ctx context.Context, runner Runner, s *memberSession) error {
-	closer, ok := runner.(CrewCloser)
-	if !ok || len(s.st.Left) == 0 {
-		return nil
-	}
+func (d *Dispatcher) closeLeft(ctx context.Context, s *memberSession) error {
 	spared := -1
 	for i := len(s.st.Left) - 1; i >= 0; i-- {
 		if s.st.Left[i][earlyExit] != true {
@@ -433,7 +434,8 @@ func (d *Dispatcher) closeLeft(ctx context.Context, runner Runner, s *memberSess
 	}
 	left := make([]map[string]any, 0, len(s.st.Left))
 	for i, h := range s.st.Left {
-		if i == spared {
+		closer, ok := d.runnerOf(s.member, h).(CrewCloser)
+		if i == spared || !ok {
 			left = append(left, h)
 			continue
 		}
@@ -975,6 +977,9 @@ func (d *Dispatcher) stopCrew(ctx context.Context, runner Runner, s *memberSessi
 		done()
 		if err != nil {
 			d.Log.Warn("crew stop", "crew", s.member.Name, "session", s.label(), "err", err)
+			if err := s.leftOnOther(s.st.Handle, err); err != nil {
+				return err
+			}
 		} else {
 			// Keep the handle in the home-loss snapshot if the runner could
 			// not close it; a home watch can cancel this pass's stop.

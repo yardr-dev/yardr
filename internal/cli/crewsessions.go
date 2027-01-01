@@ -33,7 +33,7 @@ func printSessions(ctx context.Context, w io.Writer, st store.API, r store.CrewM
 	}
 	// A session over the stream has no pane to take over, and Claude Code can
 	// resume it in a terminal once the yard has let go of it.
-	if id, _ := r.Handle[store.HandleAgentSession].(string); r.Runner == store.StreamRunner && id != "" {
+	if id, _ := r.Handle[store.HandleAgentSession].(string); r.RunnerOf(r.Handle) == store.StreamRunner && id != "" {
 		fmt.Fprintf(w, "  to go on with its session yourself: yardr crew stop %s, then claude --resume %s in %s; what you type there runs as you, not as %s\n",
 			r.Name, id, or(r.Dir, home), r.Name)
 	}

@@ -18,7 +18,7 @@ import (
 // session the crew member no longer keeps, to stop for that reason.
 type crewKeep struct {
 	session memberSession
-	runner  Runner
+	runner  Runner // the one that has the session
 	starter CrewRunner
 	paused  bool
 	stop    string
@@ -43,8 +43,7 @@ func (d *Dispatcher) crewJobs(ctx context.Context, rs []store.CrewMember, paused
 	operator := d.operatorName(ctx)
 	var jobs []crewKeep
 	for _, r := range rs {
-		runner := d.Runners[r.Runner]
-		starter, ok := runner.(CrewRunner)
+		starter, ok := d.Runners[r.Runner].(CrewRunner)
 		if !ok {
 			d.reportCrew(r.Name, "runner "+r.Runner+" cannot run crew members")
 			continue
@@ -57,7 +56,7 @@ func (d *Dispatcher) crewJobs(ctx context.Context, rs []store.CrewMember, paused
 			sessions = append(sessions, newMemberSession(r, user))
 		}
 		for i := range sessions {
-			jobs = append(jobs, crewKeep{session: sessions[i], runner: runner, starter: starter, paused: paused})
+			jobs = append(jobs, crewKeep{session: sessions[i], runner: d.runnerOf(r, sessions[i].st.Handle), starter: starter, paused: paused})
 		}
 		if paused {
 			continue
@@ -67,17 +66,22 @@ func (d *Dispatcher) crewJobs(ctx context.Context, rs []store.CrewMember, paused
 		// declares. Its row lingers, unread by every slice.
 		if !r.Serves(operator, false) && (r.Live() || len(r.Handle) > 0) {
 			s := newMemberSession(r, "")
-			jobs = append(jobs, crewKeep{session: s, runner: runner, stop: "the crew member no longer serves the operator"})
+			jobs = append(jobs, crewKeep{session: s, runner: d.runnerOf(r, s.st.Handle), stop: "the crew member no longer serves the operator"})
 		}
 		for _, user := range slices.Sorted(maps.Keys(r.Conversations)) {
 			cs := r.Conversations[user]
 			if !r.HasConversation(user) && (cs.Live() || len(cs.Handle) > 0) {
 				s := newMemberSession(r, user)
-				jobs = append(jobs, crewKeep{session: s, runner: runner, stop: "the crew member no longer keeps a conversation session for " + user})
+				jobs = append(jobs, crewKeep{session: s, runner: d.runnerOf(r, s.st.Handle), stop: "the crew member no longer keeps a conversation session for " + user})
 			}
 		}
 	}
 	return jobs
+}
+
+// runnerOf is the runner that has the session of handle (store.RunnerOf).
+func (d *Dispatcher) runnerOf(r store.CrewMember, handle map[string]any) Runner {
+	return d.Runners[r.RunnerOf(handle)]
 }
 
 // keepCrewSession is one crew worker's keep of one session, timed as

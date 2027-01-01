@@ -86,12 +86,10 @@ func startedCrewHome(name, user, runner string, handle map[string]any) HomeSessi
 // noteHomeCrew records r's herdr sessions: the line session and each
 // conversation one, live or with a start underway.
 func (d *Dispatcher) noteHomeCrew(r store.CrewMember) {
-	if r.Runner != "herdr" {
-		return
-	}
 	note := func(user string, s store.CrewSession) {
-		entry := HomeSession{Kind: "crew", Name: r.Name, For: user, Runner: r.Runner}
+		entry := HomeSession{Kind: "crew", Name: r.Name, For: user, Runner: "herdr"}
 		switch handle, starting := s.Handle, s.Starting; {
+		case s.Live() && r.RunnerOf(handle) != "herdr", !s.Live() && r.RunnerOf(starting) != "herdr":
 		case s.Live():
 			entry.Agent, entry.Handle = homeAgent(handle), maps.Clone(handle)
 			d.noteHome(entry)

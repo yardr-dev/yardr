@@ -32,9 +32,10 @@ type CrewSwitch struct {
 	// Since is the At of the first of the switches that stand as one: a call
 	// made while a switch stands takes a new At and keeps the rest.
 	Since time.Time `json:"since,omitzero"`
-	// Was holds what the switch replaced, by config key, and Is what it wrote
-	// there, null for a key that is not set. A key whose value is not Is any
-	// longer was changed since by someone else, and is not put back.
+	// Was holds what the switch replaced, by config key and the runner under
+	// switchRunner, and Is what it wrote there, null for a key that is not set.
+	// A key whose value is not Is any longer was changed since by someone else,
+	// and is not put back.
 	Was map[string]any `json:"was,omitempty"`
 	Is  map[string]any `json:"is,omitempty"`
 }
@@ -258,6 +259,50 @@ var (
 	crewSwitchKeys = []string{"kind", "model", "effort", "provider", "fallback_model", "args"}
 )
 
+// switchRunner is the key a switch holds the member's runner under, which is
+// no config key.
+const switchRunner = "runner"
+
+// switched is what of r a switch moves its sessions by, under the keys of
+// CrewSwitch.Was.
+func (r *CrewMember) switched() map[string]any {
+	out := map[string]any{switchRunner: r.Runner}
+	for _, k := range crewSwitchKeys {
+		if v, ok := r.Config[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// RunnerOf is the runner that has the session of handle: the member's, but for
+// one a switch of the runner has still to move. The stream's handles name their
+// runner from the first record on, and no other's do.
+func (r CrewMember) RunnerOf(handle map[string]any) string {
+	if name, _ := handle["runner"].(string); name != "" {
+		return name
+	}
+	if r.Runner == StreamRunner && len(handle) > 0 {
+		return "herdr"
+	}
+	return r.Runner
+}
+
+// redefine gives r the definition def. Whoever saves another runner, it is a
+// switch: a session is ended by the runner that has it, so a running one is
+// moved and never left behind.
+func (r *CrewMember) redefine(def CrewMember, by string) {
+	was := r.switched()
+	r.Runner, r.Config, r.Dir, r.On = def.Runner, def.Config, def.Dir, def.On
+	r.MaxAge, r.HandoffGrace, r.ContextHandoff = def.MaxAge, def.HandoffGrace, def.ContextHandoff
+	if r.Config == nil {
+		r.Config = map[string]any{}
+	}
+	if was[switchRunner] != r.Runner {
+		r.switchFrom(was, by)
+	}
+}
+
 // errCrewPlan ends the write of a call that only plans: everything a save
 // checks was checked, and nothing of it is kept.
 var errCrewPlan = errors.New("a plan saves nothing")
@@ -330,7 +375,7 @@ func (s *Store) PutCrewSettings(ctx context.Context, crew string, set map[string
 		}
 		changed := false
 		r, err := w.putCrew(ctx, def, actor, nil, func(r *CrewMember) {
-			changed = r.switchFrom(have.Config, actor)
+			changed = r.switchFrom(have.switched(), actor)
 		})
 		if err != nil {
 			return err
@@ -401,7 +446,7 @@ func switchedConfig(cat Catalogue, have CrewMember, set map[string]any, unset []
 	return cfg, nil
 }
 
-// switchFrom records on r that by changed its config from before, for the
+// switchFrom records on r that by changed it from before (switched), for the
 // daemon to move its sessions by, and reports false where no key changed. A
 // member none of whose sessions runs or is being started keeps no switch: its
 // next start reads the settings as any start does. A session that failed, or
@@ -413,10 +458,10 @@ func switchedConfig(cat Catalogue, have CrewMember, set map[string]any, unset []
 // once one was, a failed start goes back to what this call replaced, for what
 // the first replaced is then the very settings that failed.
 func (r *CrewMember) switchFrom(before map[string]any, by string) bool {
-	replaced, wrote := map[string]any{}, map[string]any{}
-	for _, k := range crewSwitchKeys {
-		if !sameSetting(before[k], r.Config[k]) {
-			replaced[k], wrote[k] = before[k], r.Config[k]
+	replaced, wrote, is := map[string]any{}, map[string]any{}, r.switched()
+	for _, k := range append([]string{switchRunner}, crewSwitchKeys...) {
+		if !sameSetting(before[k], is[k]) {
+			replaced[k], wrote[k] = before[k], is[k]
 		}
 	}
 	if len(wrote) == 0 {
@@ -453,7 +498,7 @@ func (r *CrewMember) switchFrom(before map[string]any, by string) bool {
 	})
 	back, alike := r.Switch != nil, r.Switch != nil
 	for k, was := range sw.Was {
-		same := sameSetting(was, r.Config[k])
+		same := sameSetting(was, is[k])
 		back = back && same
 		alike = alike && (same || k == "fallback_model") // no start reads a fallback
 	}
@@ -488,9 +533,12 @@ func (s *Store) CrewSwitchBackFor(ctx context.Context, name string, at time.Time
 		if r.Config == nil {
 			r.Config = map[string]any{}
 		}
+		is := r.switched()
 		for k, was := range r.Switch.Was {
 			switch {
-			case !sameSetting(r.Config[k], r.Switch.Is[k]):
+			case !sameSetting(is[k], r.Switch.Is[k]):
+			case k == switchRunner:
+				r.Runner, _ = was.(string)
 			case was == nil:
 				delete(r.Config, k)
 			default:

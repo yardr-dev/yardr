@@ -99,7 +99,7 @@ func strongSetOf(argv []string) (name string, sets map[string]string) {
 // strongChanged names what a card of the strong few changes, for its weight.
 func strongChanged(sets map[string]string) []string {
 	var out []string
-	for _, c := range []struct{ key, what string }{{"prompt", "its prompt"}, {"cmd", "its command"}, {"kind", "its kind"}, {"model", "its model"}, {"dir", "its directory"}, {"preset", "its permission flags"}} {
+	for _, c := range []struct{ key, what string }{{"runner", "its runner"}, {"prompt", "its prompt"}, {"cmd", "its command"}, {"kind", "its kind"}, {"model", "its model"}, {"dir", "its directory"}, {"preset", "its permission flags"}} {
 		if _, ok := sets[c.key]; ok {
 			out = append(out, c.what)
 		}

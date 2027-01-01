@@ -474,12 +474,7 @@ func (w *wtx) putCrew(ctx context.Context, def CrewMember, actor string, by *app
 	if err := checkCrewUsers(w.Tx, &def); err != nil {
 		return nil, err
 	}
-	r.Runner, r.Config, r.Dir, r.MaxAge, r.HandoffGrace, r.ContextHandoff =
-		def.Runner, def.Config, def.Dir, def.MaxAge, def.HandoffGrace, def.ContextHandoff
-	r.On = def.On
-	if r.Config == nil {
-		r.Config = map[string]any{}
-	}
+	r.redefine(def, actor)
 	if err := checkCrewTiming(r); err != nil {
 		return nil, err
 	}

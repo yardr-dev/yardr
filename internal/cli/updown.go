@@ -966,12 +966,12 @@ func yardAgents(ctx context.Context, st store.API, runners map[string]dispatch.R
 		appendCrewSession := func(user string, session store.CrewSession) {
 			switch {
 			case session.Live():
-				agents = append(agents, yardAgent{Kind: "crew", Name: r.Name, For: user, runner: r.Runner, handle: session.Handle})
+				agents = append(agents, yardAgent{Kind: "crew", Name: r.Name, For: user, runner: r.RunnerOf(session.Handle), handle: session.Handle})
 			case session.Starting["tab"] != nil:
 				// A start that was underway when its daemon was stopped: the
 				// pane is open and its agent may run, and no session was
 				// recorded (found trying this in an isolated yard).
-				agents = append(agents, yardAgent{Kind: "crew", Name: r.Name, For: user, runner: r.Runner, handle: session.Starting, starting: true})
+				agents = append(agents, yardAgent{Kind: "crew", Name: r.Name, For: user, runner: r.RunnerOf(session.Starting), handle: session.Starting, starting: true})
 			}
 		}
 		appendCrewSession("", r.CrewSession)

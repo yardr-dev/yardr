@@ -159,7 +159,7 @@ func (d *Dispatcher) seatsForLoggedIn(ctx context.Context, rs []store.CrewMember
 	for _, r := range rs {
 		for _, u := range append([]string{""}, slices.Sorted(maps.Keys(r.Conversations))...) {
 			if st := r.Session(u); st.Live() && st.Handle[HarnessLoginKey] == nil && seatKind(r, st.Handle, def) == kind {
-				if tail, ok := tailPane(ctx, d.Runners[r.Runner], st.Handle); ok {
+				if tail, ok := tailPane(ctx, d.runnerOf(r, st.Handle), st.Handle); ok {
 					s := newMemberSession(r, u)
 					if reason, line, _ := scanHarnessError(kind, tail, d.stallHeld(s.key(), st.Handle)); reason == ReasonNotLoggedIn {
 						d.markCrewLogin(ctx, &s, line)

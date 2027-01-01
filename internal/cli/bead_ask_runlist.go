@@ -251,7 +251,7 @@ const askRunList = `  peer add <name> <invite>
   crew set <name> open_threads=<sources> | set_state=<sources> | peers=<peers>
       a crew member may open threads or set the status of threads in the
       sources, or mail crew members of the peers
-  crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir>
+  crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir> | runner=<runner>
       a crew member's prompt, the yardmaster's own included, or the
       permission preset of its kind that never asks (a kind's presets
       are listed by yardr harness show <kind>, and never free args); and,
@@ -269,7 +269,10 @@ const askRunList = `  peer add <name> <invite>
       change to the file named reaches no session, and a file the yard
       wrote is not one to name; no other setting rides in with it, and
       another member's kind, model and directory are the yardmaster's to
-      run for the operator on their mail
+      run for the operator on their mail; runner=herdr or runner=stream
+      moves any member between a pane and Claude Code's own stream: a
+      running one is asked for its handoff, and goes back if it does not
+      start there
   group set <name> prompt=<file> | cmd=<command> | preset=<preset> | effort=<level> | model=<model>
       the same for a group, and for an exec group's command (one word:
       the line is split at spaces; a longer one goes beside it, whole, in

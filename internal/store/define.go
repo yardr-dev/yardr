@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 )
 
 // checkGroupDefine holds a group's cmd, dir, env_file, kind, args, prompt,
@@ -62,11 +63,16 @@ func checkGroupDefine(ctx context.Context, w *wtx, old, want Group, actor string
 // yard has, which is where its env_command runs and what a relative one
 // is read against. A new member's directory stays anyone's: it can hold
 // no env_command yet that the operator did not set. A new member on another
-// runner than herdr is the operator's too, and nobody changes the runner of one
-// that stands: its running session would be left to a runner that has it not.
+// runner than herdr is the operator's too, and so is the runner of one that
+// stands.
 func (w *wtx) checkCrewDefine(ctx context.Context, before, want CrewMember, existed bool, actor string) error {
 	if existed && want.Runner != before.Runner {
-		return fmt.Errorf("crew member %s runs on the %s runner, and that is not changed: add it anew under another name", want.Name, before.Runner)
+		if !RunsHarness(want.Runner) {
+			return fmt.Errorf("crew member %s: the runner is %s, not %q", want.Name, strings.Join(harnessRunners, " or "), want.Runner)
+		}
+		if err := w.may(ctx, actor, ActChangeCrew, Object{Kind: KindCrew, Name: want.Name, Does: fmt.Sprintf("change the runner of crew member %s", want.Name), Ask: Alone}); err != nil {
+			return err
+		}
 	}
 	if !existed && want.Runner != "herdr" {
 		if err := w.may(ctx, actor, ActChangeCrew, Object{Kind: KindCrew, Name: want.Name, Does: fmt.Sprintf("add crew member %s on the %s runner", want.Name, want.Runner), Ask: Alone, Delegate: w.crewDelegate(want.Name, "kind")}); err != nil {

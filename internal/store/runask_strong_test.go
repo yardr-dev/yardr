@@ -682,17 +682,18 @@ func TestRunAskStrongSetRefusals(t *testing.T) {
 		{"group set builders model=opus", `unknown config key "model": nothing reads it. A group of the exec runner takes:`},
 		{"group set builders preset=bypass", "args"},
 		{"group set reviewers prompt=/etc/hosts", "the ask carries no prompt text"},
-		{"crew set yardmaster preset=bypass peers=airy", "--run takes " + crewSetUse + ": peers is no part of this card, which carries prompt, preset, kind, model, dir and nothing else"},
+		{"crew set yardmaster preset=bypass peers=airy", "--run takes " + crewSetUse + ": peers is no part of this card, which carries prompt, preset, kind, model, dir, runner and nothing else"},
 		{"crew set yardmaster kind=nosuch", `kind "nosuch" is no harness kind the yard knows`},
 		{"crew set yardmaster kind=pi preset=auto", `pi has no permission preset "auto" (it has: none)`},
 		{"crew set yardmaster model=--yolo", `"--yolo" is no model name`},
 		{"crew set yardmaster dir=yard", `dir "yard" is no absolute directory`},
 		{"crew set yardmaster preset=yolo", `claude has no permission preset "yolo"`},
 		{"crew set clerk preset=bypass peers=airy", "peers is no part of this card"},
+		{"crew set clerk runner=exec", `crew member clerk: the runner is herdr or stream, not "exec"`},
 		// A crew member takes no effort, whatever it is told: a level and the
 		// word that returns it are refused alike.
 		{"crew set clerk effort=default", "effort is no grant of a crew member, and is set directly"},
-		{"crew set clerk preset=bypass effort=default", "effort is no part of this card, which carries prompt, preset, kind, model, dir and nothing else"},
+		{"crew set clerk preset=bypass effort=default", "effort is no part of this card, which carries prompt, preset, kind, model, dir, runner and nothing else"},
 		{"crew set clerk prompt=/yard/x.md cmd=./x.sh", "cmd is no part of this card"},
 		{"crew set clerk preset=bypass --unset env_file", "crew set with --unset is no part of this card"},
 		{"crew set clerk preset=bypass, ", "',' is none of their characters"},
@@ -936,6 +937,74 @@ func TestRunAskCrewSetCardsTheYardmastersOwnEntry(t *testing.T) {
 	if typed, err := y.GetCrew(y.ctx, "typed"); err != nil || typed.Dir != resolved || typed.Config["kind"] != "kimi" ||
 		typed.Config["model"] != "kimi-code/k3" || fmt.Sprint(typed.Config["args"]) != "[--auto]" {
 		t.Errorf("approved other-member card = %+v, %v", typed, err)
+	}
+}
+
+// A change of runner is a weighty card of the same row: it says where the
+// sessions run and will, and that a running one is moved by its handoff. One
+// approved after the runner changed by another way is asked again, and the
+// approval of a member that runs leaves the switch for the daemon.
+func TestRunAskCrewSetCardsARunner(t *testing.T) {
+	t.Parallel()
+	y := listYard(t)
+	put := func(runner string) {
+		t.Helper()
+		if _, err := y.PutCrew(y.ctx, CrewMember{Name: "ida", Runner: runner, Config: map[string]any{"kind": "claude"}}, "mckean"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("herdr")
+	if err := y.CrewStartedFor(y.ctx, "ida", "", map[string]any{"agent": "y-ida", "tab": "w1:t1"}); err != nil {
+		t.Fatal(err)
+	}
+	card := func() (uint64, *AskRun) {
+		t.Helper()
+		seq := y.ask(t, listAsk("mckean", "crew", "set", "ida", "runner=stream"), "yardmaster")
+		ask := y.asked(t, seq).Ask
+		if len(ask.Weight) != 1 || ask.Weight[0].Class != WeightCode || !strings.Contains(ask.Weight[0].Line, "its runner of the crew member ida") {
+			t.Fatalf("weight = %+v, want one code line that names the runner", ask.Weight)
+		}
+		return seq, ask.Run
+	}
+	seq, run := card()
+	if want := []PlanChange{{Field: "--runner", Before: "herdr", After: StreamRunner}}; !reflect.DeepEqual(run.Plan.Changes, want) {
+		t.Errorf("plan = %+v, want %+v", run.Plan.Changes, want)
+	}
+	strongHas(t, run.Does, "It runs in a herdr pane now.", "It will run over Claude Code's own stream", "it is asked for its handoff first", "it goes back if it does not start there")
+	if run.Back != "yardr crew set ida --runner herdr" {
+		t.Errorf("taken back by %q", run.Back)
+	}
+	// Moved there at a terminal in the meantime, the member is no longer what
+	// the card shows. A card with more on it is asked again with what is left,
+	// and one of the runner alone has nothing left to ask.
+	more := y.ask(t, listAsk("mckean", "crew", "set", "ida", "runner=stream", "dir="+y.Store.home), "yardmaster")
+	put(StreamRunner)
+	_, err := y.ApproveAsk(y.ctx, y.bead, more, "mckean", true, nil, 0)
+	again := y.asked(t, askedAgainSeq(t, err)).Ask.Run
+	if c := again.Plan.Changes; len(c) != 1 || c[0].Field != "--dir" {
+		t.Errorf("asked again with %+v, want the directory alone", c)
+	}
+	if _, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0); err == nil || !strings.Contains(err.Error(), "Nothing ran") {
+		t.Fatalf("a card whose runner the member has already = %v, want it refused", err)
+	}
+	put("herdr")
+	if m, err := y.GetCrew(y.ctx, "ida"); err != nil || m.Switch != nil {
+		t.Fatalf("back on the runner its session never left: %+v, %v, want no switch", m, err)
+	}
+	seq, _ = card()
+	done, err := y.ApproveAsk(y.ctx, y.bead, seq, "mckean", true, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "crew member ida saved\n  --runner: herdr -> stream\nida is asked for its handoff, and its next session starts there"; done.Result != want {
+		t.Errorf("result = %q, want %q", done.Result, want)
+	}
+	m, err := y.GetCrew(y.ctx, "ida")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Runner != StreamRunner || m.Switch == nil || !m.ToMove(m.CrewSession) || m.RunnerOf(m.Handle) != "herdr" {
+		t.Errorf("ida = %+v, want it on the stream with its session still to move from herdr", m)
 	}
 }
 

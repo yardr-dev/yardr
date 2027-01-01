@@ -299,7 +299,7 @@ func crewMember(prefix string) []field {
 		{prefix + "model", "string?", "the model its config names; absent when it names none, and the harness's own is then used"},
 		{prefix + "kind", "string?", "the harness kind its config names (`claude`, `codex`, ...); absent when it names none, and the yard's `default_kind` is then used"},
 		{prefix + "effort", "string?", "the reasoning effort its config names; absent when it names none, and the harness's own is then used"},
-		{prefix + "switch", "object?", "a change of its kind, model, effort or provider made by [`PutCrewSettings`](#putcrewsettings) that not every session of it has come up on yet; absent while none stands. Its sessions run on the old settings until each has written its handoff"},
+		{prefix + "switch", "object?", "a change of its kind, model, effort or provider made by [`PutCrewSettings`](#putcrewsettings), or of its runner, that not every session of it has come up on yet; absent while none stands. Its sessions run on the old settings until each has written its handoff"},
 		{prefix + "switch.at", "time", "when the change was made, or the last one where another was made before the first was through"},
 		{prefix + "switch.by", "string", "who made it"},
 		{prefix + "login_screen", "bool?", "`true` while the running session's harness is not logged in, whether its pane shows the harness's login screen or the harness answered a nudge that it is not logged in; it reads no mail until the harness is logged in; `status` may read `idle` or `blocked` there, and a client says \"not logged in\" instead, as `yardr chat` does. Absent while it does not, and while no session runs"},

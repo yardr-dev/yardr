@@ -668,6 +668,46 @@ func TestDownStopsAStartThatWasUnderway(t *testing.T) {
 	}
 }
 
+// A crew member on its way to another runner is ended by the one that has its
+// session.
+func TestDownDuringASwitchOfTheRunner(t *testing.T) {
+	_, st, panes, _, a, _ := downYard(t, map[string]string{"yardmaster": "idle"})
+	ctx := context.Background()
+	held := &paneRunner{status: map[string]string{"yardmaster": "idle"}}
+	stub(t, &yardRunners, func(string, store.API) map[string]dispatch.Runner {
+		return map[string]dispatch.Runner{"herdr": panes, store.StreamRunner: held}
+	})
+	settings, err := st.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		to, mark string
+		stops    *paneRunner
+	}{{store.StreamRunner, "", panes}, {"herdr", store.StreamRunner, held}} {
+		handle := map[string]any{"agent": "yardmaster"}
+		if c.mark != "" {
+			handle["runner"] = c.mark
+		}
+		if err := st.CrewStartedFor(ctx, "yardmaster", "", handle); err != nil {
+			t.Fatal(err)
+		}
+		m, err := st.GetCrew(ctx, "yardmaster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Runner = c.to
+		if _, err := st.PutCrew(ctx, *m, settings[store.OperatorSetting]); err != nil {
+			t.Fatal(err)
+		}
+		panes.stopped, held.stopped = nil, nil
+		out, err := run(t, a(false).rootCmd(), "down", "--yes", "--handoff-wait", "0")
+		if err != nil || !slices.Equal(c.stops.stopped, []string{"yardmaster"}) || len(panes.stopped)+len(held.stopped) != 1 {
+			t.Fatalf("down on the way to %s: %v, herdr stopped %v, the stream %v\n%s", c.to, err, panes.stopped, held.stopped, out)
+		}
+	}
+}
+
 // From the pane of an agent, of a bead or of the crew, down stops nothing and
 // exits 1, and so does uninstall. From a person's terminal it stops the yard,
 // and so it does where the server does not say who is asking: it does not

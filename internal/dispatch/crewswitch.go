@@ -37,8 +37,9 @@ func (s memberSession) kind() string {
 	return kind
 }
 
-// runsOn says what a crew member of cfg runs on, as a person reads it.
-func runsOn(cfg map[string]any) string {
+// runsOn says what the crew member m runs on, as a person reads it.
+func runsOn(m store.CrewMember) string {
+	cfg := m.Config
 	kind := harnessKind(cfg)
 	label := kind
 	if h, ok := agents.Lookup(kind); ok {
@@ -47,6 +48,9 @@ func runsOn(cfg map[string]any) string {
 	model, _ := cfg["model"].(string)
 	if model == "" {
 		model = "its own default model"
+	}
+	if m.Runner == store.StreamRunner {
+		model += ", over its own stream"
 	}
 	return label + ", " + model
 }
@@ -59,7 +63,7 @@ func (d *Dispatcher) crewHandoffAsk(s *memberSession) (why, text string) {
 	const ask = "Write your handoff now: yardr crew handoff %s - with the words on stdin: what you are doing, what is next, what to watch. " +
 		"yardr then starts your next session from it."
 	if s.toMove() {
-		to := runsOn(s.member.Config)
+		to := runsOn(s.member)
 		if effort, _ := s.member.Config["effort"].(string); effort != "" {
 			to += ", effort " + effort
 		}
@@ -99,6 +103,33 @@ func (d *Dispatcher) crewMoveUnasked(ctx context.Context, s *memberSession) (boo
 	return true, d.Store.RequestRestartFor(ctx, s.member.Name, s.user, "switch (no handoff asked: "+why+")", "", actor)
 }
 
+// leftOnOther is the error that keeps s from being started where err kept the
+// session of handle from ending, nil where the member's own runner has that one:
+// it looks for a session that lives before it starts one. Another's would not be
+// found, and two would act as the member. The next pass asks again.
+func (s memberSession) leftOnOther(handle map[string]any, err error) error {
+	if of := s.member.RunnerOf(handle); of != s.member.Runner {
+		return fmt.Errorf("its session on the %s runner does not end, so none is started on the %s one: %w", of, s.member.Runner, err)
+	}
+	return nil
+}
+
+// endLeftStart ends what a start of s left open on another runner than the
+// member's: the daemon ended in the middle of it, or could not close it when it
+// failed.
+func (d *Dispatcher) endLeftStart(ctx context.Context, s *memberSession) error {
+	left := s.st.Starting
+	if s.member.RunnerOf(left) == s.member.Runner {
+		return nil
+	}
+	if err := d.runnerOf(s.member, left).Stop(ctx, left); err != nil {
+		return s.leftOnOther(left, err)
+	}
+	d.dropHome(crewHomeKey(s.member.Name, s.user))
+	s.st.Starting = nil
+	return nil
+}
+
 // crewSwitchOver is the standing switch of s's member where every session of it
 // has come up on it and lived MinSessionLife, for the write that settles s to
 // end; nil otherwise. A session still too young is looked at when it is not.
@@ -131,7 +162,7 @@ func (d *Dispatcher) crewSwitchBack(ctx context.Context, s *memberSession, mark 
 		return err
 	}
 	d.tellCrewFallback(ctx, s, fmt.Sprintf("%s did not start on %s: %v. It is back on %s.",
-		s.member.Name, runsOn(s.member.Config), cause, runsOn(back.Config)),
+		s.member.Name, runsOn(s.member), cause, runsOn(*back)),
 		map[string]any{"switch": "back"})
 	return nil
 }

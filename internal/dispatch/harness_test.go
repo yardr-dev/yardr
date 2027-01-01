@@ -782,7 +782,7 @@ func TestMuseSessionOnAFailedTurnIsReported(t *testing.T) {
 // was never told of. Its pane is read when it is idle with its inbox
 // unread, and the error raises session_harness_error on its journal, with
 // the crew member named, to whoever hears that kind: once while it stands.
-// Its hint only names a pane for a member that has one.
+// Its hint only names a pane for a session that has one.
 func TestCrewMemberAtItsUsageLimitIsReported(t *testing.T) {
 	t.Parallel()
 	s, f, d := crewSetup(t, store.CrewMember{Config: map[string]any{"kind": "kimi"}})
@@ -935,16 +935,29 @@ func TestCrewMemberAtItsUsageLimitIsReported(t *testing.T) {
 	t.Run("harness hint follows runner", func(t *testing.T) {
 		const begins = "the crew member's harness stopped on an error and sits idle with its inbox unread; the line is in line, "
 		const ends = "start a fresh session with `yardr crew restart yardmaster`"
-		for _, c := range []struct{ runner, want string }{
-			{"fake", begins + "its pane's last lines in tail. It is left as it is: get the agent going in its pane, or " + ends},
-			{store.StreamRunner, begins + "what Claude Code said last is in tail. It is left as it is: " + ends},
+		const pane = begins + "its pane's last lines in tail. It is left as it is: get the agent going in its pane, or " + ends
+		const stream = begins + "what Claude Code said last is in tail. It is left as it is: " + ends
+		for _, c := range []struct{ name, runner, to, want string }{
+			{"fake", "fake", "", pane},
+			{"stream", store.StreamRunner, "", stream},
+			{"moving to the stream", "herdr", store.StreamRunner, pane},
+			{"moving to a pane", store.StreamRunner, "herdr", stream},
 		} {
-			t.Run(c.runner, func(t *testing.T) {
+			t.Run(c.name, func(t *testing.T) {
 				s, f, d := crewSetup(t, store.CrewMember{Runner: c.runner, Config: map[string]any{"kind": "claude"}})
-				d.Runners[c.runner] = f
+				d.Runners["herdr"], d.Runners[store.StreamRunner] = f, &streamFake{crewRunner: f}
 				ctx := context.Background()
 				must(t, d.Reconcile(ctx))
 				must(t, d.Reconcile(ctx))
+				if c.to != "" {
+					// Its session is asked for the handoff and stays where it is.
+					m, err := s.GetCrew(ctx, "yardmaster")
+					must(t, err)
+					m.Runner = c.to
+					_, err = s.PutCrew(ctx, *m, "me")
+					must(t, err)
+					must(t, d.Reconcile(ctx))
+				}
 				f.show("API Error: 400 the request was refused")
 				must(t, s.Mail(ctx, "yardmaster", "review yardr-1my8", "chris"))
 				must(t, d.Reconcile(ctx))

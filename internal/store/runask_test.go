@@ -167,7 +167,7 @@ func TestRunAskRefusals(t *testing.T) {
 		"yardr depot test <depot>",
 		"yardr depot base <depot> <branch>",
 		"yardr call <source> <call> [param=value ...] [--as <user>]",
-		"yardr crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir>",
+		"yardr crew set <name> prompt=<file> | preset=<preset> | kind=<kind> | model=<model> | dir=<dir> | runner=<runner>",
 		"yardr depot add <name> --clone <url> [--kind git] [--base <branch>] | yardr depot add <name> --kind dir",
 		devicePairUse,
 		flowSetUse,

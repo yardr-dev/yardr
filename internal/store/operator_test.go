@@ -1381,8 +1381,8 @@ func TestGroupAndCrewDefineAreTheOperators(t *testing.T) {
 		r.Dir = "/tmp/clerk"
 	}), "change dir on crew member clerk")
 	must(crewWith(func(r *store.CrewMember) { r.Dir = "/tmp/clerk" })(api, "jo"))
-	// A new member on another runner than herdr is the operator's, and the
-	// runner of one that stands is nobody's to change.
+	// A new member on another runner than herdr is the operator's, and so is
+	// the runner of one that stands, the member's own and another's.
 	refused("add a crew member over the stream", func(st store.API, actor string) error {
 		_, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner}, actor)
 		return err
@@ -1394,12 +1394,16 @@ func TestGroupAndCrewDefineAreTheOperators(t *testing.T) {
 	if _, err := api.PutCrew(ctx, store.CrewMember{Name: "ivo", Runner: "herdr"}, "clerk"); err != nil {
 		t.Errorf("a bare member in a pane added as clerk: %v", err)
 	}
-	for _, actor := range []string{"jo", "clerk"} {
-		err := crewWith(func(r *store.CrewMember) { r.Runner = store.StreamRunner })(api, actor)
-		if err == nil || err.Error() != "crew member clerk runs on the herdr runner, and that is not changed: add it anew under another name" {
-			t.Errorf("change of the runner as %s = %v, want it refused", actor, err)
-		}
+	runner := func(name string) func(store.API, string) error {
+		return crewWith(func(r *store.CrewMember) { r.Runner = name })
 	}
+	refused("change the runner of a crew member", runner(store.StreamRunner), "change the runner of crew member clerk")
+	refused("change the runner of another", func(st store.API, actor string) error {
+		_, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: "herdr"}, actor)
+		return err
+	}, "change the runner of crew member ida")
+	must(runner(store.StreamRunner)(api, "jo"))
+	must(runner("herdr")(api, "jo"))
 	// Everything else stays the crew's: a group's log, a crew member's
 	// model, and a re-put that changes nothing.
 	if _, err := api.SetGroup(ctx, "tick", store.GroupEdit{Set: map[string]any{"log": "/tmp/tick.log"}}, "clerk"); err != nil {

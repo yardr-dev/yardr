@@ -166,13 +166,13 @@ func (r setRow[T]) runRun(ctx context.Context, w *wtx, run AskRun, actor string,
 func (s *Store) PlanRun(ctx context.Context, run AskRun) (*AskRun, error) {
 	c, argv, err := parseRow(run.Argv)
 	if err == errNotRow {
-		return nil, fmt.Errorf("%s has no plan: only some crew set settings are planned (prompt, preset, kind, model, dir)", runCommandLine(run.Argv))
+		return nil, fmt.Errorf("%s has no plan: only some crew set settings are planned (prompt, preset, kind, model, dir, runner)", runCommandLine(run.Argv))
 	}
 	if err != nil {
 		return nil, err
 	}
 	if c.plan == nil {
-		return nil, fmt.Errorf("%s has no plan: only some crew set settings are planned (prompt, preset, kind, model, dir)", runCommandLine(argv))
+		return nil, fmt.Errorf("%s has no plan: only some crew set settings are planned (prompt, preset, kind, model, dir, runner)", runCommandLine(argv))
 	}
 	var card AskRun
 	err = s.read(func(tx *bolt.Tx) error {

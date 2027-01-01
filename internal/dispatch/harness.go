@@ -634,9 +634,9 @@ func (d *Dispatcher) crewHarnessError(ctx context.Context, runner Runner, s *mem
 	var wake map[string]any
 	if reason != "" {
 		d.Log.Warn("crew session's harness stopped on an error", "crew", s.member.Name, "session", s.label(), "kind", kind, "reason", reason, "line", line)
-		// A member over the stream has no pane to send anybody to.
+		// A session over the stream has no pane to send anybody to.
 		inTail, going := "its pane's last lines in tail", "get the agent going in its pane, or "
-		if s.member.Runner == store.StreamRunner {
+		if s.member.RunnerOf(s.st.Handle) == store.StreamRunner {
 			inTail, going = "what Claude Code said last is in tail", ""
 		}
 		data := map[string]any{"kind": kind, "reason": reason, "line": line, "tail": tail,

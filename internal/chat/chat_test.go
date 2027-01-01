@@ -1062,6 +1062,15 @@ func TestPaneKey(t *testing.T) {
 		}
 		v.shows("ida runs over Claude Code's stream and has no pane")
 	}
+
+	// One that is to move to the stream has its pane until it does.
+	_, err = st.PutCrew(ctx, store.CrewMember{Name: "recorder", Runner: store.StreamRunner, Config: map[string]any{"kind": "claude"}}, "jo")
+	must(t, err)
+	moving := open(t, st, "recorder", 120, 24, func(o *Options) { o.InHerdr = true })
+	moving.key(tea.KeyCtrlG)
+	if len(moving.focused) != 1 || moving.focused[0] != "yard-recorder" {
+		t.Fatalf("focused %v for a member whose session is still in its pane", moving.focused)
+	}
 }
 
 // A list of the crew read before a status the stream told of does

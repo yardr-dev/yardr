@@ -69,6 +69,30 @@ func TestHerdrSessionIsNotChangedUnderWhatRuns(t *testing.T) {
 	}
 	refused("a running crew member", "other", "crew member yardmaster")
 	refused("a running crew member, unsetting", "", "crew member yardmaster")
+	// On its way to the stream it still runs in its pane, and on its way back it
+	// has none yet.
+	to := func(runner string) {
+		t.Helper()
+		m, err := s.GetCrew(ctx, "yardmaster")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.Runner = runner
+		if _, err := s.PutCrew(ctx, *m, "jo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	to(store.StreamRunner)
+	refused("a crew member to be moved from its pane", "other", "crew member yardmaster")
+	if err := s.CrewStartedFor(ctx, "yardmaster", "", map[string]any{"runner": store.StreamRunner}); err != nil {
+		t.Fatal(err)
+	}
+	to("herdr")
+	for _, name := range []string{"gc2", "gc"} {
+		if err := api.SetSetting(ctx, store.HerdrSessionSetting, name, "jo"); err != nil {
+			t.Fatalf("a crew member to be moved to a pane: %v", err)
+		}
+	}
 	if err := api.SetSetting(ctx, store.HerdrSessionSetting, "gc", "jo"); err != nil {
 		t.Fatalf("the value it has: %v", err)
 	}

@@ -836,7 +836,7 @@ func (m *Model) pane() tea.Cmd {
 		m.notice = fmt.Sprintf("%s has no pane, it is not running: %s crew start %s", r.Name, m.opt.Yardr, r.Name)
 		return nil
 	}
-	if r.Runner == store.StreamRunner {
+	if r.RunnerOf(r.Handle) == store.StreamRunner {
 		m.notice = fmt.Sprintf("%s runs over Claude Code's stream and has no pane", r.Name)
 		return nil
 	}
