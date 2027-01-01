@@ -378,15 +378,31 @@ func standin(dir string) {
 			} else {
 				done()
 			}
+		case "refuse": // by itself, as where nobody can be asked or a rule says no
+			by := ""
+			if rest == "rule" {
+				by = `,"decision_reason_type":"rule"`
+			}
+			say(`{"type":"system","subtype":"permission_denied","tool_name":"Bash","tool_use_id":"t1"` + by + `,"message":"no"}`)
+			done()
 		case "helper":
 			ask(`,"parent_tool_use_id":"t1"`)
 			done()
 		// A turn that goes on until the file go is there or it is stopped. A slow
 		// one has said something by then, and one that finishes all the same ends
-		// well when it is stopped.
-		case "slow", "mute":
-			if word == "slow" {
+		// well when it is stopped. An untrusted one has said, as its error output,
+		// that allow rules are left out.
+		case "slow", "mute", "untrusted":
+			lateUntrusted := word == "untrusted" && rest == "late"
+			switch word {
+			case "slow":
 				pieces("begun")
+			case "untrusted":
+				if lateUntrusted {
+					done()
+				} else {
+					fmt.Fprintln(os.Stderr, "Ignoring 1 permissions.allow entry from .claude/settings.json: this workspace has not been trusted. Run Claude Code interactively here once.")
+				}
 			}
 			// What was written comes whole at the turn's end, and after a stop.
 			wrote := func() {
@@ -412,8 +428,12 @@ func standin(dir string) {
 					}
 				case <-time.After(10 * time.Millisecond):
 					if _, err := os.Stat(filepath.Join(dir, "go")); err == nil {
-						wrote()
-						done()
+						if lateUntrusted {
+							fmt.Fprintln(os.Stderr, "Ignoring 1 permissions.allow entry from .claude/settings.json: this workspace has not been trusted. Run Claude Code interactively here once.")
+						} else {
+							wrote()
+							done()
+						}
 						waiting = false
 					}
 				}

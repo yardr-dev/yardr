@@ -54,6 +54,9 @@ func TestDecode(t *testing.T) {
 		{"error", []string{`{"type":"assistant","error":"authentication_failed"}`}, Event{Kind: EventError, Text: "authentication_failed"}},
 		{"limit", []string{`{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":1798700000,"utilization":1}}`},
 			Event{Kind: EventLimit, Limit: &Limit{Status: "rejected", Type: "five_hour", Resets: 1798700000}}},
+		{"refused, and nobody asked", []string{`{"type":"system","subtype":"permission_denied","tool_name":"Write","tool_use_id":"t1","message":"Claude requested permissions to write to /a, but you haven't granted it yet."}`}, Event{Kind: EventUnasked}},
+		{"refused by a mode", []string{`{"type":"system","subtype":"permission_denied","tool_name":"Bash","tool_use_id":"t1","decision_reason_type":"mode","message":"denied"}`}, Event{}},
+		{"refused, in parts", []string{`{"type":"system","subtype":"permission_denied","tool_name":"Bash","tool_use_id":"t1","decision_reason_type":"subcommandResults","message":"The following parts require approval: a, b"}`}, Event{}},
 		{"unknown", []string{`{"type":"new_in_the_next_version","text":"a"}`}, Event{}},
 		{"no JSON", []string{`Warning: something`}, Event{}},
 	} {

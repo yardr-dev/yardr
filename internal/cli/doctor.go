@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -117,6 +116,10 @@ type yardState struct {
 	// its own beside the yard's (strayMemoryNotes). A notice, never a
 	// fault: the yard runs, and the files stay where they are.
 	StrayMemory []string `json:"stray_memory,omitempty"`
+	// Stream are what Claude Code showed to be missing for the crew members
+	// that run over its stream, and a Claude Code newer than any that was
+	// tried (streamNotes, newerClaudeNote). Notices, never faults.
+	Stream []string `json:"stream,omitempty"`
 	// What readState read to say the above, kept for yardr status, which
 	// lists it: every crew member, and the open beads.
 	crew []store.CrewMember
@@ -367,6 +370,7 @@ func (a *app) examine(ctx context.Context, cfg *config.Config, try, set bool, er
 	if rep.State, err = readState(ctx, cfg, st, crew); err != nil {
 		return nil, err
 	}
+	rep.State.Stream = append(rep.State.Stream, newerClaudeNote(crew, rep.Machine)...)
 	if rep.State.Mail, err = a.readMail(ctx, st); err != nil {
 		return nil, err
 	}
@@ -451,6 +455,7 @@ func readState(ctx context.Context, cfg *config.Config, st store.API, crew []sto
 		if err := config.EnvCommandMissing(cmp.Or(r.Dir, cfg.Home), r.Config); err != nil {
 			state.EnvCommands = append(state.EnvCommands, fmt.Sprintf("crew member %s does not start without its environment: %v", r.Name, err))
 		}
+		state.Stream = append(state.Stream, streamNotes(r)...)
 		if n := copiedDefault(r, yardrAt(cfg.Home)); n != "" {
 			state.CopiedOn = append(state.CopiedOn, n)
 		}
@@ -481,75 +486,6 @@ func userHome() string {
 		return ""
 	}
 	return home
-}
-
-// strayMemoryNotes names, one line per crew member whose kind's harness
-// keeps a memory of its own (its file's memory_dir), the markdown files that
-// memory holds for its working dir. Only names are counted, every one of
-// them; nothing is read, moved or deleted. home is the operator's, and
-// yardHome the default a crew member without a dir runs in.
-func strayMemoryNotes(home, def, yardHome string, crew []store.CrewMember) []string {
-	if home == "" {
-		return nil
-	}
-	var out []string
-	for _, r := range crew {
-		kind := loginKindOf(def, r)
-		if _, ok := agents.MemoryDir(kind, home, ""); !ok {
-			continue
-		}
-		dir := cmp.Or(r.Dir, yardHome)
-		if real, err := filepath.EvalSymlinks(dir); err == nil {
-			dir = real
-		}
-		mem, _ := agents.MemoryDir(kind, home, projectDir(dir))
-		entries, err := os.ReadDir(mem)
-		if err != nil {
-			continue
-		}
-		n := 0
-		for _, e := range entries {
-			if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
-				n++
-			}
-		}
-		if n == 0 {
-			continue
-		}
-		files, them := fmt.Sprintf("%d memory files", n), "them"
-		if n == 1 {
-			files, them = "1 memory file", "it"
-		}
-		out = append(out, fmt.Sprintf("crew %s: %s in %s that the yard has no memory for; move %s with yardr remember", r.Name, files, mem, them))
-	}
-	return out
-}
-
-// projectDir is the project a harness keeps its memory of dir by: the
-// repository, shared between its worktrees and subdirectories. Its git
-// common directory is <repository>/.git for a normal clone and for linked
-// worktrees, so the parent is the shared project path. Outside git, dir
-// itself is the project path.
-func projectDir(dir string) string {
-	common, err := exec.Command("git", "-C", dir, "rev-parse", "--git-common-dir").Output()
-	if err != nil {
-		return dir
-	}
-	path := strings.TrimSpace(string(common))
-	if path == "" {
-		return dir
-	}
-	if !filepath.IsAbs(path) {
-		path = filepath.Join(dir, path)
-	}
-	path, err = filepath.Abs(path)
-	if err != nil || filepath.Base(path) != ".git" {
-		return dir
-	}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	}
-	return filepath.Dir(path)
 }
 
 // loginKindOf is the harness kind r runs on: the kind the runner started it
@@ -915,6 +851,9 @@ func (s *yardState) lines(home string) []docLine {
 	}
 	for _, n := range s.StrayMemory {
 		out = append(out, docLine{tagNote, "crew", n})
+	}
+	for _, n := range s.Stream {
+		out = append(out, docLine{tagNote, "stream", n})
 	}
 	for _, n := range s.Parties {
 		out = append(out, docLine{tagNote, "names", n})

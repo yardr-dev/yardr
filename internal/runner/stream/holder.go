@@ -68,15 +68,17 @@ type holder struct {
 	tryFor    time.Duration
 	saw       func(Event) // each event, once it was dealt with; nil for nobody
 
-	status   Status
-	groups   *groups
-	decoder  Decoder
-	log      sessionLog
-	unsent   [][]byte // lines for Claude Code that its pipe has not taken yet
-	stopping bool     // the turn was asked to stop
-	states   bool     // Claude Code tells its state
-	told     string   // that state, told or taken from the end of a turn
-	ending   bool     // nothing new is begun
+	status        Status
+	groups        *groups
+	decoder       Decoder
+	log           sessionLog
+	unsent        [][]byte      // lines for Claude Code that its pipe has not taken yet
+	stopping      bool          // the turn was asked to stop
+	states        bool          // Claude Code tells its state
+	last          tail          // the last it printed as an error
+	untrustedLine chan struct{} // its error output left the project's allow rules out
+	told          string        // that state, told or taken from the end of a turn
+	ending        bool          // nothing new is begun
 	inbox
 	asks
 	writes
@@ -96,6 +98,7 @@ func (h *holder) run() error {
 	defer signal.Stop(asked)
 
 	h.told, h.back = StateIdle, make(chan returned, 1)
+	h.untrustedLine = make(chan struct{}, 1)
 	h.carded, h.judged = make(chan carded), make(chan judged)
 	h.live = newLive(h.dir.liveFile())
 	h.log = sessionLog{path: h.dir.logFile(), failed: func(err error) { h.complain("keep the log:", err) }}
@@ -172,6 +175,8 @@ func (h *holder) run() error {
 				continue
 			}
 			h.hear(line)
+		case <-h.untrustedLine:
+			h.markUntrusted()
 		case <-woken:
 			if h.obey() {
 				end()
@@ -229,7 +234,7 @@ func (h *holder) run() error {
 			late = nil
 		}
 	}
-	how := howEnded(c.cmd.ProcessState, c.last.String())
+	how := howEnded(c.cmd.ProcessState, h.last.String())
 	how.Asked = h.status.End != nil
 	h.ended(how)
 	return nil
@@ -369,6 +374,9 @@ func (h *holder) hear(line []byte) {
 			h.unfold()
 		}
 		h.pump()
+	case EventUnasked:
+		h.status.Unasked = true
+		h.write()
 	case EventRun:
 		h.started = append(h.started, e.Text)
 	case EventQuestion:
@@ -384,6 +392,10 @@ func (h *holder) hear(line []byte) {
 		h.status.Turn = e.Turn
 		if !e.Turn.Failed {
 			h.status.Turns++
+			h.status.Stateless = !h.states
+		}
+		if h.last.has(untrusted) {
+			h.status.Untrusted = true
 		}
 		h.write()
 		if !h.states { // else the state comes in a line of its own
@@ -409,7 +421,6 @@ type claude struct {
 	lines  chan []byte   // of its output, closed at the end of it
 	gone   chan struct{} // closed once it has ended
 	quit   chan struct{} // closed when nobody reads lines any more
-	last   *tail
 }
 
 func (h *holder) start() (*claude, error) {
@@ -423,7 +434,7 @@ func (h *holder) start() (*claude, error) {
 		shellVariable+"="+h.groups.shell(shellOf(h.env)))
 	// A group of its own, which the end of the session is sent to.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	c := &claude{cmd: cmd, out: make(chan []byte), lines: make(chan []byte), gone: make(chan struct{}), quit: make(chan struct{}), last: &tail{}}
+	c := &claude{cmd: cmd, out: make(chan []byte), lines: make(chan []byte), gone: make(chan struct{}), quit: make(chan struct{})}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -455,13 +466,57 @@ func (h *holder) start() (*claude, error) {
 	go c.read()
 	go func() {
 		defer stderr.Close()
-		_, _ = io.Copy(c.last, stderr)
+		h.readErrors(stderr)
 	}()
 	go func() {
 		_ = cmd.Wait() // how it ended is in ProcessState
 		close(c.gone)
 	}()
 	return c, nil
+}
+
+// readErrors keeps the reason Claude Code last printed and tells the holder
+// when it left the project's allow rules out. The warning and the turn's end
+// use different pipes, so the warning may reach this reader after the turn.
+func (h *holder) readErrors(r io.Reader) {
+	b := make([]byte, 32*1024)
+	needle := []byte(untrusted)
+	var recent []byte
+	found := false
+	for {
+		n, err := r.Read(b)
+		if n > 0 {
+			chunk := b[:n]
+			_, _ = h.last.Write(chunk)
+			if !found {
+				joined := append(recent, chunk...)
+				if bytes.Contains(joined, needle) {
+					found = true
+					select {
+					case h.untrustedLine <- struct{}{}:
+					default:
+					}
+				}
+				keep := len(needle) - 1
+				if len(joined) > keep {
+					recent = bytes.Clone(joined[len(joined)-keep:])
+				} else {
+					recent = bytes.Clone(joined)
+				}
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (h *holder) markUntrusted() {
+	if h.status.Untrusted {
+		return
+	}
+	h.status.Untrusted = true
+	h.write()
 }
 
 // read hands over the lines until the pipe ends. A line can be long: a tool's
@@ -516,6 +571,12 @@ func (t *tail) Write(b []byte) (int, error) {
 		t.b = bytes.Clone(t.b[over:])
 	}
 	return len(b), nil
+}
+
+func (t *tail) has(s string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return bytes.Contains(t.b, []byte(s))
 }
 
 func (t *tail) String() string {

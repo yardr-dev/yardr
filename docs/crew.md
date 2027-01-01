@@ -553,6 +553,12 @@ What is different from a pane:
   never trusted; only the allow rules of that project's settings do not hold.
   `trust=false` leaves the project's settings and servers out
   (`--setting-sources user`).
+- **What Claude Code leaves out is said.** `yardr crew show` and `yardr doctor`
+  say where it refused a call that needs a permission and did not ask, where it
+  no longer tells its state, and where a folder nobody trusted leaves the allow
+  rules of its project out. The stream asks for permissions with a value that is
+  on no page of Claude Code's documentation, so doctor also has a line for a
+  Claude Code newer than any that yardr was run with.
 - **It has the MCP servers Claude Code has for you.** Whoever wants none of them
   puts `--strict-mcp-config` in the member's `args`.
 - **A login that ended is not entered here.** The member's state says so, as in a

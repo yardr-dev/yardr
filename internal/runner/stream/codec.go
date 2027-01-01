@@ -28,6 +28,7 @@ const (
 	EventError                      // a call to the model failed; Text is the error's kind
 	EventAsked                      // it asked Request, which is no permission, of its host
 	EventRun                        // a command began that may outlast its turn; Text is the run's id
+	EventUnasked                    // a call was refused that needed a yes, as nobody could be asked
 	EventWhole                      // a message, or what a tool gave back, is there whole, in Blocks
 )
 
@@ -131,6 +132,7 @@ func (d *Decoder) Decode(line []byte) Event {
 		Result    string          `json:"result"`
 		Errors    []string        `json:"errors"`
 		Limit     *Limit          `json:"rate_limit_info"`
+		Decided   string          `json:"decision_reason_type"`
 		Origin    struct {
 			Kind  string `json:"kind"`
 			RunID string `json:"runId"`
@@ -190,6 +192,13 @@ func (d *Decoder) Decode(line []byte) Event {
 			return Event{Kind: EventState, Text: m.State}
 		case "task_started":
 			return Event{Kind: EventRun, Text: m.RunID}
+		case "permission_denied":
+			// Refused without a question. One that a rule or a mode refused says
+			// what decided. So does a command of several parts whoever refused it,
+			// and it is passed over: a false alarm is worse than a late one.
+			if m.Decided == "" {
+				return Event{Kind: EventUnasked}
+			}
 		}
 	case "assistant":
 		// A message without an error ends what the one before it failed of.

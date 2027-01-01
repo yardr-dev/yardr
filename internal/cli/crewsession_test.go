@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -117,6 +119,62 @@ func TestCrewShowSession(t *testing.T) {
 	want := "  to go on with its session yourself: yardr crew stop ida, then claude --resume " + id + " in /srv/ida; what you type there runs as you, not as ida\n"
 	if out := mustAs(t, st, "jo", "crew", "show", "ida"); !strings.Contains(out, want) {
 		t.Errorf("show of a stream member lacks %q:\n%s", want, out)
+	}
+}
+
+// What Claude Code showed to be missing in a session over the stream is on the
+// member and in doctor, a person's own session by their name, and is no fault.
+// One that ended says nothing any more.
+func TestStreamNotesOnTheMemberAndInDoctor(t *testing.T) {
+	t.Parallel()
+	st := userYard(t)
+	ctx := context.Background()
+	mustAs(t, st, "jo", "user", "add", "hal")
+	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner, Config: map[string]any{"kind": "claude", "env_for_hal": "/tmp/hal.env"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	for user, status := range map[string]string{"": `{"state":"idle","unasked":true}`, "hal": `{"state":"idle","stateless":true}`} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "status.json"), []byte(status), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.CrewStartedFor(ctx, "ida", user, map[string]any{"runner": store.StreamRunner, "stream_dir": dir}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lines, forHal := []string{"crew ida: Claude Code refused a call", "crew ida for hal: Claude Code no longer tells its state"}, 1
+	for _, args := range [][]string{{"crew", "show", "ida"}, {"doctor"}} {
+		out, _ := as(t, st, "jo", args...) // doctor's faults are of a yard with no daemon
+		for _, l := range lines {
+			if !strings.Contains(out, l) {
+				t.Errorf("%v lacks %q:\n%s", args, l, out)
+			}
+		}
+	}
+	if err := st.CrewStoppedFor(ctx, "ida", "hal", "done"); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustAs(t, st, "jo", "crew", "show", "ida"); strings.Contains(out, lines[forHal]) {
+		t.Errorf("a session that ended has its note:\n%s", out)
+	}
+	for _, l := range (&yardState{Server: serverUp, Daemon: true, Stream: lines}).lines(t.TempDir()) {
+		if l.tag == tagFault {
+			t.Errorf("a note is a fault: %+v", l)
+		}
+	}
+	claude := func(state, output string) []need {
+		codex := need{Harness: "codex", Version: &versionCheck{State: versionAnswers, Output: "99.9.9"}}
+		return []need{codex, {Harness: "claude", Version: &versionCheck{State: state, Output: output}}}
+	}
+	newer, over := claude(versionAnswers, "99.0.0 (Claude Code)"), []store.CrewMember{{Runner: store.StreamRunner}}
+	if got := newerClaudeNote([]store.CrewMember{{Runner: "herdr"}}, newer); got != nil {
+		t.Errorf("a yard with no member over the stream is told %q", got)
+	}
+	if got := newerClaudeNote(over, claude(versionNotHarness, "99.0.0 (another program)")); got != nil {
+		t.Errorf("another program named claude is noted as %q", got)
+	}
+	if got := newerClaudeNote(over, newer); len(got) != 1 || !strings.Contains(got[0], "99.0.0") {
+		t.Errorf("a newer Claude Code is noted as %q", got)
 	}
 }
 

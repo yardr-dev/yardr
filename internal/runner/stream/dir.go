@@ -104,8 +104,12 @@ type Status struct {
 	Turn *Turn    `json:"turn,omitempty"` // how the last turn ended
 	// Turns counts the turns that ended well. Turn does not say whether there
 	// was one: a session that cannot be resumed ends in a failed turn too.
-	Turns int  `json:"turns,omitempty"`
-	End   *End `json:"end,omitempty"` // before StateEnded, that the end was asked for
+	Turns int `json:"turns,omitempty"`
+	// What Claude Code showed to be missing (Notes).
+	Unasked   bool `json:"unasked,omitempty"`   // it refused a call and did not ask
+	Stateless bool `json:"stateless,omitempty"` // a turn ended well in which it told no state
+	Untrusted bool `json:"untrusted,omitempty"` // it left out the project's allow rules
+	End       *End `json:"end,omitempty"`       // before StateEnded, that the end was asked for
 }
 
 // End is how Claude Code's process ended.
