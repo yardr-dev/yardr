@@ -168,10 +168,16 @@ func (s *Store) SetInterrupter(i Interrupter) { s.interrupter = i }
 // holder stop. It is refused for a session that is not running or has no pane
 // (a stream member needs none), whose runner or harness has no proven key,
 // and where the agent reads idle, at a dialog or a login screen, or is not
-// offering the key: nothing is sent then. It is the operator's call
-// (rpc.OperatorCalls).
+// offering the key: nothing is sent then. A member's name from a device means
+// the conversation on the stream that it keeps for the device's user, the one
+// whose live text they read. It is the operator's call (rpc.OperatorCalls).
 func (s *Store) InterruptSession(ctx context.Context, session string) (*SessionInterrupt, error) {
 	p, err := s.sessionPane(ctx, session)
+	v, _ := ctx.Value(viaKey{}).(via)
+	if r, e := s.GetCrew(ctx, session); e == nil && r.HasConversation(v.user) && r.RunnerOf(r.Session(v.user).Handle) == StreamRunner {
+		own := r.Session(v.user)
+		p, err = sessionPane{handle: own.Handle, live: own.Live(), what: "your conversation with " + session}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

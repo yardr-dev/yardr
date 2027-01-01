@@ -13,8 +13,8 @@ import (
 // that user carries "via", the device's name, and so does a note it puts on
 // a bead. Whoever reads the writer reads the mark with it, an agent too:
 // "noor (via phone)". Down the link from the edge the mark says that
-// too: "phone via edge". It is a record of the way in, nothing is decided
-// by it.
+// too: "phone via edge". It is a record of the way in and allows nothing;
+// InterruptSession reads from it whose conversation a member's name means.
 
 type viaKey struct{}
 

@@ -104,11 +104,9 @@ func TestInterruptSession(t *testing.T) {
 	}
 }
 
-// A crew member with per-user conversation sessions is interrupted at the
-// exact pane asked: the conversation's agent name, never the line
-// session's, and the member's name only where one conversation is live and
-// no line session is.
-func TestInterruptSessionCrewConversations(t *testing.T) {
+// A crew member's name from a device selects its own stream conversation;
+// every other form of session name keeps its existing meaning.
+func TestInterruptSessionStopsWhatTheDeviceReads(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	api, st := storetest.NewOwned(t)
@@ -162,5 +160,56 @@ func TestInterruptSessionCrewConversations(t *testing.T) {
 	}
 	if pane, _ := fake.handle["pane"].(string); pane != "w1:p3" {
 		t.Errorf("InterruptSession(convonly) reached pane %q, want w1:p3", pane)
+	}
+
+	// A device reads its own stream conversation where the member has one.
+	// RunnerOf keeps that meaning during either direction of a runner move.
+	// As the runners record it: only the stream's handle names its runner.
+	handle := func(runner, agent, pane string) map[string]any {
+		h := map[string]any{"agent": agent, "pane": pane}
+		if runner == store.StreamRunner {
+			h["runner"] = runner
+		}
+		return h
+	}
+	// set is the runner a member is set to, has the one its sessions are on.
+	for _, m := range []struct{ name, set, has string }{
+		{"ida", store.StreamRunner, store.StreamRunner},
+		{"pam", "herdr", "herdr"},
+		{"leaving", "herdr", store.StreamRunner},
+		{"coming", store.StreamRunner, "herdr"},
+	} {
+		_, err := api.PutCrew(ctx, store.CrewMember{Name: m.name, Runner: m.set, Config: map[string]any{"kind": "claude", "env_for_ann": "/tmp/ann.env"}}, "me")
+		must(err)
+		// The line session's agent has the member's own name, as the runners give it.
+		must(api.CrewStartedFor(ctx, m.name, "", handle(m.has, m.name, m.name+"-line")))
+		must(api.CrewStartedFor(ctx, m.name, "ann", handle(m.has, m.name+"-ann", m.name+"-ann")))
+	}
+	ann, bob := store.WithVia(ctx, "ann", "phone"), store.WithVia(ctx, "bob", "phone")
+	for _, c := range []struct {
+		ctx           context.Context
+		session, pane string
+	}{
+		{ann, "ida", "ida-ann"},
+		{bob, "ida", "ida-line"},
+		{ctx, "ida", "ida-line"},
+		{bob, "ida-ann", "ida-ann"},
+		{ann, "pam", "pam-line"},
+		{ann, "leaving", "leaving-ann"},
+		{ann, "coming", "coming-line"},
+	} {
+		_, err := st.InterruptSession(c.ctx, c.session)
+		must(err)
+		if pane, _ := fake.handle["pane"].(string); pane != c.pane {
+			t.Errorf("InterruptSession(%q) reached %q, want %q", c.session, pane, c.pane)
+		}
+	}
+	must(api.CrewStoppedFor(ctx, "ida", "ann", "done"))
+	callsAfterDeviceRoutes := fake.calls
+	if _, err := st.InterruptSession(ann, "ida"); err == nil || !strings.Contains(err.Error(), "your conversation with ida is not running") {
+		t.Errorf("InterruptSession of ann's ended conversation = %v, want a refusal that names it", err)
+	}
+	if fake.calls != callsAfterDeviceRoutes {
+		t.Error("the line session was stopped in place of ann's ended conversation")
 	}
 }

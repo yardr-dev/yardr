@@ -349,3 +349,46 @@ func TestLiveTextIsTheReadersOwn(t *testing.T) {
 		})
 	}
 }
+
+// toldToStop keeps the handle of the session that was last told to stop.
+type toldToStop struct{ agent any }
+
+func (s *toldToStop) InterruptAgent(_ context.Context, handle map[string]any) (bool, error) {
+	s.agent = handle["agent"]
+	return true, nil
+}
+
+// Stop under a live text, by the member's name, stops the turn that writes it.
+func TestStopFromADeviceStopsWhatItReads(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y, _, _ := screenYard(t, time.Hour)
+	told := &toldToStop{}
+	y.st.SetInterrupter(told)
+	phone, err := y.st.AddDevice(ctx, "jo", "phone", "jo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name   string
+		config map[string]any
+		want   string
+	}{
+		{"ida", map[string]any{"kind": "claude", "env_for_jo": "/tmp/jo.env"}, "ida-jo"},
+		{"bo", map[string]any{"kind": "claude"}, "bo"},
+	} {
+		_, err := y.st.PutCrew(ctx, store.CrewMember{Name: c.name, Runner: store.StreamRunner, Config: c.config}, "jo")
+		if err == nil {
+			err = y.st.CrewStartedFor(ctx, c.name, "", map[string]any{"runner": store.StreamRunner, "agent": c.name})
+		}
+		if err == nil && c.want != c.name {
+			err = y.st.CrewStartedFor(ctx, c.name, "jo", map[string]any{"runner": store.StreamRunner, "agent": c.want})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, got := y.post(t, "/user/call/InterruptSession", phone.Token, `{"session":"`+c.name+`"}`); !strings.Contains(got, `"sent":true`) || told.agent != c.want {
+			t.Errorf("Stop by the name %s stopped %v and is answered %s, want %s stopped", c.name, told.agent, got, c.want)
+		}
+	}
+}
