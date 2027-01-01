@@ -293,7 +293,9 @@ session reads its own from `$YARDR_CREW_FOR`), and `yardr crew restart
 --for <user>` restarts it. In herdr a conversation's agent name is derived
 from `<yard>-<name>-<user>` with a short unique suffix (herdr names are
 bounded to 32 characters), and its workspace is labelled
-`<yard> <name> for <user>`.
+`<yard> <name> for <user>`. [Over Claude Code's
+stream](#over-claude-codes-stream) each session has a process and a log of its
+own.
 
 The two sessions divide the work: the line session keeps the yard, and
 a conversation session talks with its person and files and shapes their
@@ -515,15 +517,17 @@ It is a crew member like any other. It reads its prime, hands off and is
 rotated, and it is held to what a crew member may do from its first command on.
 Its mail comes to it, and its answers go out, [without a command of
 its own](#how-a-member-over-the-stream-answers). `model`, `effort`, `args`,
-`prompt`, `env_file` and `env_command` mean what they mean in a pane. A small
-process of its own holds each session, so the daemon and the server can be
-replaced in the middle of a turn.
+`prompt`, `env_file` and `env_command` mean what they mean in a pane, and so do
+`for` and `env_for_<user>`: each person with an env file of their own has a
+[conversation session](#conversation-sessions) with it. A small process of its
+own holds each session, so the daemon and the server can be replaced in the
+middle of a turn. One session that is cut off or restarted leaves the member's
+others as they are.
 
 Adding one is the operator's, at a terminal or on the card of a `crew add` with
 `runner=stream`. One that exists can be [moved here from a pane, and
 back](#moving-between-a-pane-and-the-stream). No other kind runs over the
-stream, no group does, and neither does a member with [conversation
-sessions](#conversation-sessions).
+stream, and no group does.
 
 What is different from a pane:
 
@@ -595,11 +599,13 @@ follows. What the agent writes before that, between its commands, is sent to
 nobody. An answer too long for the mails it may take is cut, and says so. A turn
 that ends without a word is answered with one line that says that.
 
-An operator need not wait for the letter. An app that shows [a crew member's
-live text](api.md#a-crew-members-text-live) follows what the member writes while
-it writes it, and names the card it waits for. None of that is kept, only the
-letter. A member whose name has anything but small letters, digits, `.`, `-`
-and `_` has no live text, and its letters come as usual.
+A person with a session of their own need not wait for the letter, and neither
+need an operator. An app that shows [a crew member's live
+text](api.md#a-crew-members-text-live) follows what the member writes while it
+writes it, and names the card it waits for. Each person follows their own session
+and never another's, and an operator without one follows the line session. Anyone
+else gets the letter alone, since the session that answers them also writes what
+is the operator's. None of the live text is kept, only the letter.
 
 What stands between two people's mails, the mail of other members and the
 yard's events, is handed over together, and that turn answers nobody. The agent
@@ -652,6 +658,11 @@ file. A character that nobody can see, such as
 one that turns the direction of the text, is written as a code like
 `\u{202e}`. The purpose the agent gave stands on a line of its own.
 
+The card of a [conversation session](#conversation-sessions) names its person:
+"ida, for sam, wants to use Bash, which needs a permission: may it?". It goes to
+the operator like every other, not to that person, so the operator sees on it what
+was to be run in that conversation.
+
 - **Allow once** runs the call as the card shows it, this one time. There is no
   "always": what a member may do without asking stands in its preset and `args`.
 - **No** tells the agent so, with the words you add. It does without the call or
@@ -671,7 +682,8 @@ is mailed once.
 Calls that the agent makes side by side have a card each. A card is taken back
 when its question is over: Claude Code withdrew it, the turn was stopped, or the
 session ended or was restarted. A session whose process was killed leaves its
-card until the member's next session starts.
+card until it is started again. Each session takes back its own cards, and the
+ones another session of the member waits for stand.
 
 Two things are refused without a card: a call of a helper agent, and Claude
 Code's own way to let a person choose (`AskUserQuestion`). The agent is told to
@@ -680,7 +692,8 @@ five minutes when a card is to be put, the call is refused as well.
 
 Whether a Claude subscription may be used this way is Anthropic's to say, and
 it has not said so for programs other people run. Until it has, use an API key
-for a member of anyone but yourself, in the member's `env_file`.
+for a member of anyone but yourself, in the member's `env_file`, and for a
+conversation with anyone but yourself, in that person's `env_for_<user>` file.
 
 ## Rotation
 

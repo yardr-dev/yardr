@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/peer"
 )
 
@@ -52,15 +53,15 @@ func (d Dir) errorsFile() string { return filepath.Join(string(d), "holder.err")
 // logFile is what the session did, in plain text, for the member's Screen.
 func (d Dir) logFile() string { return filepath.Join(string(d), "log") }
 
-// liveFile is where the yard reads what the member of this session is writing.
-// The directory is named <member>.<the session>, and the file by the member
-// alone, so that a member's sessions take each other's place.
+// liveFile is where the yard reads what this session is writing. The directory
+// is named <config.SessionName>.<Claude Code's id>, and the file by the first
+// alone, so that the next start of the session takes this one's place.
 func (d Dir) liveFile() string {
 	name := filepath.Base(string(d))
 	if i := strings.LastIndexByte(name, '.'); i >= 0 {
 		name = name[:i]
 	}
-	return filepath.Join(filepath.Dir(filepath.Dir(string(d))), "live", name+".json")
+	return config.LiveFile(filepath.Dir(filepath.Dir(string(d))), name)
 }
 
 // Process is a process, told by its start time from a later one with its pid.

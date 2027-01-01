@@ -361,7 +361,7 @@ func TestScreenStreamIsRefused(t *testing.T) {
 		{"neither a session nor a text", jo, "", onTheMachine, nil, 404, "not found"},
 		{"both", jo, "session=yardmaster&text=yardmaster", onTheMachine, nil, 404, "no crew member of that name"},
 		{"a text, no token", "", "text=yardmaster", onTheMachine, nil, 401, "Unauthorized"},
-		{"a text, a user who is no operator", sam, "text=yardmaster", onTheMachine, nil, 404, "404 page not found"},
+		{"a text, a user with no session of their own", sam, "text=yardmaster", onTheMachine, nil, 404, "no crew member of that name"},
 		{"a text in the clear from another machine", jo, "text=yardmaster", elsewhere, nil, 403, "a session's screen is taken over https only"},
 		{"the text of an unknown name", jo, "text=nobody", onTheMachine, nil, 404, "no crew member of that name"},
 		{"the text of no name", jo, "text=", onTheMachine, nil, 404, "no crew member of that name"},

@@ -2,14 +2,19 @@ package rpc
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"yardr.dev/yardr/internal/store"
 	"yardr.dev/yardr/internal/testload"
 )
 
@@ -187,7 +192,7 @@ func TestLiveTextTakesAGoodFileAlone(t *testing.T) {
 		if err := spoil(); err != nil {
 			t.Fatal(err)
 		}
-		opening := liveFile{st: y.st, name: "yardmaster"}
+		opening := liveFile{st: y.st, name: "yardmaster", line: func() bool { return true }}
 		if opening.look(t.Context()) == "" {
 			t.Errorf("%s: it is taken as a live text: %+v", name, opening.text)
 		}
@@ -196,7 +201,7 @@ func TestLiveTextTakesAGoodFileAlone(t *testing.T) {
 		}
 		clear()
 		putLive(t, y, "yardmaster", good, 0)
-		following := liveFile{st: y.st, name: "yardmaster"}
+		following := liveFile{st: y.st, name: "yardmaster", line: func() bool { return true }}
 		if ended := following.look(t.Context()); ended != "" {
 			t.Fatalf("a good file: %s", ended)
 		}
@@ -220,7 +225,7 @@ func TestLiveTextTakesAGoodFileAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"nobody", "../aside", ""} {
-		f := liveFile{st: y.st, name: name}
+		f := liveFile{st: y.st, name: name, line: func() bool { return true }}
 		if f.look(t.Context()) == "" {
 			t.Errorf("the name %q, which is no crew member's, has a live text", name)
 		}
@@ -231,8 +236,116 @@ func TestLiveTextTakesAGoodFileAlone(t *testing.T) {
 	if err := os.Symlink(filepath.Dir(outside), filepath.Dir(path)); err != nil {
 		t.Fatal(err)
 	}
-	f := liveFile{st: y.st, name: "yardmaster"}
+	f := liveFile{st: y.st, name: "yardmaster", line: func() bool { return true }}
 	if f.look(t.Context()) == "" {
 		t.Error("a linked directory is followed")
+	}
+}
+
+// Three sessions of one member write at once, and each device follows the one
+// that is its person's from the first line to the last.
+func TestLiveTextIsTheReadersOwn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for way, open := range waysToFollow {
+		t.Run(way, func(t *testing.T) {
+			t.Parallel()
+			y, _, _ := screenYard(t, time.Hour)
+			must := func(err error) {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, name := range []string{"Bo", "kim"} {
+				_, err := y.st.AddUser(ctx, name, "jo")
+				must(err)
+			}
+			keep := func(users ...string) {
+				cfg := map[string]any{"kind": "claude"}
+				for _, u := range users {
+					cfg["env_for_"+u] = "/tmp/" + u + ".env"
+				}
+				_, err := y.st.PutCrew(ctx, store.CrewMember{Name: "yardmaster", Runner: "herdr", Config: cfg}, "jo")
+				must(err)
+			}
+			keep("sam", "Bo")
+			files := map[string]string{"jo": "yardmaster", "sam": "yardmaster@sam", "Bo": "yardmaster@%42o"}
+			follow := map[string]screenLines{}
+			for user, file := range files {
+				putLive(t, y, file, `{"state":"writing","text":"To `+user+`"}`, 0)
+			}
+			for user := range files {
+				follow[user] = open(t, y, user, "phone", "text=yardmaster&user=jo&for=sam")
+				if got := nextLive(t, follow[user]); got != `{"at":0,"state":"writing","text":"To `+user+`"}` {
+					t.Errorf("%s reads %s", user, got)
+				}
+			}
+			for n := range 20 {
+				for user, file := range files {
+					putLive(t, y, file, fmt.Sprintf(`{"state":"writing","text":"To %s%s"}`, user, strings.Repeat(" and "+user, n+1)), 0)
+				}
+			}
+			for user := range files {
+				for text := ""; len(text) < 20*len(" and "+user); {
+					var line liveLine
+					must(json.Unmarshal([]byte(strings.Replace(nextLive(t, follow[user]), `"at":N`, `"at":1`, 1)), &line))
+					if line.More == "" || strings.ReplaceAll(line.More, " and "+user, "") != "" {
+						t.Fatalf("%s reads %+v", user, line)
+					}
+					text += line.More
+				}
+			}
+			// The operator gets a session of their own in place of the line's, and
+			// sam loses theirs: both streams end, and nobody's goes on as another's.
+			keep("Bo", "jo")
+			putLive(t, y, files["jo"], `{"state":"writing","text":"The line's alone"}`, 0)
+			putLive(t, y, files["sam"], `{"state":"writing","text":"Too late for sam"}`, 0)
+			for _, user := range []string{"jo", "sam"} {
+				if got := nextLive(t, follow[user]); got != `{"ended":"the crew member's session ended"}` {
+					t.Errorf("%s reads %s, want the end", user, got)
+				}
+			}
+			putLive(t, y, "yardmaster@jo", `{"state":"writing","text":"Yours"}`, 0)
+			if got := nextLive(t, open(t, y, "jo", "laptop", "text=yardmaster")); got != `{"at":0,"state":"writing","text":"Yours"}` {
+				t.Errorf("the operator with a session of their own reads %s", got)
+			}
+			putLive(t, y, files["Bo"], `{"state":"ready","text":"Still Bo"}`, 0)
+			if got := nextLive(t, follow["Bo"]); got != `{"at":N,"state":"ready","text":"Still Bo"}` {
+				t.Errorf("Bo reads %s", got)
+			}
+			_, err := y.st.RemoveDevice(ctx, "Bo", "phone", "jo")
+			must(err)
+			putLive(t, y, files["Bo"], `{"state":"ready","text":"Too late for Bo"}`, 0)
+			if got := nextLive(t, follow["Bo"]); got != "" {
+				t.Errorf("Bo's removed device reads %s, want the stream closed without a word", got)
+			}
+			for _, query := range []string{"text=yardmaster", "text=yardmaster@Bo", "text=yardmaster%40%2542o", "text=yardmaster&user=Bo", "text=yardmaster&session=yardmaster"} {
+				d, err := y.st.AddDevice(ctx, "kim", "phone"+strconv.Itoa(len(query)), "jo")
+				must(err)
+				req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, y.base+"/user/screen?"+query, nil)
+				req.Header.Set("Authorization", "Bearer "+d.Token)
+				resp, err := http.DefaultClient.Do(req)
+				must(err)
+				resp.Body.Close()
+				if resp.StatusCode != http.StatusNotFound {
+					t.Errorf("kim, who has no session, asks %s and gets %s", query, resp.Status)
+				}
+			}
+			// An operator made a member keeps their device and not the line session.
+			keep("Bo")
+			putLive(t, y, "yardmaster", `{"state":"writing","text":"The line's"}`, 0)
+			line := open(t, y, "jo", "tablet", "text=yardmaster")
+			if got := nextLive(t, line); got != `{"at":0,"state":"writing","text":"The line's"}` {
+				t.Errorf("the operator reads %s", got)
+			}
+			must(y.st.SetSetting(ctx, store.OperatorSetting, "sam", "jo"))
+			_, err = y.st.SetUser(ctx, "jo", map[string]string{store.UserRole: store.RoleMember}, "sam")
+			must(err)
+			putLive(t, y, "yardmaster", `{"state":"writing","text":"The line's alone"}`, 0)
+			if got := nextLive(t, line); got != `{"ended":"the crew member's session ended"}` {
+				t.Errorf("an operator made a member reads %s, want the end", got)
+			}
+		})
 	}
 }

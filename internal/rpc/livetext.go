@@ -1,6 +1,7 @@
 package rpc
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/store"
 )
 
@@ -52,27 +54,43 @@ func (t liveText) since(old liveText) (line liveLine) {
 	return line
 }
 
-// liveFile follows <home>/live/<crew member>.json, which the member's program
-// replaces by a rename, touches every 5 seconds or sooner, and removes at the end.
+// liveFile follows the file of one session of a crew member (config.LiveFile),
+// which its program replaces by a rename, touches every 5 seconds or sooner, and
+// removes at the end.
 type liveFile struct {
 	st   *store.Store
 	name string      // the crew member's
+	user string      // who reads, "" on the yard's own socket
+	line func() bool // whether they may read the line session
+	path string      // once opened: another session is another stream
 	seen os.FileInfo // as last looked at
 	good time.Time   // when the last text that could be read was touched
 	text liveText
 }
 
+// session is the file of the session that the reader reads: their own with the
+// member where they have one, else the line session where they may, else "". No
+// request names a person, and the name is on record before its path is opened.
+func (f *liveFile) session(ctx context.Context) string {
+	r, err := f.st.GetCrew(ctx, f.name)
+	switch {
+	case err != nil:
+		return ""
+	case r.HasConversation(f.user):
+		return config.LiveFile(f.st.HomeDir(), config.SessionName(f.name, f.user))
+	case !f.line():
+		return ""
+	}
+	return config.LiveFile(f.st.HomeDir(), config.SessionName(f.name, ""))
+}
+
 // look reads the file if it changed, and says why there is no live text, ""
 // while there is. One that cannot be read is passed over: the last good text
-// stands until it is too old. The name is on record before its path is opened.
+// stands until it is too old.
 func (f *liveFile) look(ctx context.Context) (ended string) {
-	path := filepath.Join(f.st.HomeDir(), "live", f.name+".json")
-	var info os.FileInfo
-	_, err := f.st.GetCrew(ctx, f.name)
-	if err == nil {
-		info, err = os.Lstat(path)
-	}
-	if err != nil {
+	path := f.session(ctx)
+	info, err := os.Lstat(path)
+	if f.path = cmp.Or(f.path, path); err != nil || path != f.path {
 		return "the crew member's session ended"
 	}
 	if f.seen == nil || info.Size() != f.seen.Size() || !info.ModTime().Equal(f.seen.ModTime()) {
@@ -112,11 +130,11 @@ func readLive(path string) (t liveText, ok bool) {
 	return t, err == nil && slices.Contains([]string{"writing", "working", "asking", "ready"}, t.State)
 }
 
-// live is screen for what the crew member ?text= names is writing, from the
-// whole of it on. Like a frame, a text is written here and kept nowhere.
-func (a *api) live(w http.ResponseWriter, r *http.Request, still func() bool) {
+// live is screen for what the crew member ?text= names is writing to user, from
+// the whole of it on. Like a frame, a text is written here and kept nowhere.
+func (a *api) live(w http.ResponseWriter, r *http.Request, user string, line, still func() bool) {
 	ctx, q := r.Context(), r.URL.Query()
-	f := liveFile{st: a.st, name: q.Get("text")}
+	f := liveFile{st: a.st, name: q.Get("text"), user: user, line: line}
 	ended := f.look(ctx)
 	if ended != "" || q.Has("session") { // both name neither
 		http.Error(w, "no crew member of that name has a live text", http.StatusNotFound)

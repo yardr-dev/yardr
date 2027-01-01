@@ -64,19 +64,17 @@ func (r *Runner) Start(context.Context, dispatch.Job) (map[string]any, error) {
 // agent runs is known as the member's by its process, like every later one.
 func (r *Runner) StartCrew(ctx context.Context, m store.CrewMember, user string) (map[string]any, error) {
 	kind := agents.Kind(m.Config)
-	switch {
-	case kind != "claude":
+	if kind != "claude" {
 		return nil, dispatch.Blocked(fmt.Errorf("crew member %s: the stream runner runs the kind claude only, not %q", m.Name, kind))
-	case user != "" || len(m.ConversationUsers()) > 0:
-		return nil, dispatch.Blocked(fmt.Errorf("crew member %s: the stream runner keeps no conversation sessions: unset its env_for_<user> settings", m.Name))
 	}
 	l, err := r.Herdr.CrewLaunch(ctx, m, user)
 	if err != nil {
 		return nil, err
 	}
 	handle := l.Handle
-	id, try := r.cutOff(m) // before its directory goes
-	if err := r.clear(ctx, m.Name); err != nil {
+	name := config.SessionName(m.Name, user)
+	id, try := r.cutOff(name, m.Session(user)) // before its directory goes
+	if err := r.clear(ctx, name); err != nil {
 		return handle, err
 	}
 	first := resumed
@@ -89,7 +87,7 @@ func (r *Runner) StartCrew(ctx context.Context, m store.CrewMember, user string)
 		// project brings is left out instead.
 		args = append(args, "--setting-sources", "user")
 	}
-	d, p, err := Start(Launch{Bin: r.Bin, Home: r.Home, Session: dirName(m.Name) + "." + id, Claude: id, Resume: try,
+	d, p, err := Start(Launch{Bin: r.Bin, Home: r.Home, Session: name + "." + id, Claude: id, Resume: try,
 		Argv: args, Dir: l.Dir, Env: append(baseEnv(os.Environ()), l.Env...)})
 	if err != nil {
 		return handle, err
@@ -124,26 +122,12 @@ func baseEnv(environ []string) []string {
 	}))
 }
 
-// dirName is the member's name as the first part of its directories' names. A
-// member's name can hold a slash.
-func dirName(member string) string {
-	var b strings.Builder
-	for _, c := range []byte(member) {
-		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.IndexByte(".-_", c) >= 0 {
-			b.WriteByte(c)
-		} else { // a capital too: some file systems take it for the small letter
-			fmt.Fprintf(&b, "%%%02x", c)
-		}
-	}
-	return b.String()
-}
-
-// cutOff is Claude Code's id of the member's last session where that one was cut
-// off and is to be taken up again, and which try that is; 0 is for a new
+// cutOff is Claude Code's id of the last session called name where that one was
+// cut off and is to be taken up again, and which try that is; 0 is for a new
 // session. The status is read for this alone: the agent can write it, and
 // decides with it only whether its own next session is a new one.
-func (r *Runner) cutOff(m store.CrewMember) (id string, try int) {
-	dirs, _ := r.dirsOf(m.Name)
+func (r *Runner) cutOff(name string, cs store.CrewSession) (id string, try int) {
+	dirs, _ := r.dirsOf(name)
 	var last time.Time
 	var s Status
 	for _, d := range dirs {
@@ -157,7 +141,7 @@ func (r *Runner) cutOff(m store.CrewMember) (id string, try int) {
 	}
 	switch {
 	case s.End != nil && s.End.Asked:
-	case m.LastHandoffAt != nil && (m.StartedAt == nil || m.LastHandoffAt.After(*m.StartedAt)):
+	case cs.LastHandoffAt != nil && (cs.StartedAt == nil || cs.LastHandoffAt.After(*cs.StartedAt)):
 	case s.Turns > 0:
 		return id, 1
 	case s.Resumed == 1:
@@ -166,10 +150,11 @@ func (r *Runner) cutOff(m store.CrewMember) (id string, try int) {
 	return "", 0
 }
 
-// clear ends every holder the member still has and removes their directories.
-// One can be left whose record was lost, and two would act as one member.
-func (r *Runner) clear(ctx context.Context, member string) error {
-	left, err := holders(ctx, filepath.Join(r.Home, "stream", dirName(member))+".")
+// clear ends every holder that the session called name still has and removes
+// their directories. One can be left whose record was lost, and two would act as
+// one member.
+func (r *Runner) clear(ctx context.Context, name string) error {
+	left, err := holders(ctx, filepath.Join(r.Home, "stream", name)+".")
 	if err != nil {
 		return fmt.Errorf("look for a session the crew member still has: %w", err)
 	}
@@ -178,7 +163,7 @@ func (r *Runner) clear(ctx context.Context, member string) error {
 			return err
 		}
 	}
-	dirs, err := r.dirsOf(member)
+	dirs, err := r.dirsOf(name)
 	if err != nil {
 		return err
 	}
@@ -190,10 +175,10 @@ func (r *Runner) clear(ctx context.Context, member string) error {
 	return nil
 }
 
-// dirsOf are the directories of the member's sessions, and not those of a
-// member whose name begins alike.
-func (r *Runner) dirsOf(member string) (dirs []Dir, err error) {
-	root, name := filepath.Join(r.Home, "stream"), dirName(member)
+// dirsOf are the directories of the session called name, one for each time it was
+// started, and not those of one whose name begins alike.
+func (r *Runner) dirsOf(name string) (dirs []Dir, err error) {
+	root := filepath.Join(r.Home, "stream")
 	entries, err := os.ReadDir(root)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -354,9 +339,9 @@ func (r *Runner) CloseLeft(ctx context.Context, _ store.CrewMember, handle map[s
 }
 
 // dropLive removes the live text that a killed holder left; one that ended
-// removed its own. The file is the member's and not the session's, and
-// CloseLeft is asked about an old session once the next has started, so it
-// stays where a holder of the member runs.
+// removed its own. The next start of the session writes the same file, and
+// CloseLeft is asked about an old one once the next has started, so it stays
+// where a holder of the session runs.
 func (r *Runner) dropLive(ctx context.Context, d Dir) {
 	left, err := holders(ctx, string(d)[:strings.LastIndexByte(string(d), '.')+1])
 	if err == nil && len(left) == 0 {

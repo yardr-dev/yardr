@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -390,19 +391,72 @@ func TestTheDaemonKeepsAMemberOverTheStream(t *testing.T) {
 	gone(t, holder.PID, background)
 }
 
+// Each person with an env of their own with the member is answered in a session
+// of their own, and a conversation that was cut off is taken up again by itself.
+func TestTheDaemonKeepsAMembersConversations(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	y := newCrewYard(t, nil)
+	_, err := y.AddUser(ctx, "sam", "jo")
+	must(t, err)
+	env := filepath.Join(y.tools, "env")
+	y.put(t, "ida", map[string]any{"env_for_jo": env, "env_for_sam": env})
+	until := y.daemon(t)
+	idle := func(m store.CrewMember) bool {
+		return !slices.ContainsFunc([]string{"", "jo", "sam"}, func(u string) bool { s := m.Session(u); return !s.Live() || s.Status != "idle" })
+	}
+	until("three sessions", idle)
+	was := y.ida(t)
+	_, holder := holderOf(was.Session("sam").Handle)
+	must(t, syscall.Kill(holder.PID, syscall.SIGKILL))
+	// A session gone this young is a failed start, and the daemon waits 30
+	// seconds after one; with a restart asked for it starts the next at once.
+	must(t, y.RequestRestartFor(ctx, "ida", "sam", "cut off", "", "jo"))
+	until("sam's session again", func(m store.CrewMember) bool {
+		d, p := holderOf(m.Session("sam").Handle)
+		return idle(m) && d != "" && p != holder
+	})
+	now := y.ida(t)
+	for _, u := range []string{"", "jo"} {
+		if now.Session(u).Handle["shell_pid"] != was.Session(u).Handle["shell_pid"] {
+			t.Errorf("%q: the session is another after sam's was cut off", u)
+		}
+	}
+	if a, b := now.Session("sam").Handle[store.HandleAgentSession], was.Session("sam").Handle[store.HandleAgentSession]; a != b {
+		t.Errorf("sam's session goes on as %v, want %v taken up", a, b)
+	}
+	sent := map[string]uint64{"jo": y.mail(t, "jo", "talk one"), "sam": y.mail(t, "sam", "talk two")}
+	until("both answered", func(m store.CrewMember) bool {
+		for user, seq := range sent {
+			letters, _, err := y.Conversation(ctx, user, "ida", 0, 0, 0)
+			must(t, err)
+			if !slices.ContainsFunc(letters, func(l store.Letter) bool { return l.From == "ida" && l.Answered == seq }) {
+				return false
+			}
+		}
+		return idle(m)
+	})
+	for user, other := range map[string]string{"jo": "talk two", "sam": "talk one"} {
+		d, _ := holderOf(y.ida(t).Session(user).Handle)
+		log, err := os.ReadFile(d.logFile())
+		must(t, err)
+		if strings.Contains(string(log), other) || !strings.Contains(string(log), "talk ") {
+			t.Errorf("the log of %s's session:\n%s", user, log)
+		}
+	}
+}
+
 // What the runner does not run is refused before anything is started, in words
 // that hold until the definition is changed.
 func TestStreamRunnerRefuses(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	y := newCrewYard(t, nil)
-	codex, talks := y.ida(t), y.ida(t)
+	codex := y.ida(t)
 	codex.Config = map[string]any{"kind": "codex"}
-	talks.Config = map[string]any{"kind": "claude", "env_for_ada": "/tmp/ada.env"}
 	for want, start := range map[string]func() (map[string]any, error){
-		"runs crew members only":         func() (map[string]any, error) { return y.r.Start(ctx, dispatch.Job{}) },
-		`the kind claude only`:           func() (map[string]any, error) { return y.r.StartCrew(ctx, codex, "") },
-		"keeps no conversation sessions": func() (map[string]any, error) { return y.r.StartCrew(ctx, talks, "") },
+		"runs crew members only": func() (map[string]any, error) { return y.r.Start(ctx, dispatch.Job{}) },
+		`the kind claude only`:   func() (map[string]any, error) { return y.r.StartCrew(ctx, codex, "") },
 	} {
 		if handle, err := start(); err == nil || !strings.Contains(err.Error(), want) || !dispatch.IsBlocked(err) || handle != nil {
 			t.Errorf("%v, %v, want it blocked: %s", handle, err, want)
@@ -410,11 +464,34 @@ func TestStreamRunnerRefuses(t *testing.T) {
 	}
 }
 
-func TestDirName(t *testing.T) {
+// The member's sessions run side by side: one that starts, or starts again, ends
+// no other, and each has its own inbox, log and live text.
+func TestAMembersSessionsAreApart(t *testing.T) {
 	t.Parallel()
-	for member, want := range map[string]string{"ida": "ida", "web/ida-2.b_c": "web%2fida-2.b_c", "Ida": "%49da", "a%2f": "a%252f", "é": "%c3%a9"} {
-		if got := dirName(member); got != want {
-			t.Errorf("%s: %s, want %s", member, got, want)
+	ctx := context.Background()
+	y := newCrewYard(t, nil)
+	_, err := y.AddUser(ctx, "sam", "jo")
+	must(t, err)
+	env := filepath.Join(y.tools, "env")
+	y.put(t, "ida", map[string]any{"env_for_jo": env, "env_for_sam": env})
+	dirs := map[string]Dir{}
+	holder := map[string]Process{}
+	for _, user := range []string{"", "jo", "sam", "sam"} {
+		handle, err := y.r.StartCrew(ctx, y.ida(t), user)
+		must(t, err)
+		must(t, y.CrewStartedFor(ctx, "ida", user, handle))
+		if old, again := holder[user]; again && old.Alive() {
+			t.Errorf("%q: the session before still runs", user)
+		}
+		dirs[user], holder[user] = holderOf(handle)
+	}
+	for user, p := range holder {
+		if !p.Alive() {
+			t.Errorf("%q: another session's start ended it", user)
+		}
+		name := map[string]string{"": "ida", "jo": "ida@jo", "sam": "ida@sam"}[user]
+		if got, want := dirs[user].liveFile(), filepath.Join(y.home, "live", name+".json"); got != want {
+			t.Errorf("%q: the live text is %s, want %s", user, got, want)
 		}
 	}
 }

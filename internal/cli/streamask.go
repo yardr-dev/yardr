@@ -67,10 +67,10 @@ func (a *app) streamAskCmd() *cobra.Command {
 				return err
 			}
 			// First: a put that was cut off can have left a card for this question.
-			if err := takeBackPermissions(c.Context(), st, m, but); err != nil {
+			if err := takeBackPermissions(c.Context(), st, m, a.crewSession(""), but); err != nil {
 				return err
 			}
-			p, err := putPermission(c.Context(), st, m, q)
+			p, err := putPermission(c.Context(), st, m, a.crewSession(""), q)
 			if err != nil {
 				return err
 			}
@@ -79,14 +79,14 @@ func (a *app) streamAskCmd() *cobra.Command {
 	}
 	back := &cobra.Command{
 		Use:   "back [--but <seq,seq>]",
-		Short: "Take back the member's permission cards",
+		Short: "Take back the session's permission cards",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			st, m, err := a.askingMember(c.Context())
 			if err != nil {
 				return err
 			}
-			return takeBackPermissions(c.Context(), st, m, but)
+			return takeBackPermissions(c.Context(), st, m, a.crewSession(""), but)
 		},
 	}
 	for _, sub := range []*cobra.Command{put, back} {
@@ -150,14 +150,23 @@ func permissions(ctx context.Context, st store.API, m *store.CrewMember) ([]stor
 // comes back to the operator.
 func waits(r store.ResolvedAsk) bool { return r.State == store.AskOpen || r.State == store.AskAside }
 
-// takeBackPermissions takes back the member's permission cards that wait, all
-// but those in but.
-func takeBackPermissions(ctx context.Context, st store.API, m *store.CrewMember, but []uint) error {
+// wantsTo begins the question of every permission card of one session: the line
+// session's, or that for user. Another session's cards are not its to take back.
+func wantsTo(member, user string) string {
+	if user != "" {
+		member += ", for " + user + ","
+	}
+	return member + " wants to use "
+}
+
+// takeBackPermissions takes back the permission cards of the member's session
+// for user that wait, all but those in but.
+func takeBackPermissions(ctx context.Context, st store.API, m *store.CrewMember, user string, but []uint) error {
 	// left are the cards to take back, as the store has them now.
 	left := func() ([]store.ResolvedAsk, error) {
 		cards, err := permissions(ctx, st, m)
 		return slices.DeleteFunc(cards, func(r store.ResolvedAsk) bool {
-			return !waits(r) || slices.Contains(but, uint(r.Note.Seq))
+			return !waits(r) || slices.Contains(but, uint(r.Note.Seq)) || !strings.HasPrefix(r.Ask.Question, wantsTo(m.Name, user))
 		}), err
 	}
 	cards, err := left()
@@ -179,12 +188,12 @@ func takeBackPermissions(ctx context.Context, st store.API, m *store.CrewMember,
 }
 
 // putPermission puts q on a card for the operator, or says why there can be none.
-func putPermission(ctx context.Context, st store.API, m *store.CrewMember, q stream.Asked) (stream.Put, error) {
+func putPermission(ctx context.Context, st store.API, m *store.CrewMember, user string, q stream.Asked) (stream.Put, error) {
 	settings, err := st.Settings(ctx)
 	if err != nil {
 		return stream.Put{}, err
 	}
-	ask, file, err := permissionCard(m.Name, q)
+	ask, file, err := permissionCard(wantsTo(m.Name, user), q)
 	if err != nil {
 		return stream.Put{Why: "This call needs a permission, and it cannot be shown to the operator: " + err.Error() + "." + stream.DoWithout}, nil
 	}
@@ -212,7 +221,7 @@ func putPermission(ctx context.Context, st store.API, m *store.CrewMember, q str
 // run does not stand on the card itself. All of the input is shown, but for a
 // switch that is off beside a command on the card: any other field beside the
 // command can change what it may do.
-func permissionCard(member string, q stream.Asked) (store.Ask, string, error) {
+func permissionCard(wants string, q stream.Asked) (store.Ask, string, error) {
 	var input map[string]json.RawMessage
 	if err := json.Unmarshal(q.Input, &input); err != nil || input == nil {
 		return store.Ask{}, "", errors.New("what the tool is to be used with is no list of fields")
@@ -248,7 +257,7 @@ func permissionCard(member string, q stream.Asked) (store.Ask, string, error) {
 	}
 
 	ask := store.Ask{
-		Question: member + " wants to use " + tool + permissionQuestion,
+		Question: wants + tool + permissionQuestion,
 		Options: []store.AskOption{
 			{Label: "Allow once", Consequence: "runs it now, this one time"},
 			{Label: "No", Consequence: "the agent is told no and goes on"},

@@ -1518,14 +1518,22 @@ store.
 
 ### A crew member's text, live
 
-This is a first version, for a trial: it may change with the design of crew
-over the stream.
-
 `GET <url>/user/screen?text=<crew member>` streams what a crew member is
-writing, as it is written. On the yard's own socket it is
-`GET /screen?text=<crew member>`. It is open to whom
-[a session's pane](#a-sessions-pane-live) is, on the same transports, and
-counts among the device's 16 streams as a screen does.
+writing to the person who asks, as it is written. It is taken on the transports
+of [a session's pane](#a-sessions-pane-live), and counts among the device's 16
+streams as a screen does.
+
+It is open to a device of any person, and which of the member's sessions it
+reads is the yard's to say:
+
+- their own, where the member keeps a [conversation
+  session](crew.md#conversation-sessions) for them, an operator too;
+- else the line session, for an operator;
+- else none, and the answer is 404.
+
+Nothing in the request names a person, so nobody can ask for what is written to
+another. On the yard's own socket it is `GET /screen?text=<crew member>`, open to
+whom a session's pane is there, and reads the line session alone.
 
 ```
 GET /user/screen?text=yardmaster
@@ -1553,39 +1561,50 @@ GET /user/screen?text=yardmaster
 
 `text`, `more` and `tool` hold no control character but a newline and a tab.
 
-Any crew member may be asked for. The yard answers 200 only for one that has a
-live text, and else a refusal at once, a line of text:
+Any crew member may be asked for. The yard answers 200 only where the session
+that the person reads has a live text, and else a refusal at once, a line of
+text:
 
 | status | |
 |---|---|
 | 401 | the token is not let in |
 | 403 | on the socket, a caller who may not make `SessionScreen`; on the listener, a request that came in the clear |
-| 404 | no crew member of that name, or it has no live text; `text` and `session` in one request; and to a device whose user is no operator, as for a path that is not there |
+| 404 | no crew member of that name; no session with it that the person may read, or one with no live text; `text` and `session` in one request |
 | 503 | with `Retry-After`: the device holds 16 streams |
 
-An older yard answers 404 too. Before each line to a device the yard asks again
-whether the device is let in and its user an operator, and closes the stream
-with no last line when either is no, within 5 seconds. It closes so too when
-the yard's server stops. Open it again: the first line has the whole text as it
-then is.
+An older yard answers 404 too, and one from before each person had their own
+session answers it to everyone but an operator. Before each line to a device the
+yard asks again whether the device is let in, and closes the stream with no last
+line when it is not, within 5 seconds. It closes so too when the yard's server
+stops. Open it again: the first line has the whole text as it then is.
 
-The text comes from the program that runs the crew member. It keeps
-`live/<crew member>.json` in the yard's home, an object of `state`, `tool`,
-`ask`, `answers` and `text` of at most 64 KiB, puts each new one in place whole
-by a rename, touches it at least every 5 seconds and removes it at the end. The
-yard reads it only while someone follows. A file not touched for 15 seconds is
+Each time it looks at the text the yard also asks again which session the person
+reads. When that is another than the stream was opened on, or none, because they
+were given a session of their own, lost it, or are an operator no longer, the
+stream ends with its `ended` line before another word of the old one. Open it
+again for the session that is theirs now, or a 404.
+
+The text comes from the program that runs the session. It keeps a file in the
+yard's home, `live/<crew member>.json` for the line session and
+`live/<crew member>@<user>.json` for a person's own. In both names every byte but
+a small letter, a digit, `.`, `-` and `_` is written as `%` and its number in two
+hexadecimal digits, so `Ben` is `%42en`. The file is an object of `state`,
+`tool`, `ask`, `answers` and `text` of at most 64 KiB. The program puts each new
+one in place whole by a rename, touches it at least every 5 seconds and removes
+it at the end. The yard reads it only while someone follows. A file not touched for 15 seconds is
 no live text, and a link or a file the yard cannot read is passed over. The text
 is no record: none of it is kept in the yard's log, an event or its store. The
 answer itself comes as mail, as ever.
 
 `ask` is the program's word: the agent runs as the same user of the machine as
 the program and can write the file. So a client reads the card of that number
-from the yard and shows what the yard says of it.
+from the yard and shows what the yard says of it. The card of a permission is
+[the operator's to answer](crew.md#how-a-member-over-the-stream-asks-for-a-permission),
+also where another person's session waits for it.
 
 For a member [over Claude Code's stream](crew.md#over-claude-codes-stream) the
 program is yardr, and nothing has to be set up. A text too long for the file
-loses its end. A member whose name has anything but small letters, digits, `.`,
-`-` and `_` has no live text.
+loses its end.
 
 ### Typing into a session's pane
 

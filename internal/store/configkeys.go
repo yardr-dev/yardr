@@ -198,18 +198,18 @@ func configProblems(cat Catalogue, of ConfigOf, name, runner string, cfg, old ma
 		if was, kept := old[key]; kept && reflect.DeepEqual(was, v) {
 			continue
 		}
-		// env_for_<user> is one key per user, not one row of the table: a
-		// herdr crew member's per-user env, held to the env_file rule's
-		// type (ReadEnvFile holds it to the rest at each start).
+		// env_for_<user> is one key per user, not one row of the table: the
+		// per-user env of a crew member that runs a harness, held to the env_file
+		// rule's type (ReadEnvFile holds it to the rest at each start).
 		if user := EnvForUser(key); user != "" && of == CrewConfig {
-			if runner != "herdr" {
-				unknown = append(unknown, fmt.Errorf("%s: %w %q: a %s crew member's sessions start with no env of their own; it is read from a herdr one",
+			if !slices.Contains(harnessRunners, runner) {
+				unknown = append(unknown, fmt.Errorf("%s: %w %q: a %s crew member's sessions start with no env of their own; it is read from one of the herdr or the stream runner",
 					subject, ErrUnknownConfigKey, key, runner))
 				continue
 			}
 			if _, isString := v.(string); !isString {
-				typed = append(typed, fmt.Errorf("%s: herdr runner needs config.%s as %s, got the JSON %s; write --set '%s=%s'",
-					subject, key, ConfigString, jsonKind(v), key, quoted(v)))
+				typed = append(typed, fmt.Errorf("%s: %s runner needs config.%s as %s, got the JSON %s; write --set '%s=%s'",
+					subject, runner, key, ConfigString, jsonKind(v), key, quoted(v)))
 			}
 			continue
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -144,6 +145,56 @@ func TestPermissionCard(t *testing.T) {
 	}
 	if p := put(stream.Asked{Tool: "Write", Input: json.RawMessage(`null`)}); p.Ask != 0 || !strings.Contains(p.Why, "cannot be shown") {
 		t.Errorf("a null input that cannot be shown: %+v", p)
+	}
+}
+
+// A session takes back its own cards: a question in one person's conversation
+// does not end the one another session waits for.
+func TestPermissionCardsAreTheSessions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, _ := storetest.NewOwned(t)
+	userYardOn(t, st)
+	if _, err := st.PutCrew(ctx, store.CrewMember{Name: "ida", Runner: store.StreamRunner, Config: map[string]any{"kind": "claude", "env_for_jo": "/tmp/jo.env"}}, "jo"); err != nil {
+		t.Fatal(err)
+	}
+	home := newHomeDir(t)
+	do := func(user string, args ...string) {
+		t.Helper()
+		root := testApp(t, st, home, "YARDR_CREW=ida", "YARDR_ACTOR=ida", "YARDR_CREW_FOR="+user).rootCmd()
+		root.SetIn(strings.NewReader(`{"tool":"Bash","input":{"command":"ls"}}`))
+		if out, err := run(t, root, append([]string{stream.AskSubcommand}, args...)...); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	waiting := func() (questions []string) {
+		t.Helper()
+		m, err := st.GetCrew(ctx, "ida")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cards, err := permissions(ctx, st, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cards {
+			if waits(c) {
+				questions = append(questions, c.Ask.Question)
+			}
+		}
+		slices.Sort(questions)
+		return questions
+	}
+	line, jos := "ida wants to use Bash, which needs a permission: may it?", "ida, for jo, wants to use Bash, which needs a permission: may it?"
+	for _, step := range []struct {
+		user, do string
+		want     []string
+	}{{"", "put", []string{line}}, {"jo", "put", []string{line, jos}}, {"", "put", []string{line, jos}}, {"", "back", []string{jos}}, {"jo", "back", nil}} {
+		do(step.user, step.do)
+		want := slices.Sorted(slices.Values(step.want))
+		if got := waiting(); !slices.Equal(got, want) {
+			t.Fatalf("after %s for %q wait %q, want %q", step.do, step.user, got, want)
+		}
 	}
 }
 

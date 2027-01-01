@@ -148,7 +148,7 @@ The holder writes a small file, as the trial's chat is to do for yardr-wxge, and
 - *Who may read it*, then: a person their own session, and an operator the line session, or their own if they have one. An operator's device is never given another person's session here. It can still open that session's Screen, as today. On the yard's own socket only the line session is read, since a caller there has no device that proves a person.
 - *Asked again before every line:* whether the device is still let in, and whether the session that was opened is still the one the rule picks. If not, the stream ends, and a client that opens it again gets the right one or a 404.
 - *A served person without a session of their own* gets the letter only. The line session that answers them also writes the operator's matters.
-- *Until bead 8* there is no second session: the runner refuses to start a member for which `ConversationUsers` names anybody. `for` alone is no sign of it, since an `env_for_<user>` without `for` makes a session too.
+- *Since bead 8* a member with an `env_for_<user>` runs over the stream with a session for each such person. Until then the runner refused to start one.
 - These are walls between devices. The agents of a yard run as one user of the machine and can read its files, as `docs/users.md` says of all else.
 - *A late client* gets the whole text as it stands, then what is added.
 - *What it costs over the edge* (reckoned, not measured): only added text is sent, at most ten lines a second. An answer of 300 words is about 2 KB of text and 2 KB of wrapping, once for each device that looks, and about a third more where the edge carries it sealed. With nothing being written it is a beat of some 14 bytes every five seconds. A scrolling pane costs 3.2 KB a second (footplate, `docs/design/2026-12-25-footplate-fjwn-live-pane-watch.md`, at 45c18dc).
@@ -167,7 +167,7 @@ The holder writes a small file, as the trial's chat is to do for yardr-wxge, and
 | Login missing or lost | the login screen | the error on the stream (`authentication_failed`), by the patterns in `harnesses/claude.yaml`. The member is marked as today and nothing is handed over. `/login` does not exist under `-p`; the yard's own login steps do it, or a terminal | yes; missing tried, lost in a session not |
 | First-run screens and the question about an API key | read and answered | none came in a fresh home (tried). A key in the environment is used without asking (documented) | – |
 | Folder trust | the dialog is read and answered, unless the member has `trust=false` | no dialog, and that is not the same as trust: see below | a line on standard error |
-| Conversation sessions (`env_for_<user>`) | a pane for each person | a holder for each person, with its own inbox cursor, environment, live file, status file and log; bead 8. Until then the runner refuses such a member | – |
+| Conversation sessions (`env_for_<user>`) | a pane for each person | a holder for each person, with its own inbox cursor, environment, live file, status file and log; bead 8 | – |
 
 *Folder trust under `-p`.* Claude Code shows no trust dialog there, and goes on as if nobody had answered it (`claude --help`; `code.claude.com/docs`, permissions, "What runs before you trust a folder"). In a folder never trusted:
 

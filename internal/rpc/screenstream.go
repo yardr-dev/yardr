@@ -28,7 +28,7 @@ type screenLine struct {
 }
 
 // screen streams what the pane of the session ?session= names shows, from its
-// first frame on, which it waits for before it answers 200 (?text= is live's).
+// first frame on, which it waits for before it answers 200.
 // still, when given, is asked before every line, and the stream closes without a
 // word when it says no: the listener judges its device again, where the socket
 // judged the calling process as it opened (docs/api.md, "A session's pane, live").
@@ -37,10 +37,6 @@ type screenLine struct {
 // store. An end the yard cannot account for (herdr died, the server stops) has
 // no last line, since the session may live on.
 func (a *api) screen(w http.ResponseWriter, r *http.Request, still func() bool) {
-	if r.URL.Query().Has("text") {
-		a.live(w, r, still)
-		return
-	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	frames, stands, err := a.st.WatchSession(ctx, r.URL.Query().Get("session"))
@@ -113,17 +109,24 @@ func (a *api) socketScreen(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
+	if r.URL.Query().Has("text") {
+		a.live(w, r, "", func() bool { return true }, nil)
+		return
+	}
 	a.screen(w, r, nil)
 }
 
 // screen is the screen stream for a device, held to all that SessionScreen is
 // held to: there for a device of an operator alone, and taken only as that
 // call's row of transports has it. A user made a member keeps their paired
-// device, so the role is asked again before every line, beside the device.
+// device, so the role is asked again before every line, beside the device. What a
+// crew member writes (?text=) is open to any person's device on the same
+// transports: which session it reads, if any, is liveFile.session's to say.
 func (u *UserServer) screen(w http.ResponseWriter, r *http.Request) {
 	c := callerOf(r)
 	operator := func() bool { return u.operatorCall(r.Context(), c, "SessionScreen") }
-	if !operator() {
+	text := r.URL.Query().Has("text")
+	if !c.device || !text && !operator() {
 		http.NotFound(w, r)
 		return
 	}
@@ -137,7 +140,12 @@ func (u *UserServer) screen(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	credential, _ := bearer(r.Header.Values("Authorization"))
-	u.api.screen(w, r, func() bool { return u.streamStill(r, c, credential) && operator() })
+	still := func() bool { return u.streamStill(r, c, credential) && (text || operator()) }
+	if text {
+		u.api.live(w, r, c.User, operator, still)
+		return
+	}
+	u.api.screen(w, r, still)
 }
 
 // holdStream counts one more stream of the device c, the events and a screen
