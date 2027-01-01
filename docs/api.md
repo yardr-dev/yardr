@@ -1329,11 +1329,14 @@ The yard takes it down the link from the edge and on its own listener alike,
 so a device that reaches the yard directly seals its calls as one behind
 the edge does, on the same session. It reads no `Authorization`: the channel
 key proves the device, which it looks up again for each call and each record
-of a stream, so a removed device is refused at its next call. It keeps one
-session a device, in memory alone: a restart, a day unused or a newer
-handshake ends it, and the device handshakes again. A handshake's first
-message is taken once: sent again while the yard runs, it founds no session
-and the device's own stays as it was. A device marks the events and a screen
+of a stream, so a removed device is refused at its next call. It keeps up to
+four sessions a device, in memory alone, since one device key serves several
+clients, such as an app and its notification extension, each with a session of
+its own. A restart or a day unused ends a session, and so does a newer
+handshake while the device holds four, which ends the one longest unused; the
+client it served handshakes again. A handshake's first message is taken once:
+sent again while the yard runs, it founds no session and the device's sessions
+stay as they were. A device marks the events and a screen
 `X-Edge-E2E-Stream: long-lived`, as the relay needs, and the yard refuses the
 mark on any other call. A request is 1 MiB at most and an answer 16 MiB, but
 for the events and a screen.

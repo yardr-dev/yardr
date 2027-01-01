@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/testload"
 	"yardr.dev/yardr/internal/yardkey"
 )
 
@@ -638,6 +639,7 @@ type e2eStream struct {
 	t      *testing.T
 	reader *yardkey.RecordReader
 	opener *yardkey.CallOpener
+	cancel context.CancelFunc
 	plain  []byte // opened plaintext not yet taken
 	body   []byte // body taken so far
 	status int
@@ -678,7 +680,7 @@ func (d *e2eDevice) openStream(t *testing.T, method, path string, seal, wire *ya
 		defer pw.Close()
 		d.handler.ServeHTTP(outer, r)
 	}()
-	s := &e2eStream{t: t, reader: yardkey.NewRecordReader(pr), opener: d.session.NewCallOpener(call, seal)}
+	s := &e2eStream{t: t, reader: yardkey.NewRecordReader(pr), opener: d.session.NewCallOpener(call, seal), cancel: cancel}
 	return s, outer, cancel, finished
 }
 
@@ -686,6 +688,9 @@ func (d *e2eDevice) openStream(t *testing.T, method, path string, seal, wire *ya
 // plaintext to be taken.
 func (s *e2eStream) record() {
 	s.t.Helper()
+	// A missing event must close the stream so this read fails instead of hanging.
+	timer := time.AfterFunc(testload.Scale(5*time.Second), s.cancel)
+	defer timer.Stop()
 	msg, err := s.reader.ReadMessage()
 	if err != nil {
 		s.t.Fatalf("the stream's next record: %v", err)
@@ -1099,8 +1104,9 @@ func lastUse(t *testing.T, y *pairYard, user, name string) (*time.Time, string) 
 // A call replayed whole down the link, and one whose first record's
 // sequence was rewritten, are each refused and mark nothing: the
 // honest call, and the honest record, still open after them. A
-// handshake's first message is taken once, and of its copies posted at
-// once one founds a session; the session it would replace goes on.
+// handshake's first message is taken once: sent again, it founds nothing
+// and the session it founded goes on; of its copies posted at once, one
+// founds a session.
 func TestE2EReplayedCallRefusedAtTheYard(t *testing.T) {
 	y := newPairYard(t)
 	d := newE2EDevice(t, y, "sam", "phone")
@@ -1151,7 +1157,7 @@ func TestE2EReplayedCallRefusedAtTheYard(t *testing.T) {
 
 	// The message that founded a session, sent again down the link, ends
 	// neither that session nor the stream it holds. A stream of a session that
-	// was replaced ends at its next liveness check, so that is soon here.
+	// was dropped ends at its next liveness check, so that is soon here.
 	y.u.recheck = 20 * time.Millisecond
 	held, first := d.handshakeTo(t, y.channel.Public)
 	head, err := y.st.Head(context.Background())
@@ -1203,18 +1209,19 @@ func TestE2EReplayedCallRefusedAtTheYard(t *testing.T) {
 	}
 }
 
-// Sessions in server memory are capped per device, replaced by a
-// fresh handshake, and expire when idle: repeated restarts leave at
-// most the cap resident, the replaced session is refused, and a
-// session left past its idle bound is refused and dropped.
+// Sessions in server memory are capped per device and expire when idle: a
+// handshake at the cap drops the session longest unused and no other, the one
+// dropped is refused, ends its stream and gives the slot back, and a session
+// left past its idle bound is refused and dropped.
 func TestE2ESessionsReplacedCappedAndExpired(t *testing.T) {
 	y := newPairYard(t)
 	d := newE2EDevice(t, y, "sam", "phone")
+	newE2EDevice(t, y, "jo", "tablet") // removed below, to end d's stream
 	plain := bindFor("", false)
 	old := sessionEntry(t, y, d)
-	// A replaced session ends its quiet events stream at the next
-	// liveness check and releases the stream slot it was holding.
-	y.u.recheck = 20 * time.Millisecond
+	// A tick of the stream's liveness check would touch its session and so keep
+	// it in use: none comes, and the check is asked for below.
+	y.u.recheck = time.Hour
 	head, err := y.st.Head(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -1226,17 +1233,41 @@ func TestE2ESessionsReplacedCappedAndExpired(t *testing.T) {
 	if status, _ := oldStream.readHead(); status != http.StatusOK {
 		t.Fatalf("the old session's events head = %d", status)
 	}
-	fresh := d
-	for range 4 {
-		fresh = fresh.rehandshake(t)
-		if n := sessionsFor(y, "sam", "phone"); n != e2eSessionsPerDevice {
-			t.Fatalf("sessions resident after a restart = %d, want the cap %d", n, e2eSessionsPerDevice)
+	me := func(d *e2eDevice) int {
+		t.Helper()
+		outer, _, _, _, _ := d.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain)
+		return outer
+	}
+	// The count rises to the cap and stays there.
+	var later []*e2eDevice
+	grow := func() *e2eDevice {
+		t.Helper()
+		later = append(later, d.rehandshake(t))
+		if n, want := sessionsFor(y, "sam", "phone"), min(len(later)+1, e2eSessionsPerDevice); n != want {
+			t.Fatalf("sessions resident after %d more handshakes = %d, want %d", len(later), n, want)
 		}
+		return later[len(later)-1]
+	}
+	early, second := grow(), grow()
+	for range e2eSessionsPerDevice - 3 {
+		grow()
+	}
+	// Used again, early is not the longest unused though founded early: the two
+	// handshakes past the cap drop d's own, whose stream is quiet, and second.
+	if outer := me(early); outer != http.StatusOK {
+		t.Fatalf("a call on a session within the cap = %d, want 200", outer)
+	}
+	grow()
+	grow()
+	// Another device's removal asks every stream to check its way in at once,
+	// as its recheck does.
+	if _, err := y.st.RemoveDevice(context.Background(), "jo", "tablet", "jo"); err != nil {
+		t.Fatal(err)
 	}
 	select {
 	case <-oldFinished:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the replaced session's events stream did not end")
+		t.Fatal("the dropped session's events stream did not end")
 	}
 	for {
 		msg, err := oldStream.reader.ReadMessage()
@@ -1251,31 +1282,72 @@ func TestE2ESessionsReplacedCappedAndExpired(t *testing.T) {
 		}
 	}
 	if err := oldStream.opener.Close(); !errors.Is(err, yardkey.ErrTruncated) {
-		t.Errorf("the replaced session's stream closed with %v, want no final record", err)
+		t.Errorf("the dropped session's stream closed with %v, want no final record", err)
 	}
 	y.u.mu.Lock()
 	streams := y.u.streams["sam\x00phone"]
 	y.u.mu.Unlock()
 	if streams != 0 {
-		t.Errorf("stream slots held after session replacement = %d, want none", streams)
+		t.Errorf("stream slots held after its session was dropped = %d, want none", streams)
 	}
 	if y.u.touchE2ESessionIfLive(old) {
-		t.Error("a replaced session was still live for another record")
+		t.Error("a dropped session was still live for another record")
 	}
-	if outer, _, _, _, _ := d.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusUnauthorized {
-		t.Errorf("a call on the replaced session = %d, want 401", outer)
+	if outer := me(d); outer != http.StatusUnauthorized {
+		t.Errorf("a call on the session longest unused = %d, want 401", outer)
 	}
-	if outer, _, status, _, _ := fresh.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusOK || status != http.StatusOK {
-		t.Errorf("a call on the fresh session = outer %d, inner %d", outer, status)
+	for i, s := range later {
+		want := http.StatusOK
+		if s == second {
+			want = http.StatusUnauthorized
+		}
+		if outer := me(s); outer != want {
+			t.Errorf("a call on later session %d = %d, want %d", i, outer, want)
+		}
 	}
 	y.u.now = func() time.Time { return time.Now().Add(e2eSessionMaxIdle + time.Hour) }
 	defer func() { y.u.now = time.Now }()
-	if outer, _, _, _, _ := fresh.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusUnauthorized {
-		t.Errorf("a call on an idle-expired session = %d, want 401", outer)
+	for i, s := range later {
+		if outer := me(s); outer != http.StatusUnauthorized {
+			t.Errorf("a call on later session %d past its idle bound = %d, want 401", i, outer)
+		}
 	}
 	if n := sessionsFor(y, "sam", "phone"); n != 0 {
 		t.Errorf("sessions resident after expiry = %d, want none", n)
 	}
+}
+
+// One device has several clients with one channel key, as an app and its push
+// extension do: however often the others handshake, the app's open events
+// stream goes on and every event arrives on it.
+func TestE2EStreamGoesOnThroughTheDevicesOtherHandshakes(t *testing.T) {
+	y := newPairYard(t)
+	// The operator's device is told each event's data, which the read below
+	// names.
+	d := newE2EDevice(t, y, "jo", "phone")
+	// A dropped session's stream ends at its next recheck: soon here, and not
+	// StreamRecheck later, so a silenced stream fails the read below.
+	y.u.recheck = 2 * time.Second
+	ctx := context.Background()
+	head, err := y.st.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := bindFor(E2EStreamLongLived, true)
+	s, _, cancel, finished := d.openStream(t, http.MethodGet, "/user/events?after="+strconv.FormatUint(head, 10), marked, marked)
+	defer cancel()
+	if status, _ := s.readHead(); status != http.StatusOK {
+		t.Fatalf("the events stream's head = %d", status)
+	}
+	for i := range 2 * e2eSessionsPerDevice {
+		d.rehandshake(t)
+		bead := "yd-push" + strconv.Itoa(i)
+		if err := y.st.LogEvent(ctx, "", "noted", "jo", map[string]any{"bead": bead}); err != nil {
+			t.Fatal(err)
+		}
+		s.readUntil(bead)
+	}
+	s.close(cancel, finished)
 }
 
 // Removal purges the device's sessions and refuses what comes next —
@@ -1314,6 +1386,15 @@ func TestE2ERemovalPurgesSessionsAndAdmittedFinishes(t *testing.T) {
 	other := newE2EDevice(t, y, "jo", "tablet")
 	plain := bindFor("", false)
 	ctx := context.Background()
+	// The device holds as many sessions as the cap, and the removal refuses
+	// every one.
+	sessions := []*e2eDevice{d}
+	for range e2eSessionsPerDevice - 1 {
+		sessions = append(sessions, d.rehandshake(t))
+	}
+	if n := sessionsFor(y, "sam", "phone"); n != e2eSessionsPerDevice {
+		t.Fatalf("sessions resident before the removal = %d, want %d", n, e2eSessionsPerDevice)
+	}
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
 	go y.u.watchE2ERemovals(watchCtx)
@@ -1425,8 +1506,10 @@ func TestE2ERemovalPurgesSessionsAndAdmittedFinishes(t *testing.T) {
 		t.Errorf("the admitted call's answer opened %q, %v", opened, err)
 	}
 
-	if outer, _, _, _, _ := d.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusUnauthorized {
-		t.Errorf("a call on the pre-removal session = %d, want 401", outer)
+	for i, s := range sessions {
+		if outer, _, _, _, _ := s.call(t, http.MethodGet, "/user/me", nil, nil, plain, plain); outer != http.StatusUnauthorized {
+			t.Errorf("a call on pre-removal session %d = %d, want 401", i, outer)
+		}
 	}
 	first, _, err := yardkey.StartChannelHandshake(d.key, y.channel.Public)
 	if err != nil {
@@ -1554,7 +1637,7 @@ func TestE2ESealedCallsAtTheListener(t *testing.T) {
 	}
 	quick := *d
 	quick.handler = overListener(t, listen(t, y.u, 400*time.Millisecond))
-	y.u.recheck = 20 * time.Millisecond // as above: a replaced session's stream ends soon
+	y.u.recheck = 20 * time.Millisecond // as above: a dropped session's stream ends soon
 	marked := bindFor(E2EStreamLongLived, true)
 	s, _, cancel, finished := quick.openStream(t, http.MethodGet, "/user/events?after="+strconv.FormatUint(head, 10), marked, marked)
 	defer cancel()

@@ -970,10 +970,12 @@ state cannot quietly regrow. Sessions of every other device — of
 the same user, and of every other — are untouched: the purge is
 keyed by the one user and device the removal named, as the token
 refusal always was. Sessions also end without a removal: one idle
-past a day expires and is dropped, and a fresh handshake from a
-device replaces that device's old session, at most one resident
-per device, so repeated app restarts cannot pile sessions up in
-server memory.
+past a day expires and is dropped, and a device holds at most four
+resident, a fresh handshake past that ending the one longest
+unused, so repeated app restarts cannot pile sessions up in server
+memory. More than one, because one device's key serves several
+clients, an app and its push extension among them, and each
+handshakes a session of its own.
 
 **Ranking, question 2.** First, 2B in the Noise shape above: it is the
 smallest candidate under which the sentence "the edge carries calls it

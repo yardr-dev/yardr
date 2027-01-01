@@ -85,7 +85,7 @@ type e2eSession struct {
 	user       string
 	device     string
 	channelKey string
-	lastUsed   time.Time // last handshake, call or streamed record, for e2eSessionMaxIdle
+	lastUsed   time.Time // last handshake, call or streamed record, for e2eSessionMaxIdle and the cap
 }
 
 const (
@@ -94,9 +94,11 @@ const (
 	// has touched in a day is gone, and its next call handshakes again.
 	e2eSessionMaxIdle = 24 * time.Hour
 	// e2eSessionsPerDevice caps the channel sessions one device holds
-	// resident: one. A fresh handshake from a device replaces its old
-	// session, so repeated app restarts leave at most this many.
-	e2eSessionsPerDevice = 1
+	// resident. More than one, since one device has several clients with one
+	// channel key, as an app and its push extension do. A handshake at the
+	// cap drops the one longest unused, which an open app's seldom is: each
+	// record of its stream touches it, and a push follows an event just carried.
+	e2eSessionsPerDevice = 4
 )
 
 func (u *UserServer) e2eNow() time.Time {
@@ -124,8 +126,8 @@ func (u *UserServer) e2eSessionFor(tag string) *e2eSession {
 }
 
 // touchE2ESessionIfLive marks s used now while confirming that it is
-// still held: a stream's next record is admitted against the current
-// session entry, not one a handshake replaced between two checks.
+// still held: a stream's next record is admitted against the session
+// entry that stands now, not one dropped between two checks.
 func (u *UserServer) touchE2ESessionIfLive(s *e2eSession) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -144,9 +146,8 @@ func (u *UserServer) touchE2ESessionIfLive(s *e2eSession) bool {
 	return false
 }
 
-// storeE2ESession keeps s under tag, replacing every session its
-// device already held (e2eSessionsPerDevice is one): an app that
-// restarts and handshakes again leaves its old session refused.
+// storeE2ESession keeps s under tag. A device that already holds
+// e2eSessionsPerDevice of them loses the one longest unused, and no other.
 // It keeps nothing and answers false for the ephemeral key of a message that
 // founded one before; both its seals bind that key, so no rewrite of it opens.
 func (u *UserServer) storeE2ESession(tag string, s *e2eSession, ephemeral [32]byte) bool {
@@ -161,10 +162,18 @@ func (u *UserServer) storeE2ESession(tag string, s *e2eSession, ephemeral [32]by
 	}
 	u.e2eFounded[ephemeral] = struct{}{}
 	u.expireE2ELocked()
+	held, oldest := 0, ""
 	for old, live := range u.e2eSessions {
-		if live.user == s.user && live.device == s.device {
-			delete(u.e2eSessions, old)
+		if live.user != s.user || live.device != s.device {
+			continue
 		}
+		held++
+		if oldest == "" || live.lastUsed.Before(u.e2eSessions[oldest].lastUsed) {
+			oldest = old
+		}
+	}
+	if held >= e2eSessionsPerDevice {
+		delete(u.e2eSessions, oldest)
 	}
 	u.e2eSessions[tag] = s
 	return true
@@ -445,7 +454,7 @@ func (u *UserServer) e2eCall(w http.ResponseWriter, r *http.Request, run []byte)
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 		return
 	}
-	// A handshake may have replaced this entry after e2eSessionFor
+	// A handshake may have dropped this entry after e2eSessionFor
 	// found it but before the device re-read admitted the call.
 	if !u.touchE2ESessionIfLive(session) {
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
@@ -637,8 +646,8 @@ func (u *UserServer) serveInner(w http.ResponseWriter, outer *http.Request, sess
 	if isStreamCall(head) {
 		// The stream was opened by its channel, not by a token: its
 		// liveness check also confirms the channel session is still
-		// held. A fresh handshake replaces it, and the next check ends
-		// the old stream so it releases its per-device slot.
+		// held. Once newer handshakes have pushed it out, the next check
+		// ends the stream so it releases its per-device slot.
 		inner = inner.WithContext(context.WithValue(inner.Context(), e2eStillKey{},
 			func() bool { return u.touchE2ESessionIfLive(session) && u.e2eDevice(outer, session) }))
 	}
