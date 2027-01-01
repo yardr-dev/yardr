@@ -281,7 +281,7 @@ type=$(printf '%s' "$bead" | jq -r '[.labels[]? | select(startswith("kind:")) | 
 if [ -z "$type" ]; then
   if [ "$(printf '%s' "$bead" | jq -r '.type // empty')" = bug ]; then type=fix; else type=chore; fi
 fi
-title=$(printf '%s' "$bead" | jq -r '.title // empty | gsub("[\\p{Cc}]+"; " ") | gsub(" +"; " ") | sub("^ "; "") | sub(" $"; "")')
+title=$(printf '%s' "$bead" | jq -r '.title // empty | gsub("[\\p{Cc}]+"; " ") | gsub(" +"; " ") | sub("^ "; "") | sub(" $"; "") | sub("^(feat|fix|docs|refactor|test|perf|chore)(\\([^)]*\\))?!?: "; "")')
 [ -n "$title" ] || hold "$BEAD has no title to write the pull request's title from; not opening one."
 paths=$(git -c core.quotePath=false -C "$REPO" diff --name-only --no-renames "$BASE...$tip") ||
   hold "listing what $BR changes since $BASE failed"

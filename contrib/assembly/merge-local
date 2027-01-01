@@ -766,7 +766,9 @@ fi
 # stand apart from the trailers under them and a short issue line has a colon.
 #
 # The type is the bead's kind: label, else fix for a bug and chore for the
-# rest. The scope is derived from the diff, never chosen: the last element of
+# rest. A title that starts with a type of its own (fix: , feat(cli)!: ) gives
+# it up, so that the subject has one; any other word before a colon is the
+# title's. The scope is derived from the diff, never chosen: the last element of
 # the deepest directory that holds every changed path (a rename counts both),
 # none when that is the root, one of $CONTAINERS, or the type itself. The bead's
 # fields are read from its JSON with awk, since the scripts run where only sh,
@@ -808,7 +810,10 @@ squash_message() {
     /^  "labels": \[$/ { inlabels = 1; next }
     inlabels && /^  \]/ { inlabels = 0 }
     inlabels && kind == "" && /^    "kind:[A-Za-z0-9-]+",?$/ { kind = $0; sub(/^    "kind:/, "", kind); sub(/",?$/, "", kind) }
-    END { print type; print kind; $0 = title; $1 = $1; print $0 }
+    END {
+      print type; print kind; $0 = title; $1 = $1
+      sub(/^(feat|fix|docs|refactor|test|perf|chore)(\([^)]*\))?!?: /, ""); print $0
+    }
   ')
   sq_btype=$(printf '%s\n' "$sq_fields" | sed -n 1p)
   sq_kind=$(printf '%s\n' "$sq_fields" | sed -n 2p)

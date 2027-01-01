@@ -313,6 +313,18 @@ func TestSquashMessage(t *testing.T) {
 			subject: `chore: Share <rows> between "packages" & more (r-3)`,
 			body:    "Share the rows\n\nYardr-Bead: r-3",
 		}, {
+			// A type the title starts with gives way to the commit's own, its
+			// scope and mark with it. A word that is no type stays.
+			id: "r-24", title: "feat(cli)!: Show the rows", typ: "task", labels: []string{"kind:fix"},
+			commits: []commit{{msg: "Show the rows\n", files: map[string]string{"internal/store/r.go": "r\n"}}},
+			subject: "fix(store): Show the rows (r-24)",
+			body:    "Show the rows\n\nYardr-Bead: r-24",
+		}, {
+			id: "r-25", title: "on-avd: fix: the rows", typ: "task", labels: []string{"kind:fix"},
+			commits: []commit{{msg: "Show the rows\n", files: map[string]string{"internal/store/r.go": "r\n"}}},
+			subject: "fix(store): on-avd: fix: the rows (r-25)",
+			body:    "Show the rows\n\nYardr-Bead: r-25",
+		}, {
 			// Everything under docs/ is docs: the scope would say it twice.
 			id: "r-4", title: "Say what a squash commit is", typ: "task", labels: []string{"difficulty:1", "kind:docs"},
 			commits: []commit{{msg: "Docs\n", files: map[string]string{"docs/a.md": "a\n", "docs/more/b.md": "b\n"}}},

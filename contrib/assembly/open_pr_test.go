@@ -234,7 +234,7 @@ func TestOpenPRPublishesTheBranch(t *testing.T) {
 	y, gh, origin := openYard(t)
 	const id = "r-2"
 	msg := "Add the open step\n\nIt pushes the branch and opens the pull request.\n\nYardr-Agent: claude/model-x\n"
-	wt := y.publicBead(id, "Add the open step", msg, []string{"kind:feat", "merge-ok"})
+	wt := y.publicBead(id, "feat: Add the open step", msg, []string{"kind:feat", "merge-ok"})
 	run := func(files map[string]string) {
 		t.Helper()
 		openStandIn(t, gh, files)

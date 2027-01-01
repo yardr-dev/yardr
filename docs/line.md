@@ -730,8 +730,10 @@ trailers only when every line is one.
   `refactor`, `test`, `perf` or `chore`; the yardmaster sets it with the
   estimate). With none, `fix` for a bead of type `bug` and `chore` for any
   other.
-- **title**: the bead's, whole and never cut: a builder retitles the bead to
-  say what the change does, in the imperative, and a reviewer checks that.
+- **title**: the bead's, never cut short: a builder retitles the bead to say
+  what the change does, in the imperative, and a reviewer checks that. One of
+  those types at its start (`fix: `, `feat(cli)!: `) is left out, since the
+  subject has its own; the word before any other colon stays.
 - **scope**: read from the diff, never chosen by a person or an agent: the
   last element of the deepest directory that holds every path the squash
   changes (a rename counts both its paths). None when that directory is the
