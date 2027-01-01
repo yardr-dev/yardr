@@ -16,6 +16,7 @@ import (
 	"yardr.dev/yardr/internal/config"
 	"yardr.dev/yardr/internal/dispatch"
 	"yardr.dev/yardr/internal/store"
+	"yardr.dev/yardr/internal/testload"
 	"yardr.dev/yardr/internal/version"
 )
 
@@ -240,7 +241,7 @@ func TestReplacedDaemonLogsIt(t *testing.T) {
 	go func() { done <- d.Run(ctx) }()
 
 	var got []store.Event
-	for deadline := time.Now().Add(3 * time.Second); len(got) == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(testload.Scale(dispatch.WaitFuse)); len(got) == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		evs, err := s.EventsSince(ctx, 0, 0)
 		must(t, err)
 		for _, e := range evs {
@@ -285,7 +286,7 @@ func TestFreshDaemonLogsStarted(t *testing.T) {
 	go func() { done <- d.Run(ctx) }()
 
 	var got []store.Event
-	for deadline := time.Now().Add(3 * time.Second); len(got) == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(testload.Scale(dispatch.WaitFuse)); len(got) == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		got = eventsOf(t, s, "daemon_started")
 	}
 	cancel()

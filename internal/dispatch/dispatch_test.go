@@ -598,7 +598,7 @@ func TestRunWakesOnChange(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 
 	b, _ := s.CreateBead(ctx, store.NewBead{Title: "push"}, "me")
-	deadline := time.Now().Add(3 * time.Second)
+	deadline := time.Now().Add(testload.Scale(dispatch.WaitFuse))
 	for len(f.starts()) == 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
